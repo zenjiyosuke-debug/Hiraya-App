@@ -382,12 +382,12 @@ const LiveSeatTile = memo(function LiveSeatTile({
           <div className="relative flex flex-col items-center">
             <div className="relative">
               <div
-                className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden flex items-center justify-center transition-[box-shadow,border-color] duration-150 ${
+                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden flex items-center justify-center transition-[box-shadow,border-color] duration-150 ${
                   isSpeaking
-                    ? 'ring-2 ring-[#34D399] shadow-[0_0_24px_rgba(52,211,153,0.85)] tno-voice-ring'
+                    ? 'ring-2 ring-[#34D399] shadow-[0_0_20px_rgba(52,211,153,0.8)] tno-voice-ring'
                     : isMe
-                    ? 'ring-2 ring-[#F4D06F] shadow-[0_0_22px_rgba(244,208,111,0.6)]'
-                    : 'ring-2 ring-[#C084FC]/85 shadow-[0_0_22px_rgba(168,85,247,0.7)]'
+                    ? 'ring-2 ring-[#F4D06F] shadow-[0_0_18px_rgba(244,208,111,0.55)]'
+                    : 'ring-2 ring-[#C084FC]/85 shadow-[0_0_18px_rgba(168,85,247,0.65)]'
                 } bg-[#240B52]/85`}
               >
                 <img
@@ -398,7 +398,7 @@ const LiveSeatTile = memo(function LiveSeatTile({
               </div>
 
               <span
-                className={`absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center border border-[#080217] shadow-md ${
+                className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center border border-[#080217] shadow-md ${
                   seat.isMicOn
                     ? isSpeaking
                       ? 'bg-gradient-to-br from-[#34D399] to-[#059669] text-[#03130B]'
@@ -407,7 +407,7 @@ const LiveSeatTile = memo(function LiveSeatTile({
                 }`}
                 title={seat.isMicOn ? 'Mic Active' : 'Muted'}
               >
-                {seat.isMicOn ? <AudioLines size={10} /> : <MicOff size={10} />}
+                {seat.isMicOn ? <AudioLines size={9} /> : <MicOff size={9} />}
               </span>
 
               {canKick && (
@@ -418,18 +418,18 @@ const LiveSeatTile = memo(function LiveSeatTile({
                     onKickSeat(seatIndex);
                   }}
                   title="Remove from seat"
-                  className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-black/80 text-[#FDA4AF] hover:text-white flex items-center justify-center cursor-pointer border border-white/15"
+                  className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-black/80 text-[#FDA4AF] hover:text-white flex items-center justify-center cursor-pointer border border-white/15"
                 >
-                  <UserMinus size={10} />
+                  <UserMinus size={9} />
                 </button>
               )}
             </div>
 
-            <span className="-mt-1.5 relative z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1C073E]/95 border border-[#C084FC]/60 text-[10px] font-bold text-[#F5D0FE] max-w-[78px] shadow-[0_0_12px_rgba(124,58,237,0.55)]">
+            <span className="-mt-1.5 relative z-10 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#1C073E]/95 border border-[#C084FC]/60 text-[9.5px] font-bold text-[#F5D0FE] max-w-[72px] shadow-[0_0_10px_rgba(124,58,237,0.5)]">
               {seat.isMicOn ? (
-                <Mic size={9} className="text-[#E879F9] shrink-0" />
+                <Mic size={8} className="text-[#E879F9] shrink-0" />
               ) : (
-                <MicOff size={9} className="text-[#FDA4AF] shrink-0" />
+                <MicOff size={8} className="text-[#FDA4AF] shrink-0" />
               )}
               <span className="truncate">
                 {seat.displayName.split(' ')[0]}
@@ -450,13 +450,13 @@ const LiveSeatTile = memo(function LiveSeatTile({
                   ? `Take Guest Seat ${seatDisplayNumber}`
                   : `Guest ${seatDisplayNumber}`
               }
-              className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center transition-transform duration-75 ${
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-transform duration-75 ${
                 isLocked
                   ? 'bg-[#170632]/85 border border-[#F43F5E]/45 text-[#FDA4AF]/80 cursor-not-allowed'
-                  : 'bg-[#21094A]/75 border border-[#C084FC]/65 hover:border-[#F4D06F] shadow-[0_0_22px_rgba(168,85,247,0.55)] text-white cursor-pointer disabled:opacity-50 disabled:cursor-default active:scale-95'
+                  : 'bg-[#21094A]/75 border border-[#C084FC]/65 hover:border-[#F4D06F] shadow-[0_0_18px_rgba(168,85,247,0.5)] text-white cursor-pointer disabled:opacity-50 disabled:cursor-default active:scale-95'
               }`}
             >
-              {isLocked ? <Lock size={17} /> : <Plus size={20} />}
+              {isLocked ? <Lock size={15} /> : <Plus size={18} />}
             </button>
 
             {canToggleLock && onToggleLock && (
@@ -468,17 +468,17 @@ const LiveSeatTile = memo(function LiveSeatTile({
                 }}
                 title={isLocked ? `Unlock seat ${seatDisplayNumber}` : `Lock seat ${seatDisplayNumber}`}
                 aria-label={isLocked ? `Unlock seat ${seatDisplayNumber}` : `Lock seat ${seatDisplayNumber}`}
-                className={`absolute -top-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border cursor-pointer shadow ${
+                className={`absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center border cursor-pointer shadow ${
                   isLocked
                     ? 'bg-[#3A0C18] border-[#F43F5E]/70 text-[#FDA4AF]'
                     : 'bg-[#12042B]/90 border-[#C084FC]/55 text-[#E9D5FF] hover:text-[#F4D06F]'
                 }`}
               >
-                {isLocked ? <Unlock size={10} /> : <Lock size={10} />}
+                {isLocked ? <Unlock size={9} /> : <Lock size={9} />}
               </button>
             )}
 
-            <span className="-mt-1.5 relative z-10 px-2 py-0.5 rounded-full bg-[#190738]/95 border border-[#A855F7]/50 text-[9.5px] font-semibold text-[#E9D5FF] max-w-[82px] truncate">
+            <span className="-mt-1.5 relative z-10 px-1.5 py-0.5 rounded-full bg-[#190738]/95 border border-[#A855F7]/50 text-[9px] font-semibold text-[#E9D5FF] max-w-[74px] truncate">
               {isLocked ? 'Locked' : canTakeEmptySeat ? 'Invite Guest' : `Seat ${seatDisplayNumber}`}
             </span>
           </div>
@@ -489,15 +489,15 @@ const LiveSeatTile = memo(function LiveSeatTile({
 
   const containerClasses =
     variant === 'mini'
-      ? `relative rounded-2xl overflow-hidden w-16 h-20 sm:w-20 sm:h-24 flex flex-col justify-between select-none transition-colors duration-100 ${
+      ? `relative rounded-xl overflow-hidden w-[54px] h-[64px] shrink-0 flex flex-col justify-between select-none transition-colors duration-100 ${
           isSpeaking
             ? 'ring-2 ring-[#34D399] bg-[#121C22]/85'
             : seat
-            ? 'bg-[#1D0844]/80 border border-[#C084FC]/55'
-            : 'bg-[#140530]/70 border border-[#A855F7]/35 hover:bg-[#250954]/80'
+            ? 'bg-[#1D0844]/75 border border-[#C084FC]/55'
+            : 'bg-[#140530]/65 border border-[#A855F7]/35 hover:bg-[#250954]/80'
         }`
       : variant === 'multi_card'
-      ? `relative rounded-2xl overflow-hidden h-full min-h-[126px] flex flex-col justify-between select-none transition-[border-color,box-shadow] duration-150 ${
+      ? `relative rounded-2xl overflow-hidden h-full min-h-[112px] flex flex-col justify-between select-none transition-[border-color,box-shadow] duration-150 ${
           isSpeaking
             ? 'ring-2 ring-[#34D399] shadow-[0_0_20px_rgba(52,211,153,0.5)] bg-[#121C22]/85'
             : seat
@@ -527,10 +527,10 @@ const LiveSeatTile = memo(function LiveSeatTile({
       ) : null}
 
       {/* Top Overlay Row */}
-      <div className="relative z-10 px-2 pt-2 flex items-center justify-between gap-1">
+      <div className={`relative z-10 flex items-center justify-between gap-1 ${variant === 'mini' ? 'px-1 pt-1' : 'px-2 pt-2'}`}>
         {variant === 'multi_card' ? (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-sm text-[10px] font-semibold text-white/95">
-            <Eye size={10} className="text-[#E9D5FF]" />
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-sm text-[9.5px] font-semibold text-white/95">
+            <Eye size={9} className="text-[#E9D5FF]" />
             <span>{seat ? `Slot ${seatDisplayNumber}` : isLocked ? 'Locked' : `Open ${seatDisplayNumber}`}</span>
           </span>
         ) : (
@@ -541,19 +541,19 @@ const LiveSeatTile = memo(function LiveSeatTile({
           <div className="flex items-center gap-1 shrink-0">
             {isCamCapable && variant !== 'mini' && (
               <span
-                className={`w-5 h-5 rounded-full flex items-center justify-center ${
+                className={`w-4.5 h-4.5 rounded-full flex items-center justify-center ${
                   isCamActive
                     ? 'bg-[#07271A]/90 text-[#34D399]'
                     : 'bg-black/65 text-[#C4B5FD]'
                 }`}
                 title={isCamActive ? 'Camera On' : 'Camera Off'}
               >
-                {isCamActive ? <Video size={10} /> : <VideoOff size={10} />}
+                {isCamActive ? <Video size={9} /> : <VideoOff size={9} />}
               </span>
             )}
 
             <span
-              className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors duration-150 ${
+              className={`${variant === 'mini' ? 'w-4 h-4' : 'w-4.5 h-4.5'} rounded-full flex items-center justify-center transition-colors duration-150 ${
                 seat.isMicOn
                   ? isSpeaking
                     ? 'bg-[#10B981] text-[#03130B] shadow-[0_0_8px_rgba(16,185,129,0.65)]'
@@ -562,7 +562,7 @@ const LiveSeatTile = memo(function LiveSeatTile({
               }`}
               title={seat.isMicOn ? 'Mic Active' : 'Muted'}
             >
-              {seat.isMicOn ? <Mic size={10} /> : <MicOff size={10} />}
+              {seat.isMicOn ? <Mic size={variant === 'mini' ? 8 : 9} /> : <MicOff size={variant === 'mini' ? 8 : 9} />}
             </span>
 
             {canKick && (
@@ -573,9 +573,9 @@ const LiveSeatTile = memo(function LiveSeatTile({
                   onKickSeat(seatIndex);
                 }}
                 title="Remove from seat"
-                className="w-5 h-5 rounded-full bg-black/80 text-[#FDA4AF] hover:text-white flex items-center justify-center cursor-pointer"
+                className={`${variant === 'mini' ? 'w-4 h-4' : 'w-4.5 h-4.5'} rounded-full bg-black/80 text-[#FDA4AF] hover:text-white flex items-center justify-center cursor-pointer`}
               >
-                <UserMinus size={10} />
+                <UserMinus size={variant === 'mini' ? 8 : 9} />
               </button>
             )}
           </div>
@@ -588,13 +588,13 @@ const LiveSeatTile = memo(function LiveSeatTile({
             }}
             title={isLocked ? `Unlock seat ${seatDisplayNumber}` : `Lock seat ${seatDisplayNumber}`}
             aria-label={isLocked ? `Unlock seat ${seatDisplayNumber}` : `Lock seat ${seatDisplayNumber}`}
-            className={`w-6 h-6 rounded-full flex items-center justify-center border cursor-pointer ${
+            className={`${variant === 'mini' ? 'w-4.5 h-4.5' : 'w-5.5 h-5.5'} rounded-full flex items-center justify-center border cursor-pointer ${
               isLocked
                 ? 'bg-[#3A0C18]/90 border-[#F43F5E]/60 text-[#FDA4AF]'
                 : 'bg-black/65 border-white/25 text-[#E9D5FF] hover:text-[#F4D06F]'
             }`}
           >
-            {isLocked ? <Unlock size={11} /> : <Lock size={11} />}
+            {isLocked ? <Unlock size={variant === 'mini' ? 9 : 10} /> : <Lock size={variant === 'mini' ? 9 : 10} />}
           </button>
         ) : null}
       </div>
@@ -607,13 +607,13 @@ const LiveSeatTile = memo(function LiveSeatTile({
               src={seat.avatarUrl || '/hiraya-emblem.svg'}
               alt={seat.displayName}
               className={`relative z-10 ${
-                variant === 'mini' ? 'w-9 h-9' : 'w-14 h-14 sm:w-16 sm:h-16'
+                variant === 'mini' ? 'w-7 h-7' : 'w-12 h-12 sm:w-14 sm:h-14'
               } rounded-full object-cover border-2 transition-colors duration-150 ${
                 isSpeaking
                   ? 'border-[#34D399] tno-voice-ring'
                   : isMe
                   ? 'border-[#F4D06F]'
-                  : 'border-[#C084FC]/75 shadow-[0_0_20px_rgba(168,85,247,0.45)]'
+                  : 'border-[#C084FC]/75 shadow-[0_0_16px_rgba(168,85,247,0.45)]'
               }`}
             />
           </div>
@@ -632,43 +632,43 @@ const LiveSeatTile = memo(function LiveSeatTile({
               ? `Take Guest Seat ${seatDisplayNumber}`
               : `Seat ${seatDisplayNumber}`
           }
-          className="relative z-10 flex-1 flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed group"
+          className="relative z-10 flex-1 flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed group"
         >
           <span
             className={`${
-              variant === 'mini' ? 'w-7 h-7' : 'w-10 h-10'
+              variant === 'mini' ? 'w-5.5 h-5.5' : 'w-9 h-9'
             } rounded-full flex items-center justify-center transition-colors ${
               isLocked
                 ? 'bg-[#311026]/85 text-[#FDA4AF]'
-                : 'bg-[#3B147E]/85 group-hover:bg-[#5B21B6] text-[#F5D0FE] shadow-[0_0_14px_rgba(168,85,247,0.4)]'
+                : 'bg-[#3B147E]/85 group-hover:bg-[#5B21B6] text-[#F5D0FE] shadow-[0_0_12px_rgba(168,85,247,0.4)]'
             }`}
           >
             {isLocked ? (
-              <Lock size={variant === 'mini' ? 12 : 16} />
+              <Lock size={variant === 'mini' ? 10 : 14} />
             ) : (
-              <Plus size={variant === 'mini' ? 14 : 18} />
+              <Plus size={variant === 'mini' ? 12 : 16} />
             )}
           </span>
         </button>
       )}
 
       {/* Bottom Nameplate */}
-      <div className="relative z-10 px-2 pb-2 pt-1 flex items-center justify-between gap-1 bg-gradient-to-t from-black/80 via-black/35 to-transparent min-w-0">
+      <div className={`relative z-10 flex items-center justify-between gap-1 bg-gradient-to-t from-black/80 via-black/35 to-transparent min-w-0 ${variant === 'mini' ? 'px-1 pb-1 pt-0.5' : 'px-2 pb-1.5 pt-1'}`}>
         {seat ? (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-sm text-[10px] font-semibold text-[#F7F2FF] truncate max-w-full">
+          <span className={`inline-flex items-center gap-0.5 rounded-full bg-black/55 backdrop-blur-sm font-semibold text-[#F7F2FF] truncate max-w-full ${variant === 'mini' ? 'px-1 py-0 text-[8.5px]' : 'px-1.5 py-0.5 text-[9.5px]'}`}>
             <Mic
-              size={10}
+              size={variant === 'mini' ? 8 : 9}
               className={seat.isMicOn ? 'text-[#E879F9] shrink-0' : 'text-[#FDA4AF] shrink-0'}
             />
             <span className="truncate">
               {seat.displayName.split(' ')[0]}
-              {isMe ? ' (You)' : ''}
+              {isMe && variant !== 'mini' ? ' (You)' : ''}
             </span>
           </span>
         ) : (
-          <span className="text-[10px] font-semibold text-[#E9D5FF] truncate">
+          <span className={`font-semibold text-[#E9D5FF] truncate w-full text-center ${variant === 'mini' ? 'text-[8.5px]' : 'text-[9.5px] text-left'}`}>
             {isLocked
-              ? 'Seat Locked'
+              ? 'Locked'
               : canTakeEmptySeat
               ? `Guest ${seatDisplayNumber}`
               : `Slot ${seatDisplayNumber}`}
@@ -3765,17 +3765,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     }
                   />
                 ) : (
-                  <div className={`w-full h-full flex flex-col items-center justify-center ${studioSettings.backdropGradient}`}>
+                  <div className={`w-full h-full flex flex-col items-center justify-center pb-36 ${studioSettings.backdropGradient}`}>
                     <img
                       src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
                       alt={activeRoom.hostName}
-                      className={`w-28 h-28 rounded-full object-cover border-2 transition-all duration-150 ${
+                      className={`w-24 h-24 rounded-full object-cover border-2 transition-all duration-150 ${
                         isHostSpeaking
-                          ? 'border-[#34D399] tno-voice-ring shadow-[0_0_36px_rgba(52,211,153,0.75)]'
-                          : 'border-[#E879F9] shadow-[0_0_30px_rgba(168,85,247,0.7)]'
+                          ? 'border-[#34D399] tno-voice-ring shadow-[0_0_30px_rgba(52,211,153,0.7)]'
+                          : 'border-[#E879F9] shadow-[0_0_26px_rgba(168,85,247,0.65)]'
                       }`}
                     />
-                    <span className="mt-2.5 text-xs font-bold text-[#F5D0FE]">
+                    <span className="mt-2 px-3 py-0.5 rounded-full bg-black/35 text-[11px] font-bold text-[#F5D0FE]">
                       {activeRoom.hostName}
                     </span>
                   </div>
@@ -3869,42 +3869,34 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
             {/* 2. TOP HEADER & RANKING / WIFI SIGNAL BAR */}
             <div className="relative z-20 shrink-0">
-              <header className="px-3 pt-[max(0.55rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-2">
-                {/* Left: Host Pill + Verified Badge + Follow */}
-                <div className="flex items-center gap-1.5 min-w-0 bg-black/45 backdrop-blur-md border border-white/15 rounded-full pl-1 pr-2 py-1">
-                  <div className="relative shrink-0">
-                    <img
-                      src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                      alt={activeRoom.hostName}
-                      className={`w-8 h-8 rounded-full object-cover border ${
-                        isHostSpeaking
-                          ? 'border-[#34D399]'
-                          : 'border-[#C084FC]/85'
-                      }`}
-                    />
-                  </div>
+              <header className="px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1 flex items-center justify-between gap-1.5">
+                {/* Left: Host Pill + Verified Badge + Follow (Reference Match: Compact, Zero Wrap) */}
+                <div className="flex items-center gap-1.5 min-w-0 max-w-[60%] bg-black/45 backdrop-blur-md border border-white/12 rounded-full pl-1 pr-1.5 py-0.5">
+                  <img
+                    src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                    alt={activeRoom.hostName}
+                    className={`w-7 h-7 rounded-full object-cover border shrink-0 ${
+                      isHostSpeaking
+                        ? 'border-[#34D399]'
+                        : 'border-[#C084FC]/85'
+                    }`}
+                  />
 
-                  <div className="min-w-0 pr-0.5">
-                    <div className="flex items-center gap-1">
-                      <span className="text-[11px] font-extrabold text-white truncate max-w-[78px] sm:max-w-[115px]">
+                  <div className="min-w-0 flex-1 pr-0.5">
+                    <div className="flex items-center gap-0.5 min-w-0">
+                      <span className="text-[11px] font-bold text-white truncate">
                         {activeRoom.hostName}
                       </span>
                       <BadgeCheck
-                        size={12}
+                        size={11}
                         className="text-[#A855F7] fill-[#A855F7]/20 shrink-0"
                       />
                     </div>
-                    <div className="flex items-center gap-1 text-[9.5px] text-[#E9D5FF] tabular-nums leading-tight">
-                      <Eye size={9} className="text-[#C4B5FD] shrink-0" />
+                    <div className="flex items-center gap-1 text-[9.5px] text-white/80 tabular-nums whitespace-nowrap leading-tight">
                       <span>
-                        {heartTapCount > 0 && activeRoom.roomType === 'standard_live'
+                        {heartTapCount > 0 || activeRoom.roomType === 'standard_live'
                           ? `${formatCompactCount(heartTapCount)} likes`
-                          : `${formatCompactCount(participantCount)}`}
-                      </span>
-                      <span className="text-white/35">·</span>
-                      <span className="inline-flex items-center gap-0.5 text-[#F4D06F]">
-                        <Zap size={8} />
-                        {formatDuration(sessionSeconds)}
+                          : `${formatCompactCount(participantCount)} watching`}
                       </span>
                     </div>
                   </div>
@@ -3914,10 +3906,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       type="button"
                       disabled={followingBusy}
                       onClick={() => void handleToggleFollowHost()}
-                      className={`px-2.5 h-6 rounded-full text-[10px] font-extrabold transition-all cursor-pointer shrink-0 ${
+                      className={`px-2.5 h-6 rounded-full text-[10px] font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                         isFollowingHost
                           ? 'bg-white/15 border border-white/25 text-[#E9D5FF]'
-                          : 'bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-white shadow-[0_0_14px_rgba(168,85,247,0.65)]'
+                          : 'bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-white shadow-[0_0_12px_rgba(168,85,247,0.6)]'
                       }`}
                     >
                       {isFollowingHost ? 'Following' : '+ Follow'}
@@ -3925,32 +3917,32 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   )}
                 </div>
 
-                {/* Right: Viewer Avatars + Count Pill + WiFi Signal + Minimize + Close/Leave */}
-                <div className="flex items-center gap-1.5 shrink-0">
+                {/* Right: Compact Viewer Avatars + Count Pill + Tiny WiFi + Minimize + X */}
+                <div className="flex items-center gap-1 shrink-0">
                   {participantAvatars.length > 0 && (
-                    <div className="hidden xs:flex items-center -space-x-1.5">
+                    <div className="hidden sm:flex items-center -space-x-1.5">
                       {participantAvatars.slice(0, 3).map((av, idx) => (
                         <img
                           key={idx}
                           src={av}
                           alt=""
-                          className="w-6 h-6 rounded-full object-cover border border-[#14052E]"
+                          className="w-5 h-5 rounded-full object-cover border border-[#14052E]"
                         />
                       ))}
                     </div>
                   )}
 
-                  <span className="inline-flex items-center gap-1 px-2 h-7 rounded-full bg-black/50 backdrop-blur-md border border-white/15 text-[10.5px] font-bold text-white tabular-nums">
-                    <Eye size={11} className="text-[#E9D5FF]" />
+                  <span className="inline-flex items-center gap-1 px-2 h-6 rounded-full bg-black/45 backdrop-blur-md border border-white/12 text-[10px] font-semibold text-white tabular-nums whitespace-nowrap">
+                    <Eye size={10} className="text-white/80" />
                     <span>{formatCompactCount(participantCount)}</span>
                   </span>
 
-                  {/* WiFi Signal Indicator (Green = Stable, Red = Weak) across ALL live modes */}
+                  {/* Tiny WiFi Signal Indicator (Green = Stable, Red = Weak) */}
                   <span
-                    className={`w-7 h-7 rounded-full bg-black/55 backdrop-blur-md border flex items-center justify-center shrink-0 ${
+                    className={`w-5 h-5 rounded-full bg-black/45 flex items-center justify-center shrink-0 ${
                       signalQuality === 'stable'
-                        ? 'border-[#34D399]/55 text-[#34D399] shadow-[0_0_10px_rgba(52,211,153,0.3)]'
-                        : 'border-[#F43F5E]/70 text-[#F43F5E] shadow-[0_0_10px_rgba(244,63,94,0.35)]'
+                        ? 'text-[#34D399]'
+                        : 'text-[#F43F5E]'
                     }`}
                     title={
                       signalQuality === 'stable'
@@ -3963,7 +3955,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         : 'Weak internet signal'
                     }
                   >
-                    <Wifi size={13} />
+                    <Wifi size={12} />
                   </span>
 
                   <button
@@ -3971,9 +3963,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     onClick={onMinimize}
                     title="Minimize & drag mini player"
                     aria-label="Minimize room"
-                    className="w-7 h-7 rounded-full bg-black/55 border border-white/20 text-[#F4D06F] flex items-center justify-center cursor-pointer"
+                    className="w-6 h-6 rounded-full bg-black/40 hover:bg-black/60 text-white/90 flex items-center justify-center cursor-pointer"
                   >
-                    <Minimize2 size={13} />
+                    <Minimize2 size={12} />
                   </button>
 
                   <button
@@ -3981,117 +3973,124 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     onClick={isHost ? onMinimize : handleLeaveRoom}
                     aria-label={isHost ? 'Minimize room' : 'Leave Live Room'}
                     title={isHost ? 'Minimize Live Room' : 'Leave Live Room'}
-                    className="w-7 h-7 rounded-full bg-black/55 border border-white/20 text-white hover:bg-[#3A0C18] flex items-center justify-center cursor-pointer"
+                    className="w-6 h-6 rounded-full text-white/90 hover:text-white flex items-center justify-center cursor-pointer"
                   >
-                    <X size={14} />
+                    <X size={16} />
                   </button>
                 </div>
               </header>
 
-              {/* Row 2: Mode Tag / Ranking Pills + Host-Only Slots +/- */}
-              <div className="px-3 py-0.5 flex items-center justify-between gap-1.5 text-[10px]">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  {activeRoom.roomType === 'standard_live' ? (
-                    <button
-                      type="button"
-                      onClick={() => setActiveSheet('ranking')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-[#F59E0B]/40 text-white font-semibold cursor-pointer"
-                    >
-                      <Flame size={11} className="text-[#F59E0B]" />
-                      <span className="truncate">Top 1 in HIRAYA</span>
-                      <ChevronRight size={11} className="text-white/70" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setActiveSheet('more')}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#240B52]/80 border border-[#C084FC]/55 text-[#F5D0FE] font-bold cursor-pointer"
-                    >
-                      {activeRoom.roomType === 'voice' ? (
-                        <AudioLines size={11} className="text-[#E879F9]" />
-                      ) : activeRoom.roomType === 'game_live' ? (
-                        <Gamepad2 size={11} className="text-[#E879F9]" />
-                      ) : (
-                        <Users size={11} className="text-[#E879F9]" />
-                      )}
-                      <span>
-                        {activeRoom.roomType === 'voice'
-                          ? 'Voice Room LIVE'
-                          : activeRoom.roomType === 'game_live'
-                          ? 'Gaming LIVE'
-                          : 'Multi-Guest LIVE'}
-                      </span>
-                      <ChevronRight size={11} className="text-[#C4B5FD]" />
-                    </button>
-                  )}
-
-                  {activeRoom.roomType === 'standard_live' && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#10B981]/90 text-white font-extrabold text-[9.5px]">
-                      <span>LIVE</span>
-                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                      <span>{formatCompactCount(participantCount)}</span>
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {isHost && (
-                    <div
-                      className="inline-flex items-center gap-1 bg-black/55 border border-[#C084FC]/45 rounded-full px-1.5 py-0.5"
-                      title="Host Only: Adjust Guest Seat Slots"
-                    >
-                      <span className="text-[9px] font-semibold text-[#F4D06F] px-0.5">
-                        Slots
-                      </span>
-                      <button
-                        type="button"
-                        disabled={
-                          updatingSeatCount ||
-                          activeRoom.maxSeats <=
-                            (activeRoom.roomType === 'standard_live' ||
-                            activeRoom.roomType === 'game_live'
-                              ? 0
-                              : 1)
-                        }
-                        onClick={() => handleAdjustSeatCount(activeRoom.maxSeats - 1)}
-                        aria-label="Decrease guest seats"
-                        className="w-4 h-4 rounded-full bg-white/15 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
-                      >
-                        <Minus size={9} />
-                      </button>
-                      <span className="min-w-[12px] text-center font-bold text-white tabular-nums">
-                        {activeRoom.maxSeats}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={
-                          updatingSeatCount ||
-                          activeRoom.maxSeats >=
-                            (MODE_META[activeRoom.roomType]?.maxAllowed ?? MAX_SEATS_LIMIT)
-                        }
-                        onClick={() => handleAdjustSeatCount(activeRoom.maxSeats + 1)}
-                        aria-label="Increase guest seats"
-                        className="w-4 h-4 rounded-full bg-white/15 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
-                      >
-                        <Plus size={9} />
-                      </button>
-                    </div>
-                  )}
-
+              {/* Row 2: Ranking / Mode Pills (Reference Layout) */}
+              <div className="px-2.5 pt-0.5 flex items-center justify-between gap-1.5 text-[10px]">
+                {activeRoom.roomType === 'standard_live' ? (
                   <button
                     type="button"
                     onClick={() => setActiveSheet('ranking')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-[#F59E0B]/45 text-[#FFF7D6] font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/40 backdrop-blur-md border border-white/15 text-white font-semibold cursor-pointer"
                   >
-                    <Flame size={11} className="text-[#F59E0B]" />
-                    <span>
-                      {activeRoom.roomType === 'standard_live'
-                        ? 'Hourly Ranking'
-                        : 'Top 1 in HIRAYA'}
-                    </span>
-                    <ChevronRight size={11} className="text-white/70" />
+                    <Flame size={10} className="text-[#F59E0B]" />
+                    <span className="truncate">Top 1 in HIRAYA</span>
+                    <ChevronRight size={10} className="text-white/70" />
                   </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveSheet('more')}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#240B52]/75 border border-[#C084FC]/45 text-[#F5D0FE] font-semibold cursor-pointer"
+                  >
+                    {activeRoom.roomType === 'voice' ? (
+                      <AudioLines size={10} className="text-[#E879F9]" />
+                    ) : activeRoom.roomType === 'game_live' ? (
+                      <Gamepad2 size={10} className="text-[#E879F9]" />
+                    ) : (
+                      <Users size={10} className="text-[#E879F9]" />
+                    )}
+                    <span>
+                      {activeRoom.roomType === 'voice'
+                        ? 'Voice Room LIVE'
+                        : activeRoom.roomType === 'game_live'
+                        ? 'Gaming LIVE'
+                        : 'Multi-Guest LIVE'}
+                    </span>
+                    <ChevronRight size={10} className="text-[#C4B5FD]" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSheet('ranking')}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/40 backdrop-blur-md border border-white/15 text-[#FFF7D6] font-semibold cursor-pointer shrink-0"
+                >
+                  <Flame size={10} className="text-[#F59E0B]" />
+                  <span>
+                    {activeRoom.roomType === 'standard_live'
+                      ? 'Hourly Ranking'
+                      : 'Top 1 in HIRAYA'}
+                  </span>
+                  <ChevronRight size={10} className="text-white/70" />
+                </button>
+              </div>
+
+              {/* Row 3: Compact LIVE Badge + Timer + Host-Only Slots +/- */}
+              <div className="px-2.5 pt-1 flex items-center justify-between gap-2 text-[9.5px]">
+                <div className="flex items-center gap-1.5">
+                  {activeRoom.roomType === 'standard_live' && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/45 border border-white/10 text-white font-bold tabular-nums">
+                      <span className="px-1 py-0 rounded bg-[#10B981] text-[8.5px] font-extrabold text-white leading-tight">
+                        LIVE
+                      </span>
+                      <span className="w-1 h-1 rounded-full bg-[#34D399]" />
+                      <span>{formatCompactCount(participantCount)}</span>
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-black/35 text-white/75 tabular-nums">
+                    <Zap size={8} className="text-[#F4D06F]" />
+                    <span>{formatDuration(sessionSeconds)}</span>
+                  </span>
                 </div>
+
+                {isHost && (
+                  <div
+                    className="inline-flex items-center gap-1 bg-black/45 border border-[#C084FC]/40 rounded-full px-1.5 py-0.5"
+                    title="Host Only: Adjust Guest Seat Slots"
+                  >
+                    <span className="text-[9px] font-semibold text-[#F4D06F] px-0.5">
+                      Slots
+                    </span>
+                    <button
+                      type="button"
+                      disabled={
+                        updatingSeatCount ||
+                        activeRoom.maxSeats <=
+                          (activeRoom.roomType === 'standard_live' ||
+                          activeRoom.roomType === 'game_live'
+                            ? 0
+                            : 1)
+                      }
+                      onClick={() => handleAdjustSeatCount(activeRoom.maxSeats - 1)}
+                      aria-label="Decrease guest seats"
+                      className="w-3.5 h-3.5 rounded-full bg-white/15 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                    >
+                      <Minus size={8} />
+                    </button>
+                    <span className="min-w-[10px] text-center font-bold text-white tabular-nums">
+                      {activeRoom.maxSeats}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={
+                        updatingSeatCount ||
+                        activeRoom.maxSeats >=
+                          (MODE_META[activeRoom.roomType]?.maxAllowed ?? MAX_SEATS_LIMIT)
+                      }
+                      onClick={() => handleAdjustSeatCount(activeRoom.maxSeats + 1)}
+                      aria-label="Increase guest seats"
+                      className="w-3.5 h-3.5 rounded-full bg-white/15 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                    >
+                      <Plus size={8} />
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Active or Pending PK Battle Scoreboard */}
@@ -4255,13 +4254,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 activeRoom.roomType === 'video' ||
                 activeRoom.roomType === 'camera') && (
                 <div className="w-full flex-1 min-h-0 px-2.5 py-1 overflow-y-auto no-scrollbar">
-                  <div className="grid grid-cols-2 gap-2 auto-rows-[minmax(132px,1fr)]">
+                  <div className="grid grid-cols-2 gap-1.5 auto-rows-[minmax(112px,1fr)]">
                     {/* Tile 0: Host Tile */}
                     <div
-                      className={`relative rounded-2xl overflow-hidden bg-[#170636]/80 min-h-[136px] flex flex-col justify-between ${
+                      className={`relative rounded-2xl overflow-hidden bg-[#170636]/80 min-h-[116px] flex flex-col justify-between ${
                         isHostSpeaking
-                          ? 'ring-2 ring-[#34D399] shadow-[0_0_22px_rgba(52,211,153,0.5)]'
-                          : 'border border-[#C084FC]/70 shadow-[0_0_20px_rgba(168,85,247,0.38)]'
+                          ? 'ring-2 ring-[#34D399] shadow-[0_0_20px_rgba(52,211,153,0.48)]'
+                          : 'border border-[#C084FC]/70 shadow-[0_0_18px_rgba(168,85,247,0.35)]'
                       }`}
                     >
                       {hostVideoTrack ? (
@@ -4272,25 +4271,25 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             mirror={isHost && cameraFacingMode === 'user'}
                             filterCss={studioSettings.filterCss}
                           />
-                          <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
+                          <div className="absolute inset-x-0 bottom-0 h-11 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
                         </div>
                       ) : (
                         <div className="absolute inset-0 z-0 flex flex-col items-center justify-center p-2">
                           <img
                             src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
                             alt={activeRoom.hostName}
-                            className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border-2 ${
+                            className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border-2 ${
                               isHostSpeaking
                                 ? 'border-[#34D399] tno-voice-ring'
-                                : 'border-[#E879F9] shadow-[0_0_20px_rgba(168,85,247,0.65)]'
+                                : 'border-[#E879F9] shadow-[0_0_16px_rgba(168,85,247,0.6)]'
                             }`}
                           />
                         </div>
                       )}
 
                       <div className="relative z-10 px-2 pt-2 flex items-center justify-between gap-1">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED]/90 to-[#A855F7]/90 border border-white/25 text-[10px] font-extrabold text-white shadow">
-                          <Crown size={10} className="text-[#F4D06F]" />
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED]/90 to-[#A855F7]/90 border border-white/25 text-[9.5px] font-extrabold text-white shadow">
+                          <Crown size={9} className="text-[#F4D06F]" />
                           <span>Host</span>
                         </span>
 
@@ -4300,19 +4299,19 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             disabled={flippingCamera}
                             onClick={handleFlipCamera}
                             aria-label="Switch Camera"
-                            className="w-6 h-6 rounded-full bg-black/55 border border-white/30 text-white flex items-center justify-center cursor-pointer"
+                            className="w-5.5 h-5.5 rounded-full bg-black/55 border border-white/30 text-white flex items-center justify-center cursor-pointer"
                           >
-                            <SwitchCamera size={11} />
+                            <SwitchCamera size={10} />
                           </button>
                         )}
                       </div>
 
-                      <div className="relative z-10 px-2 pb-2 pt-1 flex items-center justify-between gap-1 bg-gradient-to-t from-black/75 to-transparent">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 text-[10px] font-bold text-white truncate">
+                      <div className="relative z-10 px-2 pb-1.5 pt-1 flex items-center justify-between gap-1 bg-gradient-to-t from-black/75 to-transparent">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/60 text-[9.5px] font-bold text-white truncate">
                           {isHostMicOn ? (
-                            <Mic size={10} className="text-[#E879F9] shrink-0" />
+                            <Mic size={9} className="text-[#E879F9] shrink-0" />
                           ) : (
-                            <MicOff size={10} className="text-[#FDA4AF] shrink-0" />
+                            <MicOff size={9} className="text-[#FDA4AF] shrink-0" />
                           )}
                           <span className="truncate">
                             {activeRoom.hostName}
@@ -4363,11 +4362,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 </div>
               )}
 
-              {/* MODE 2: STANDARD LIVE (Full-Screen Video + Optional Right Mini Guest Column) */}
+              {/* MODE 2: STANDARD LIVE (Full-Screen Video + Compact Upper-Right Mini Guest Column) */}
               {activeRoom.roomType === 'standard_live' && (
                 <div className="relative w-full h-full">
                   {activeRoom.maxSeats > 0 && (
-                    <div className="absolute top-2 right-2.5 z-20 flex flex-col gap-1.5">
+                    <div className="absolute top-1 right-2.5 z-20 flex flex-col gap-1.5 max-h-[144px] overflow-y-auto no-scrollbar">
                       {Array.from({ length: activeRoom.maxSeats }, (_, idx) => {
                         const seat = seatByIndex.get(idx);
                         const videoTrack = seat ? videoTracksByUid[seat.uid] : undefined;
@@ -4411,27 +4410,27 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               {/* MODE 3: VOICE ROOM LIVE (Glowing Host Center + 4-Col Circular Guest Grid matching Image 2) */}
               {activeRoom.roomType === 'voice' && (
                 <div className="relative w-full flex-1 min-h-0 flex flex-col items-center justify-start px-3 pt-1 overflow-y-auto no-scrollbar">
-                  <div className="relative flex flex-col items-center justify-center shrink-0 mb-3">
+                  <div className="relative flex flex-col items-center justify-center shrink-0 mb-2">
                     <div
                       className={`relative p-1 rounded-full transition-all duration-150 ${
                         isHostSpeaking
-                          ? 'bg-gradient-to-b from-[#6EE7B7] via-[#34D399] to-[#059669] shadow-[0_0_38px_rgba(52,211,153,0.85)]'
-                          : 'bg-gradient-to-b from-[#F5D0FE] via-[#C084FC] to-[#7C3AED] shadow-[0_0_36px_rgba(217,70,239,0.85)]'
+                          ? 'bg-gradient-to-b from-[#6EE7B7] via-[#34D399] to-[#059669] shadow-[0_0_32px_rgba(52,211,153,0.8)]'
+                          : 'bg-gradient-to-b from-[#F5D0FE] via-[#C084FC] to-[#7C3AED] shadow-[0_0_30px_rgba(217,70,239,0.8)]'
                       }`}
                     >
                       <img
                         src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
                         alt={activeRoom.hostName}
-                        className="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover border-2 border-[#160535] bg-[#12042B]"
+                        className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover border-2 border-[#160535] bg-[#12042B]"
                       />
                     </div>
-                    <span className="-mt-3.5 relative z-20 inline-flex items-center gap-1 px-4 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] border border-[#F5D0FE]/85 shadow-[0_0_16px_rgba(168,85,247,0.8)] text-[11px] font-extrabold text-white">
-                      {isHostMicOn ? <Mic size={11} /> : <MicOff size={11} />}
+                    <span className="-mt-3 relative z-20 inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] border border-[#F5D0FE]/85 shadow-[0_0_14px_rgba(168,85,247,0.75)] text-[10px] font-extrabold text-white">
+                      {isHostMicOn ? <Mic size={10} /> : <MicOff size={10} />}
                       <span>Host</span>
                     </span>
-                    <span className="mt-1 inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-[#190739]/90 border border-[#C084FC]/50 text-[11px] font-bold text-[#F5D0FE] drop-shadow">
+                    <span className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#190739]/90 border border-[#C084FC]/50 text-[10.5px] font-bold text-[#F5D0FE] drop-shadow">
                       <span>{activeRoom.hostName}</span>
-                      <Crown size={11} className="text-[#F4D06F]" />
+                      <Crown size={10} className="text-[#F4D06F]" />
                     </span>
                   </div>
 
@@ -5238,30 +5237,33 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             )}
 
             {/* 5. LOWER OVERLAY: GIFT TOASTS + CHAT + RIGHT FLOATING RAIL + BOTTOM CIRCULAR BAR */}
-            <div className="relative z-20 shrink-0 px-3 pb-[max(0.7rem,env(safe-area-inset-bottom))] pt-1.5 space-y-2">
+            <div className="relative z-20 shrink-0 px-2.5 pb-[max(0.55rem,env(safe-area-inset-bottom))] pt-1 space-y-1.5">
               {/* Right Floating Vertical Action Rail (Gift, Heart + Rising Hearts, Share, More on Standard Live) */}
               <div className="relative flex items-end justify-between gap-2">
-                {/* Left Column: Gift Toasts + Chat Feed */}
-                <div className="min-w-0 flex-1 max-w-[78%] space-y-1.5">
+                {/* Left Column: Sleek Frosted Gift Toasts + Translucent Chat Feed */}
+                <div className="min-w-0 flex-1 max-w-[70%] space-y-1">
                   {recentGiftToasts.length > 0 && (
-                    <div className="space-y-1">
+                    <div className="flex flex-col items-start gap-1">
                       {recentGiftToasts.map((toast) => (
                         <div
                           key={toast.key}
-                          className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#2D0B59]/90 via-[#4C1D95]/85 to-[#6D28D9]/45 border border-[#C084FC]/45 shadow-[0_6px_18px_rgba(0,0,0,0.45)] max-w-full"
+                          className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-black/40 backdrop-blur-md border border-white/15 shadow-sm max-w-full"
                         >
-                          <div className="min-w-0">
-                            <p className="text-[10.5px] font-extrabold text-white truncate">
+                          <div className="w-5 h-5 rounded-full bg-gradient-to-br from-[#A855F7] to-[#EC4899] flex items-center justify-center text-[9px] font-extrabold text-white shrink-0">
+                            {toast.sender.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0 leading-none">
+                            <p className="text-[10px] font-bold text-white truncate">
                               {toast.sender}
                             </p>
-                            <p className="text-[9.5px] text-[#E9D5FF] truncate">
+                            <p className="text-[9px] text-white/75 truncate">
                               Send {toast.giftName}
                             </p>
                           </div>
-                          <span className="text-lg leading-none shrink-0">
+                          <span className="text-base leading-none shrink-0">
                             {toast.giftIcon}
                           </span>
-                          <span className="text-xs font-extrabold italic text-[#F4D06F] shrink-0">
+                          <span className="text-xs font-extrabold italic text-white drop-shadow shrink-0">
                             x{toast.count}
                           </span>
                         </div>
@@ -5270,7 +5272,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   )}
 
                   {floatingGiftBanner && recentGiftToasts.length === 0 && (
-                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#5B21B6]/90 to-[#D97706]/85 border border-[#FFF7D6]/45 text-[10.5px] font-bold text-white max-w-full">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/45 backdrop-blur-md border border-white/15 text-[10px] font-semibold text-white max-w-full">
                       <span>{floatingGiftBanner.giftIcon}</span>
                       <span className="truncate">
                         {floatingGiftBanner.sender} → {floatingGiftBanner.receiver} (+{floatingGiftBanner.diamonds}💎)
@@ -5278,55 +5280,57 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     </div>
                   )}
 
-                  {/* Translucent Chat Feed */}
+                  {/* Sleek Translucent Chat Feed (Reference Proportions) */}
                   <div
                     className={`${
                       activeRoom.roomType === 'game_live'
-                        ? 'max-h-36 sm:max-h-44'
-                        : 'max-h-28 sm:max-h-36'
+                        ? 'max-h-32 sm:max-h-36'
+                        : 'max-h-24 sm:max-h-28'
                     } overflow-y-auto space-y-1 pr-1 no-scrollbar`}
                   >
                     {mergedMessages.length === 0 ? (
-                      <div className="px-2.5 py-1 rounded-2xl bg-black/45 text-[11px] text-[#E9D5FF] inline-block">
+                      <div className="px-2.5 py-1 rounded-2xl bg-black/30 backdrop-blur-xs text-[10.5px] text-white/90 inline-block">
                         Welcome to <strong className="text-[#F4D06F]">{activeRoom.title}</strong>!
                       </div>
                     ) : (
                       mergedMessages.map((msg) => (
                         <div
                           key={msg.id}
-                          className="flex items-start gap-1.5 text-[11px] leading-snug"
+                          className="flex items-start text-[10.5px] leading-tight"
                         >
                           <div
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl max-w-full ${
+                            className={`inline-flex items-start gap-1.5 px-2 py-1 rounded-2xl max-w-full ${
                               msg.type === 'gift'
-                                ? 'bg-[#3B0764]/85 border border-[#F4D06F]/60'
-                                : 'bg-black/45 backdrop-blur-xs'
+                                ? 'bg-[#2E1058]/50 backdrop-blur-xs border border-[#C084FC]/30'
+                                : 'bg-black/32 backdrop-blur-xs border border-white/8'
                             }`}
                           >
                             {msg.avatar && (
                               <img
                                 src={msg.avatar}
                                 alt={msg.name}
-                                className="w-4 h-4 rounded-full object-cover shrink-0"
+                                className="w-4 h-4 rounded-full object-cover shrink-0 mt-0.5"
                               />
                             )}
-                            <span className="font-bold text-[#F4D06F] shrink-0">
-                              {msg.name}
-                              {msg.uid === activeRoom.hostUid ? ' 👑' : ''}:
-                            </span>
-                            <span
-                              className={
-                                msg.type === 'reaction'
-                                  ? 'text-base leading-none'
-                                  : msg.type === 'join'
-                                  ? 'text-[#34D399]'
-                                  : msg.type === 'gift'
-                                  ? 'text-[#FFF7D6] font-bold'
-                                  : 'text-[#F7F2FF] break-words'
-                              }
-                            >
-                              {msg.text}
-                            </span>
+                            <div className="min-w-0">
+                              <span className="font-semibold text-[#F4D06F] mr-1">
+                                {msg.name}
+                                {msg.uid === activeRoom.hostUid ? ' 👑 Host' : ''}:
+                              </span>
+                              <span
+                                className={
+                                  msg.type === 'reaction'
+                                    ? 'text-sm leading-none'
+                                    : msg.type === 'join'
+                                    ? 'text-[#34D399]'
+                                    : msg.type === 'gift'
+                                    ? 'text-[#FFF7D6] font-semibold'
+                                    : 'text-white/95 break-words'
+                                }
+                              >
+                                {msg.text}
+                              </span>
+                            </div>
                           </div>
                         </div>
                       ))
@@ -5335,12 +5339,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   </div>
                 </div>
 
-                {/* Right Vertical Floating Action Rail */}
-                <div className="relative flex flex-col items-center gap-2 shrink-0 pb-1">
+                {/* Right Vertical Floating Action Rail (Compact Reference Size) */}
+                <div className="relative flex flex-col items-center gap-1.5 shrink-0 pb-0.5">
                   {/* Rising Floating Hearts Layer */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-14 h-28 overflow-visible"
+                    className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-12 h-24 overflow-visible"
                   >
                     {floatingHearts.map((fh) => (
                       <span
@@ -5367,10 +5371,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     className="flex flex-col items-center cursor-pointer group active:scale-95 transition-transform"
                     title="Send Gift"
                   >
-                    <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#EC4899] via-[#A855F7] to-[#F59E0B] border border-[#FFF7D6]/60 shadow-[0_0_18px_rgba(236,72,153,0.65)] flex items-center justify-center text-white">
-                      <Gift size={18} />
+                    <span className="w-8.5 h-8.5 rounded-xl bg-gradient-to-br from-[#EC4899] via-[#A855F7] to-[#F59E0B] border border-[#FFF7D6]/55 shadow-[0_0_14px_rgba(236,72,153,0.55)] flex items-center justify-center text-white">
+                      <Gift size={15} />
                     </span>
-                    <span className="text-[10px] font-extrabold text-white drop-shadow mt-0.5 tabular-nums">
+                    <span className="text-[9px] font-bold text-white drop-shadow mt-0.5 tabular-nums">
                       {giftCountBadge > 0 ? `x${giftCountBadge}` : 'Gift'}
                     </span>
                   </button>
@@ -5382,10 +5386,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     className="flex flex-col items-center cursor-pointer active:scale-90 transition-transform"
                     title="Send Like / Heart"
                   >
-                    <span className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-[#C084FC]/55 shadow-[0_0_16px_rgba(168,85,247,0.55)] flex items-center justify-center">
-                      <Heart size={18} className="fill-[#A855F7] text-[#F5D0FE]" />
+                    <span className="w-8.5 h-8.5 rounded-full bg-black/45 backdrop-blur-md border border-[#C084FC]/50 shadow-[0_0_12px_rgba(168,85,247,0.45)] flex items-center justify-center">
+                      <Heart size={15} className="fill-[#A855F7] text-[#F5D0FE]" />
                     </span>
-                    <span className="text-[10px] font-bold text-white drop-shadow mt-0.5 tabular-nums">
+                    <span className="text-[9px] font-bold text-white drop-shadow mt-0.5 tabular-nums">
                       {formatCompactCount(heartTapCount)}
                     </span>
                   </button>
@@ -5396,9 +5400,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         type="button"
                         onClick={() => void handleShareRoom()}
                         aria-label="Share Live Room"
-                        className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white hover:border-[#F4D06F] flex items-center justify-center cursor-pointer"
+                        className="w-8.5 h-8.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-white hover:border-[#F4D06F] flex items-center justify-center cursor-pointer"
                       >
-                        <Share2 size={16} />
+                        <Share2 size={14} />
                       </button>
                       <button
                         type="button"
@@ -5406,9 +5410,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                           setActiveSheet((s) => (s === 'more' ? null : 'more'))
                         }
                         aria-label="More Options"
-                        className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white hover:border-[#F4D06F] flex items-center justify-center cursor-pointer"
+                        className="w-8.5 h-8.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-white hover:border-[#F4D06F] flex items-center justify-center cursor-pointer"
                       >
-                        <MoreHorizontal size={16} />
+                        <MoreHorizontal size={14} />
                       </button>
                     </>
                   )}
@@ -5417,7 +5421,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
               {/* Quick Emoji Picker Strip */}
               {emojiPickerOpen && (
-                <div className="flex items-center gap-1.5 bg-black/70 border border-[#C084FC]/45 rounded-full px-3 py-1.5 w-fit">
+                <div className="flex items-center gap-1 bg-black/70 border border-[#C084FC]/45 rounded-full px-2.5 py-1 w-fit">
                   {QUICK_REACTIONS.map((emoji) => (
                     <button
                       key={emoji}
@@ -5426,7 +5430,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         setRoomChatInput((prev) => `${prev}${emoji}`);
                         void publishRoomPacket('reaction', emoji);
                       }}
-                      className="w-7 h-7 rounded-full hover:bg-white/15 text-base flex items-center justify-center cursor-pointer"
+                      className="w-6.5 h-6.5 rounded-full hover:bg-white/15 text-sm flex items-center justify-center cursor-pointer"
                     >
                       {emoji}
                     </button>
@@ -5434,64 +5438,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 </div>
               )}
 
-              {/* Viewer Seat Join/Step-Down Quick Pill + Status Caption */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#E9D5FF]">
-                  <Radio size={10} className="text-[#EC4899]" />
-                  <span>
-                    {isHost
-                      ? `Hosting ${MODE_META[activeRoom.roomType]?.shortLabel || 'LIVE'} · ${activeRoom.maxSeats} slots`
-                      : `Host: ${activeRoom.hostName}${
-                          activeRoom.maxSeats > 0 ? ' · Tap + to join' : ''
-                        }`}
-                  </span>
-                </span>
-
-                {!isHost && (
-                  <div className="flex items-center gap-1.5">
-                    {mySeat ? (
-                      <button
-                        type="button"
-                        onClick={handleStepDownSeat}
-                        className="px-2.5 py-0.5 rounded-full bg-black/60 border border-white/25 text-[10px] font-bold text-[#FDA4AF] cursor-pointer"
-                      >
-                        Step Down
-                      </button>
-                    ) : (
-                      activeRoom.maxSeats > 0 && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={myAccount.isMuted && !isAdmin}
-                            onClick={handleQuickTakeSeat}
-                            className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-[10px] font-bold text-white disabled:opacity-40 cursor-pointer"
-                          >
-                            Take Seat
-                          </button>
-                          <button
-                            type="button"
-                            disabled={requestingSeat || (myAccount.isMuted && !isAdmin)}
-                            onClick={handleRequestSeat}
-                            className="px-2.5 py-0.5 rounded-full bg-[#1B0C3A] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F] disabled:opacity-40 cursor-pointer"
-                          >
-                            {requestingSeat ? 'Sent' : 'Request'}
-                          </button>
-                        </>
-                      )
-                    )}
-                    {floatingReaction && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#7C3AED]/60 text-xs">
-                        {floatingReaction}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Composer Row: "Say something..." pill with Smiley inside */}
+              {/* Composer Row: "Say something..." pill with compact Seat Action + Smiley inside */}
               <form
                 onSubmit={handleSendRoomChat}
-                className="flex items-center gap-1.5 bg-black/55 backdrop-blur-md border border-white/20 rounded-full pl-3.5 pr-1.5 py-1.5"
+                className="flex items-center gap-1.5 bg-black/40 backdrop-blur-md border border-white/20 rounded-full pl-3 pr-1.5 h-9"
               >
                 <input
                   type="text"
@@ -5499,29 +5449,65 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   onChange={(e) => setRoomChatInput(e.target.value)}
                   maxLength={160}
                   placeholder="Say something..."
-                  className="flex-1 bg-transparent text-xs text-[#F7F2FF] placeholder-[#C4B5FD]/80 focus:outline-none min-w-0"
+                  className="flex-1 bg-transparent text-[11.5px] text-white placeholder-white/65 focus:outline-none min-w-0"
                 />
+
+                {!isHost && mySeat && (
+                  <button
+                    type="button"
+                    onClick={handleStepDownSeat}
+                    className="px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[9.5px] font-bold text-[#FDA4AF] cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    Step Down
+                  </button>
+                )}
+
+                {!isHost && !mySeat && activeRoom.maxSeats > 0 && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={myAccount.isMuted && !isAdmin}
+                      onClick={handleQuickTakeSeat}
+                      className="px-2 py-0.5 rounded-full bg-[#7C3AED] text-[9.5px] font-bold text-white disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                    >
+                      Join
+                    </button>
+                    <button
+                      type="button"
+                      disabled={requestingSeat || (myAccount.isMuted && !isAdmin)}
+                      onClick={handleRequestSeat}
+                      className="px-2 py-0.5 rounded-full bg-white/12 text-[9.5px] font-semibold text-[#F4D06F] disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                    >
+                      {requestingSeat ? 'Sent' : 'Req'}
+                    </button>
+                  </div>
+                )}
+
+                {floatingReaction && (
+                  <span className="text-xs shrink-0">{floatingReaction}</span>
+                )}
+
                 <button
                   type="button"
                   onClick={() => setEmojiPickerOpen((v) => !v)}
                   aria-label="Emoji reactions"
-                  className="w-7 h-7 rounded-full text-[#E9D5FF] hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+                  className="w-6.5 h-6.5 rounded-full text-white/80 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
                 >
-                  <Smile size={16} />
+                  <Smile size={15} />
                 </button>
                 {roomChatInput.trim() && (
                   <button
                     type="submit"
                     aria-label="Send room message"
-                    className="w-7 h-7 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white flex items-center justify-center cursor-pointer shrink-0"
+                    className="w-6.5 h-6.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white flex items-center justify-center cursor-pointer shrink-0"
                   >
-                    <Send size={12} />
+                    <Send size={11} />
                   </button>
                 )}
               </form>
 
-              {/* Bottom Circular Action Icon Bar matching Mockups + Strictly Host-Only End Live */}
-              <div className="flex items-center justify-between gap-1.5 pt-0.5">
+              {/* Bottom Circular Action Icon Bar matching Reference Proportions */}
+              <div className="flex items-center justify-between gap-1 pt-0.5">
                 {/* 1. Mute Mic */}
                 <button
                   type="button"
@@ -5530,15 +5516,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   className="flex flex-col items-center gap-0.5 cursor-pointer disabled:opacity-40"
                 >
                   <span
-                    className={`w-10 h-10 rounded-full flex items-center justify-center border transition-colors ${
+                    className={`w-9 h-9 rounded-full flex items-center justify-center border transition-colors ${
                       isMicEnabled && (isHost || mySeat)
                         ? 'bg-[#082418]/90 border-[#34D399]/70 text-[#34D399]'
-                        : 'bg-black/55 border-white/25 text-white'
+                        : 'bg-black/45 border-white/25 text-white'
                     }`}
                   >
-                    {isMicEnabled ? <Mic size={16} /> : <MicOff size={16} />}
+                    {isMicEnabled ? <Mic size={15} /> : <MicOff size={15} />}
                   </span>
-                  <span className="text-[10px] font-medium text-[#E9D5FF]">
+                  <span className="text-[9.5px] font-medium text-white/85">
                     {isMicEnabled ? 'Mic' : 'Mute'}
                   </span>
                 </button>
@@ -5550,15 +5536,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   className="flex flex-col items-center gap-0.5 cursor-pointer"
                 >
                   <span
-                    className={`w-10 h-10 rounded-full flex items-center justify-center border transition-colors ${
+                    className={`w-9 h-9 rounded-full flex items-center justify-center border transition-colors ${
                       isSpeakerMuted
                         ? 'bg-[#311026]/90 border-[#F43F5E]/65 text-[#FDA4AF]'
-                        : 'bg-black/55 border-white/25 text-white'
+                        : 'bg-black/45 border-white/25 text-white'
                     }`}
                   >
-                    {isSpeakerMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                    {isSpeakerMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
                   </span>
-                  <span className="text-[10px] font-medium text-[#E9D5FF]">
+                  <span className="text-[9.5px] font-medium text-white/85">
                     Speaker
                   </span>
                 </button>
@@ -5571,10 +5557,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       onClick={() => setGiftDrawerOpen((v) => !v)}
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
-                      <span className="w-10 h-10 rounded-full bg-black/55 border border-[#EC4899]/55 text-[#F472B6] flex items-center justify-center">
-                        <Gift size={16} />
+                      <span className="w-9 h-9 rounded-full bg-black/45 border border-[#EC4899]/55 text-[#F472B6] flex items-center justify-center">
+                        <Gift size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         Gift
                       </span>
                     </button>
@@ -5586,10 +5572,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       }
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
-                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
-                        <Sparkles size={16} />
+                      <span className="w-9 h-9 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center">
+                        <Sparkles size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         More
                       </span>
                     </button>
@@ -5606,15 +5592,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
                       <span
-                        className={`w-10 h-10 rounded-full border flex items-center justify-center ${
+                        className={`w-9 h-9 rounded-full border flex items-center justify-center ${
                           activeMusicId
                             ? 'bg-[#7C3AED]/85 border-[#F5D0FE] text-white'
-                            : 'bg-black/55 border-white/25 text-white'
+                            : 'bg-black/45 border-white/25 text-white'
                         }`}
                       >
-                        <Music size={16} />
+                        <Music size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         Music
                       </span>
                     </button>
@@ -5626,10 +5612,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       }
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
-                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
-                        <Wand2 size={16} />
+                      <span className="w-9 h-9 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center">
+                        <Wand2 size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         Effects
                       </span>
                     </button>
@@ -5639,10 +5625,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       onClick={() => void handleShareRoom()}
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
-                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
-                        <Share2 size={16} />
+                      <span className="w-9 h-9 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center">
+                        <Share2 size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         Share
                       </span>
                     </button>
@@ -5654,10 +5640,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       }
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
-                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
-                        <MoreHorizontal size={16} />
+                      <span className="w-9 h-9 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center">
+                        <MoreHorizontal size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         More
                       </span>
                     </button>
@@ -5674,15 +5660,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
                       <span
-                        className={`w-10 h-10 rounded-full border flex items-center justify-center ${
+                        className={`w-9 h-9 rounded-full border flex items-center justify-center ${
                           activeMusicId
                             ? 'bg-[#7C3AED]/85 border-[#F5D0FE] text-white'
-                            : 'bg-black/55 border-white/25 text-white'
+                            : 'bg-black/45 border-white/25 text-white'
                         }`}
                       >
-                        <Music size={16} />
+                        <Music size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         Music
                       </span>
                     </button>
@@ -5694,10 +5680,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       }
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
-                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
-                        <Wand2 size={16} />
+                      <span className="w-9 h-9 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center">
+                        <Wand2 size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         Effects
                       </span>
                     </button>
@@ -5707,10 +5693,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       onClick={() => void handleShareRoom()}
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
-                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
-                        <Share2 size={16} />
+                      <span className="w-9 h-9 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center">
+                        <Share2 size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         Share
                       </span>
                     </button>
@@ -5722,10 +5708,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       }
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
-                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
-                        <MoreHorizontal size={16} />
+                      <span className="w-9 h-9 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center">
+                        <MoreHorizontal size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         More
                       </span>
                     </button>
@@ -5745,15 +5731,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       className="flex flex-col items-center gap-0.5 cursor-pointer disabled:opacity-40"
                     >
                       <span
-                        className={`w-10 h-10 rounded-full border flex items-center justify-center ${
+                        className={`w-9 h-9 rounded-full border flex items-center justify-center ${
                           isCameraEnabled
                             ? 'bg-[#7C3AED]/80 border-[#F5D0FE]/70 text-white'
-                            : 'bg-black/55 border-white/25 text-white'
+                            : 'bg-black/45 border-white/25 text-white'
                         }`}
                       >
-                        {isCameraEnabled ? <SwitchCamera size={16} /> : <Video size={16} />}
+                        {isCameraEnabled ? <SwitchCamera size={15} /> : <Video size={15} />}
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         Switch
                       </span>
                     </button>
@@ -5765,10 +5751,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       }
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
-                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
-                        <Users size={16} />
+                      <span className="w-9 h-9 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center">
+                        <Users size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         Guests
                       </span>
                     </button>
@@ -5778,10 +5764,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       onClick={() => setGiftDrawerOpen((v) => !v)}
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
-                      <span className="w-10 h-10 rounded-full bg-black/55 border border-[#EC4899]/55 text-[#F472B6] flex items-center justify-center">
-                        <Gift size={16} />
+                      <span className="w-9 h-9 rounded-full bg-black/45 border border-[#EC4899]/55 text-[#F472B6] flex items-center justify-center">
+                        <Gift size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         Gift
                       </span>
                     </button>
@@ -5791,10 +5777,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       onClick={() => void handleShareRoom()}
                       className="flex flex-col items-center gap-0.5 cursor-pointer"
                     >
-                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
-                        <Share2 size={16} />
+                      <span className="w-9 h-9 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center">
+                        <Share2 size={15} />
                       </span>
-                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                      <span className="text-[9.5px] font-medium text-white/85">
                         Share
                       </span>
                     </button>
@@ -5809,10 +5795,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     onClick={handleEndRoomForAll}
                     className="flex flex-col items-center gap-0.5 cursor-pointer disabled:opacity-50"
                   >
-                    <span className="w-12 h-10 rounded-2xl bg-gradient-to-br from-[#F43F5E] via-[#D946EF] to-[#9333EA] border border-white/35 shadow-[0_0_20px_rgba(236,72,153,0.75)] flex items-center justify-center text-white">
-                      <LogOut size={16} />
+                    <span className="w-11 h-9 rounded-2xl bg-gradient-to-br from-[#7C3AED] via-[#A855F7] to-[#D946EF] border border-white/35 shadow-[0_0_16px_rgba(168,85,247,0.75)] flex items-center justify-center text-white">
+                      <LogOut size={15} />
                     </span>
-                    <span className="text-[10px] font-bold text-white">
+                    <span className="text-[9.5px] font-bold text-white">
                       {endingRoom ? 'Ending...' : 'End Live'}
                     </span>
                   </button>
@@ -5822,10 +5808,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     onClick={handleLeaveRoom}
                     className="flex flex-col items-center gap-0.5 cursor-pointer"
                   >
-                    <span className="w-12 h-10 rounded-2xl bg-black/65 border border-white/25 text-[#FDA4AF] hover:bg-[#3A0C18] flex items-center justify-center">
-                      <LogOut size={16} />
+                    <span className="w-11 h-9 rounded-2xl bg-black/55 border border-white/25 text-[#FDA4AF] hover:bg-[#3A0C18] flex items-center justify-center">
+                      <LogOut size={15} />
                     </span>
-                    <span className="text-[10px] font-bold text-[#E9D5FF]">
+                    <span className="text-[9.5px] font-bold text-white/90">
                       Leave
                     </span>
                   </button>
@@ -5834,11 +5820,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             </div>
           </div>
         </section>
-        ) : joiningRoomId ? (
+        ) : joiningRoomId || joinPromptState || initialJoinRoomId ? (
           <section className="fixed inset-0 z-50 bg-[#080217] flex items-center justify-center px-6">
             <div className="rounded-2xl bg-[#160736] border border-[#A855F7]/70 px-6 py-5 flex items-center gap-3 text-sm font-bold text-[#FFF7D6] shadow-[0_0_28px_rgba(168,85,247,0.45)]">
               <Loader2 size={18} className="animate-spin text-[#F4D06F]" />
-              <span>Connecting to Live Stage...</span>
+              <span>{joinPromptState ? 'Preparing Live Stage...' : 'Connecting to Live Stage...'}</span>
             </div>
           </section>
         ) : (
