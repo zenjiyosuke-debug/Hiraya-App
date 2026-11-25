@@ -1,0 +1,566 @@
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isFirebaseClientConfigured,
+  OperationType,
+} from '../firebase';
+import type {
+  LiveRoom,
+  LiveRoomMessage,
+  LiveRoomSeat,
+  LiveRoomType,
+  LiveSeatRequest,
+  UserAccount,
+} from '../types/community';
+
+function toTs(val: unknown): Timestamp | null {
+  return val instanceof Timestamp ? val : null;
+}
+
+const VALID_ROOM_TYPES = new Set<LiveRoomType>([
+  'standard_live',
+  'multi_guest',
+  'voice',
+  'video',
+  'game_live',
+  'camera',
+]);
+
+export function subscribeLiveRooms(
+  onData: (rooms: LiveRoom[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  if (!isFirebaseClientConfigured()) {
+    onData([]);
+    return () => {};
+  }
+
+  const q = query(
+    collection(db, 'liveRooms'),
+    where('isActive', '==', true),
+    limit(60)
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: LiveRoom[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          const rawType = String(data.roomType || 'voice') as LiveRoomType;
+          const roomType: LiveRoomType = VALID_ROOM_TYPES.has(rawType)
+            ? rawType
+            : 'voice';
+          return {
+            id: String(data.id || d.id),
+            title: String(data.title || 'HIRAYA Live Stage'),
+            roomType,
+            hostUid: String(data.hostUid || ''),
+            hostName: String(data.hostName || 'HIRAYA Host'),
+            hostAvatar: String(data.hostAvatar || ''),
+            hostBigoId: String(data.hostBigoId || ''),
+            maxSeats: Math.max(0, Math.min(12, Number(data.maxSeats ?? 8))),
+            isRestricted: Boolean(data.isRestricted),
+            isActive: Boolean(data.isActive),
+            coverUrl: typeof data.coverUrl === 'string' ? data.coverUrl : '',
+            category: typeof data.category === 'string' ? data.category : 'Just Chatting',
+            activeEventTitle:
+              typeof data.activeEventTitle === 'string'
+                ? data.activeEventTitle
+                : '',
+            pkBattleId: typeof data.pkBattleId === 'string' ? data.pkBattleId : '',
+            diamondScore: Number(data.diamondScore ?? 0),
+            createdAt: toTs(data.createdAt),
+            updatedAt: toTs(data.updatedAt),
+          };
+        })
+        .sort(
+          (a, b) =>
+            (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)
+        );
+      onData(list);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+export function subscribeLiveRoomSeats(
+  roomId: string,
+  onData: (seats: LiveRoomSeat[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  if (!isFirebaseClientConfigured() || !roomId) {
+    onData([]);
+    return () => {};
+  }
+
+  const q = query(
+    collection(db, 'liveRooms', roomId, 'seats'),
+    orderBy('seatIndex', 'asc'),
+    limit(12)
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const seats: LiveRoomSeat[] = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          roomId: String(data.roomId || roomId),
+          seatIndex: Number(data.seatIndex ?? Number(d.id)),
+          uid: String(data.uid || ''),
+          username: String(data.username || 'member'),
+          displayName: String(data.displayName || 'HIRAYA Member'),
+          avatarUrl: String(data.avatarUrl || ''),
+          bigoId: String(data.bigoId || ''),
+          familyRole: String(data.familyRole || 'Member'),
+          isCameraOn: Boolean(data.isCameraOn),
+          isMicOn: Boolean(data.isMicOn),
+          joinedAt: toTs(data.joinedAt),
+          updatedAt: toTs(data.updatedAt),
+        };
+      });
+      onData(seats);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+export function subscribeLiveRoomMessages(
+  roomId: string,
+  onData: (messages: LiveRoomMessage[]) => void
+): () => void {
+  if (!isFirebaseClientConfigured() || !roomId) {
+    onData([]);
+    return () => {};
+  }
+  const q = query(
+    collection(db, 'liveRooms', roomId, 'messages'),
+    orderBy('createdAt', 'desc'),
+    limit(80)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const mapped: LiveRoomMessage[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            roomId: String(data.roomId || roomId),
+            senderUid: String(data.senderUid || ''),
+            senderName: String(data.senderName || 'Viewer'),
+            senderRole: String(data.senderRole || 'Member'),
+            text: String(data.text || ''),
+            type: (data.type === 'gift' || data.type === 'system'
+              ? data.type
+              : 'chat') as 'chat' | 'gift' | 'system',
+            giftId: typeof data.giftId === 'string' ? data.giftId : undefined,
+            giftName: typeof data.giftName === 'string' ? data.giftName : undefined,
+            giftIcon: typeof data.giftIcon === 'string' ? data.giftIcon : undefined,
+            giftDiamonds:
+              typeof data.giftDiamonds === 'number' ? data.giftDiamonds : undefined,
+            giftTxId: typeof data.giftTxId === 'string' ? data.giftTxId : undefined,
+            receiverName:
+              typeof data.receiverName === 'string' ? data.receiverName : undefined,
+            createdAt: toTs(data.createdAt),
+          };
+        })
+        .reverse();
+      onData(mapped);
+    },
+    () => {}
+  );
+}
+
+export async function sendLiveRoomMessage(params: {
+  roomId: string;
+  senderUid: string;
+  senderName: string;
+  senderRole: string;
+  text: string;
+  type?: 'chat' | 'gift' | 'system';
+  giftName?: string;
+  giftIcon?: string;
+  giftDiamonds?: number;
+}): Promise<void> {
+  const cleanText = params.text.trim().slice(0, 400);
+  if (!cleanText || !params.roomId) return;
+
+  const payload: Record<string, unknown> = {
+    roomId: params.roomId,
+    senderUid: params.senderUid,
+    senderName: params.senderName.slice(0, 60),
+    senderRole: params.senderRole.slice(0, 32),
+    text: cleanText,
+    type: params.type || 'chat',
+    createdAt: serverTimestamp(),
+  };
+  if (params.giftName) payload.giftName = params.giftName.slice(0, 60);
+  if (params.giftIcon) payload.giftIcon = params.giftIcon.slice(0, 20);
+  if (typeof params.giftDiamonds === 'number') {
+    payload.giftDiamonds = params.giftDiamonds;
+  }
+
+  await addDoc(collection(db, 'liveRooms', params.roomId, 'messages'), payload);
+}
+
+export function subscribeLiveSeatRequests(
+  roomId: string,
+  onData: (requests: LiveSeatRequest[]) => void
+): () => void {
+  if (!isFirebaseClientConfigured() || !roomId) {
+    onData([]);
+    return () => {};
+  }
+  const q = query(
+    collection(db, 'liveRooms', roomId, 'seatRequests'),
+    limit(30)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: LiveSeatRequest[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            uid: String(data.uid || d.id),
+            roomId: String(data.roomId || roomId),
+            username: String(data.username || ''),
+            displayName: String(data.displayName || ''),
+            avatarUrl: String(data.avatarUrl || ''),
+            bigoId: String(data.bigoId || ''),
+            familyRole: String(data.familyRole || 'Member'),
+            requestedSeatIndex: Number(data.requestedSeatIndex ?? 0),
+            status: (data.status === 'approved' || data.status === 'declined'
+              ? data.status
+              : 'pending') as 'pending' | 'approved' | 'declined',
+            createdAt: toTs(data.createdAt),
+          };
+        })
+        .filter((r) => r.status === 'pending');
+      onData(list);
+    },
+    () => {}
+  );
+}
+
+export async function requestLiveSeat(
+  roomId: string,
+  account: UserAccount,
+  requestedSeatIndex: number
+): Promise<void> {
+  await setDoc(doc(db, 'liveRooms', roomId, 'seatRequests', account.uid), {
+    uid: account.uid,
+    roomId,
+    username: account.username.slice(0, 32),
+    displayName: account.displayName.slice(0, 60),
+    avatarUrl: (account.profilePicture || '').slice(0, 65536),
+    bigoId: (account.bigoId || '').slice(0, 64),
+    familyRole: account.familyRole,
+    requestedSeatIndex: Math.max(0, Math.min(11, requestedSeatIndex)),
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function respondLiveSeatRequest(params: {
+  roomId: string;
+  request: LiveSeatRequest;
+  approve: boolean;
+  enableCamera?: boolean;
+}): Promise<void> {
+  const reqRef = doc(db, 'liveRooms', params.roomId, 'seatRequests', params.request.uid);
+  if (!params.approve) {
+    await deleteDoc(reqRef).catch(() => {});
+    return;
+  }
+
+  const seatsSnap = await getDocs(collection(db, 'liveRooms', params.roomId, 'seats'));
+  const occupied = new Set<number>();
+  seatsSnap.forEach((d) => {
+    occupied.add(Number(d.data().seatIndex ?? Number(d.id)));
+  });
+
+  let targetSeat = params.request.requestedSeatIndex;
+  if (occupied.has(targetSeat)) {
+    const open = Array.from({ length: 12 }, (_, idx) => idx).find(
+      (idx) => !occupied.has(idx)
+    );
+    if (open === undefined) {
+      throw new Error('All guest seats are currently full.');
+    }
+    targetSeat = open;
+  }
+
+  await setDoc(doc(db, 'liveRooms', params.roomId, 'seats', String(targetSeat)), {
+    roomId: params.roomId,
+    seatIndex: targetSeat,
+    uid: params.request.uid,
+    username: params.request.username,
+    displayName: params.request.displayName,
+    avatarUrl: params.request.avatarUrl,
+    bigoId: params.request.bigoId,
+    familyRole: params.request.familyRole,
+    isCameraOn: Boolean(params.enableCamera),
+    isMicOn: true,
+    joinedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await deleteDoc(reqRef).catch(() => {});
+}
+
+export async function createLiveRoom(
+  hostAccount: UserAccount,
+  title: string,
+  roomType: LiveRoomType,
+  isRestricted: boolean,
+  maxSeats = 8,
+  options?: {
+    coverUrl?: string;
+    category?: string;
+    activeEventTitle?: string;
+  }
+): Promise<string> {
+  const cleanTitle = title.trim();
+  if (cleanTitle.length < 2 || cleanTitle.length > 100) {
+    throw new Error('Room title must be between 2 and 100 characters.');
+  }
+
+  const clampedSeats =
+    roomType === 'standard_live' || roomType === 'game_live'
+      ? Math.max(0, Math.min(4, Math.round(maxSeats)))
+      : Math.max(1, Math.min(12, Math.round(maxSeats)));
+
+  const roomId = `hry_${roomType}_${Date.now().toString(36)}_${Math.random()
+    .toString(36)
+    .slice(2, 7)}`;
+
+  const path = `liveRooms/${roomId}`;
+  try {
+    await setDoc(doc(db, 'liveRooms', roomId), {
+      id: roomId,
+      title: cleanTitle,
+      roomType,
+      hostUid: hostAccount.uid,
+      hostName: hostAccount.displayName.slice(0, 60),
+      hostAvatar: (hostAccount.profilePicture || '').slice(0, 65536),
+      hostBigoId: (hostAccount.bigoId || '').slice(0, 64),
+      maxSeats: clampedSeats,
+      isRestricted: Boolean(isRestricted),
+      isActive: true,
+      coverUrl: (options?.coverUrl || hostAccount.profilePicture || '').slice(0, 131072),
+      category: (options?.category || 'Just Chatting').slice(0, 64),
+      activeEventTitle: (options?.activeEventTitle || '').slice(0, 120),
+      pkBattleId: '',
+      diamondScore: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+
+  return roomId;
+}
+
+export async function updateLiveRoomMaxSeats(
+  roomId: string,
+  nextMaxSeats: number
+): Promise<void> {
+  const clampedSeats = Math.max(1, Math.min(12, Math.round(nextMaxSeats)));
+  const path = `liveRooms/${roomId}`;
+  try {
+    await updateDoc(doc(db, 'liveRooms', roomId), {
+      maxSeats: clampedSeats,
+      updatedAt: serverTimestamp(),
+    });
+    const seatsSnap = await getDocs(collection(db, 'liveRooms', roomId, 'seats'));
+    const deletions: Promise<void>[] = [];
+    seatsSnap.forEach((seatDoc) => {
+      const idx = Number(seatDoc.data().seatIndex ?? Number(seatDoc.id));
+      if (Number.isFinite(idx) && idx >= clampedSeats) {
+        deletions.push(deleteDoc(seatDoc.ref).catch(() => {}));
+      }
+    });
+    if (deletions.length > 0) {
+      await Promise.all(deletions);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function endLiveRoom(roomId: string): Promise<void> {
+  const path = `liveRooms/${roomId}`;
+  try {
+    await updateDoc(doc(db, 'liveRooms', roomId), {
+      isActive: false,
+      updatedAt: serverTimestamp(),
+    });
+    const seatsSnap = await getDocs(collection(db, 'liveRooms', roomId, 'seats'));
+    if (!seatsSnap.empty) {
+      await Promise.all(
+        seatsSnap.docs.map((seatDoc) => deleteDoc(seatDoc.ref).catch(() => {}))
+      );
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function claimLiveRoomSeat(
+  roomId: string,
+  seatIndex: number,
+  account: UserAccount,
+  isCameraOn: boolean,
+  isMicOn: boolean
+): Promise<void> {
+  if (!Number.isInteger(seatIndex) || seatIndex < 0 || seatIndex > 11) {
+    throw new Error('Seat number must be between 1 and 12.');
+  }
+
+  const seatRef = doc(db, 'liveRooms', roomId, 'seats', String(seatIndex));
+  const path = `liveRooms/${roomId}/seats/${seatIndex}`;
+
+  const existing = await getDoc(seatRef);
+  if (existing.exists()) {
+    const ownerUid = String(existing.data().uid || '');
+    if (ownerUid && ownerUid !== account.uid) {
+      throw new Error('That seat is already occupied by another member.');
+    }
+    try {
+      await updateDoc(seatRef, {
+        isCameraOn,
+        isMicOn,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+    return;
+  }
+
+  try {
+    await setDoc(seatRef, {
+      roomId,
+      seatIndex,
+      uid: account.uid,
+      username: account.username.slice(0, 32),
+      displayName: account.displayName.slice(0, 60),
+      avatarUrl: (account.profilePicture || '').slice(0, 65536),
+      bigoId: (account.bigoId || '').slice(0, 64),
+      familyRole: account.familyRole,
+      isCameraOn,
+      isMicOn,
+      joinedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateLiveRoomSeatState(
+  roomId: string,
+  seatIndex: number,
+  isCameraOn: boolean,
+  isMicOn: boolean
+): Promise<void> {
+  if (!auth.currentUser) return;
+  const seatRef = doc(db, 'liveRooms', roomId, 'seats', String(seatIndex));
+  const path = `liveRooms/${roomId}/seats/${seatIndex}`;
+  try {
+    await updateDoc(seatRef, {
+      isCameraOn,
+      isMicOn,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function leaveLiveRoomSeat(
+  roomId: string,
+  seatIndex: number
+): Promise<void> {
+  if (!auth.currentUser) return;
+  const seatRef = doc(db, 'liveRooms', roomId, 'seats', String(seatIndex));
+  const path = `liveRooms/${roomId}/seats/${seatIndex}`;
+  try {
+    await deleteDoc(seatRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export interface LiveKitTokenResponse {
+  token: string;
+  url: string;
+  roomName: string;
+  roomType?: string;
+  identity: string;
+  canPublish: boolean;
+}
+
+export async function requestLiveKitToken(
+  roomId: string,
+  wantPublish: boolean
+): Promise<LiveKitTokenResponse> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Please sign in to join a live room.');
+  }
+  const token = await user.getIdToken();
+
+  const res = await fetch('/api/livekit/token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ roomId, wantPublish }),
+  });
+
+  const body = (await res.json().catch(() => ({}))) as Partial<
+    LiveKitTokenResponse
+  > & {
+    error?: string;
+    missingEnv?: string[];
+  };
+
+  if (!res.ok || !body.token || !body.url) {
+    const missingNote =
+      Array.isArray(body.missingEnv) && body.missingEnv.length > 0
+        ? ` (Missing env: ${body.missingEnv.join(', ')})`
+        : '';
+    throw new Error(
+      (body.error || 'Unable to connect to LiveKit room server.') + missingNote
+    );
+  }
+
+  return body as LiveKitTokenResponse;
+}

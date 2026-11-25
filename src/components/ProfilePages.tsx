@@ -1,0 +1,1084 @@
+import { memo, useMemo, useState } from 'react';
+import {
+  Award,
+  BadgeCheck,
+  Calendar,
+  Check,
+  Coins,
+  Copy,
+  Crown,
+  ExternalLink,
+  Film,
+  Gem,
+  Gift,
+  Heart,
+  Loader2,
+  LogOut,
+  MapPin,
+  MessageSquare,
+  Radio,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  User,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import type {
+  FollowRelation,
+  GiftTransaction,
+  LiveRoom,
+  MediaPost,
+  MemberDirectoryProfile,
+  UserAccount,
+  VirtualGiftItem,
+  WalletAccount,
+} from '../types/community';
+import {
+  submitModerationReport,
+  toggleFollowUser,
+} from '../services/communityService';
+import {
+  DEFAULT_VIRTUAL_GIFTS,
+  sendVirtualGift,
+} from '../services/hirayaEconomyService';
+import type { LightboxImage } from '../utils/lightbox';
+import { NeonCorners } from './NeonCorners';
+
+type MyProfileTab = 'posts' | 'live' | 'rooms' | 'gifts';
+type MemberModalTab = 'overview' | 'posts' | 'gifts';
+
+export const MyProfileSection = memo(function MyProfileSection({
+  myAccount,
+  isAdmin = false,
+  follows = [],
+  mediaPosts = [],
+  liveRooms = [],
+  giftTransactions = [],
+  wallet,
+  onOpenSettings,
+  onOpenChat,
+  onOpenAdmin,
+  onNavigateWallet,
+  onNavigateEvents,
+  onOpenRoom,
+  onSignOut,
+  onEnlargeImage,
+}: {
+  myAccount: UserAccount | null;
+  isAdmin?: boolean;
+  follows?: FollowRelation[];
+  mediaPosts?: MediaPost[];
+  liveRooms?: LiveRoom[];
+  giftTransactions?: GiftTransaction[];
+  wallet?: WalletAccount;
+  onOpenSettings: () => void;
+  onOpenChat: () => void;
+  onOpenAdmin?: () => void;
+  onNavigateWallet?: () => void;
+  onNavigateEvents?: () => void;
+  onOpenRoom?: (roomId: string) => void;
+  onSignOut?: () => void;
+  onEnlargeImage: (img: LightboxImage) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [copiedUid, setCopiedUid] = useState(false);
+  const [activeTab, setActiveTab] = useState<MyProfileTab>('posts');
+
+  const stats = useMemo(() => {
+    if (!myAccount) {
+      return { followers: 0, following: 0, likes: 0 };
+    }
+    let followers = 0;
+    let following = 0;
+    for (const f of follows) {
+      if (f.targetUid === myAccount.uid) followers += 1;
+      if (f.followerUid === myAccount.uid) following += 1;
+    }
+    const myPostsList = mediaPosts.filter((p) => p.authorUid === myAccount.uid);
+    const likes = myPostsList.reduce(
+      (sum, p) => sum + Object.keys(p.reactions ?? {}).length,
+      0
+    );
+    return { followers, following, likes };
+  }, [myAccount, follows, mediaPosts]);
+
+  const myPosts = useMemo(
+    () => (myAccount ? mediaPosts.filter((p) => p.authorUid === myAccount.uid) : []),
+    [mediaPosts, myAccount]
+  );
+
+  const myRooms = useMemo(
+    () => (myAccount ? liveRooms.filter((r) => r.hostUid === myAccount.uid) : []),
+    [liveRooms, myAccount]
+  );
+
+  const myGiftsReceived = useMemo(
+    () =>
+      myAccount
+        ? giftTransactions.filter((g) => g.receiverUid === myAccount.uid)
+        : [],
+    [giftTransactions, myAccount]
+  );
+
+  if (!myAccount) return null;
+
+  const avatar =
+    myAccount.profilePicture || '/hiraya-emblem.svg';
+  const vipLevel = myAccount.vipLevel ?? 0;
+  const userLevel = myAccount.userLevel ?? 1;
+
+  const copyBigoId = () => {
+    navigator.clipboard?.writeText(myAccount.bigoId).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  const copyUid = () => {
+    navigator.clipboard?.writeText(myAccount.uid).catch(() => {});
+    setCopiedUid(true);
+    setTimeout(() => setCopiedUid(false), 1500);
+  };
+
+  return (
+    <section id="my-profile" className="py-5 sm:py-8">
+      <div className="max-w-[960px] mx-auto px-3 sm:px-5 space-y-5">
+        <div className="tno-card-owner-glow overflow-hidden">
+          <NeonCorners tone="gold" />
+
+          {/* Cover Photo */}
+          <div className="relative h-40 sm:h-52 bg-[#120729] border-b border-[#F4D06F]/30 overflow-hidden">
+            {myAccount.coverPhoto ? (
+              <button
+                type="button"
+                onClick={() =>
+                  onEnlargeImage({
+                    src: myAccount.coverPhoto,
+                    title: `${myAccount.displayName} · Cover Photo`,
+                    subtitle: `@${myAccount.username}`,
+                  })
+                }
+                className="w-full h-full cursor-zoom-in"
+              >
+                <img
+                  src={myAccount.coverPhoto}
+                  alt="Cover"
+                  decoding="async"
+                  className="w-full h-full object-cover"
+                />
+              </button>
+            ) : (
+              <div className="w-full h-full bg-[radial-gradient(ellipse_at_center,rgba(124,58,237,0.42),#090318_75%)]" />
+            )}
+          </div>
+
+          <div className="relative z-10 px-4 sm:px-7 pb-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 sm:-mt-14">
+              <div className="flex items-end gap-3.5 sm:gap-4 min-w-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onEnlargeImage({
+                      src: avatar,
+                      title: myAccount.displayName,
+                      subtitle: `@${myAccount.username} · ID: ${myAccount.bigoId}`,
+                    })
+                  }
+                  className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl p-[2px] bg-gradient-to-b from-[#FFF7D6] via-[#F4D06F] to-[#7C3AED] shrink-0 cursor-zoom-in shadow-[0_0_24px_rgba(124,58,237,0.45)]"
+                >
+                  <img
+                    src={avatar}
+                    alt={myAccount.displayName}
+                    decoding="async"
+                    className="w-full h-full rounded-[14px] object-cover bg-[#090318]"
+                  />
+                  <span className="absolute bottom-1 right-1 w-3.5 h-3.5 rounded-full bg-[#34D399] border-2 border-[#090318]" />
+                </button>
+
+                <div className="pb-1 space-y-1.5 min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h1 className="text-xl sm:text-2xl font-extrabold tno-gold-shimmer truncate">
+                      {myAccount.displayName}
+                    </h1>
+                    {myAccount.isVerifiedBadge && (
+                      <span
+                        title="Verified HIRAYA Member"
+                        className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#1D4ED8]/25 border border-[#60A5FA]/55 text-[10px] font-bold text-[#93C5FD]"
+                      >
+                        <BadgeCheck size={11} /> Verified
+                      </span>
+                    )}
+                    {myAccount.isCreatorBadge && (
+                      <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED]/50 to-[#D4AF37]/30 border border-[#F4D06F]/55 text-[10px] font-bold text-[#FFF7D6]">
+                        <Sparkles size={10} /> Creator
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+                    <span className="text-[#DDD4F0]">@{myAccount.username}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#24104A] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F]">
+                      {myAccount.familyRole}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#31135E] border border-[#A855F7]/50 text-[10px] font-bold text-[#E9D5FF] tabular-nums">
+                      VIP {vipLevel}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#190B36] border border-[#F4D06F]/35 text-[10px] font-bold text-[#FDE68A] tabular-nums">
+                      Lv.{userLevel}
+                    </span>
+                  </div>
+
+                  {(myAccount.country || myAccount.city) && (
+                    <p className="text-[11px] text-[#C4B5FD] flex items-center gap-1">
+                      <MapPin size={11} className="text-[#F4D06F]" />
+                      <span>
+                        {[myAccount.country || 'Philippines', myAccount.city]
+                          .filter(Boolean)
+                          .join(' | ')}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {onNavigateWallet && (
+                  <button
+                    type="button"
+                    onClick={onNavigateWallet}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#1C0B3B] border border-[#F4D06F]/50 text-xs font-bold text-[#F4D06F] hover:border-[#FFF7D6] whitespace-nowrap cursor-pointer tabular-nums"
+                  >
+                    <Gem size={13} />
+                    <span>{(wallet?.diamondBalance ?? 0).toLocaleString()}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenChat}
+                  className="tno-btn-gold-outline inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-semibold text-[#F4D06F] whitespace-nowrap cursor-pointer"
+                >
+                  <MessageSquare size={13} />
+                  <span>Messages</span>
+                </button>
+                {onNavigateEvents && (
+                  <button
+                    type="button"
+                    onClick={onNavigateEvents}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#1E0C42] border border-[#8B5CF6]/55 text-xs font-semibold text-[#E9D5FF] whitespace-nowrap cursor-pointer"
+                  >
+                    <Award size={13} />
+                    <span>Events</span>
+                  </button>
+                )}
+                {isAdmin && onOpenAdmin && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdmin}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#24104A] border border-[#F4D06F]/55 text-xs font-semibold text-[#F4D06F] whitespace-nowrap cursor-pointer"
+                  >
+                    <ShieldCheck size={13} />
+                    <span>Admin</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="tno-nav-active inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+                >
+                  <Settings size={13} />
+                  <span>Edit Profile</span>
+                </button>
+                {onSignOut && (
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#240B29] border border-[#EF4444]/45 text-xs font-semibold text-[#FCA5A5] hover:bg-[#381036] whitespace-nowrap cursor-pointer"
+                  >
+                    <LogOut size={13} />
+                    <span>Sign Out</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Social Counters Row (Followers · Following · Likes) */}
+            <div className="mt-5 grid grid-cols-3 gap-2.5 p-3 rounded-2xl bg-[#100626] border border-[#3B1768]">
+              <div className="text-center">
+                <p className="text-base sm:text-lg font-extrabold text-[#FFF7D6] tabular-nums">
+                  {stats.followers.toLocaleString()}
+                </p>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#B8A7D9]">
+                  Followers
+                </p>
+              </div>
+              <div className="text-center border-x border-[#3B1768]">
+                <p className="text-base sm:text-lg font-extrabold text-[#FFF7D6] tabular-nums">
+                  {stats.following.toLocaleString()}
+                </p>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#B8A7D9]">
+                  Following
+                </p>
+              </div>
+              <div className="text-center">
+                <p className="text-base sm:text-lg font-extrabold text-[#F4D06F] tabular-nums">
+                  {stats.likes.toLocaleString()}
+                </p>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#B8A7D9]">
+                  Likes
+                </p>
+              </div>
+            </div>
+
+            {/* IDs & Details */}
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#B8A7D9]">
+                  HIRAYA / Bigo ID
+                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-sm font-bold text-[#F4D06F] truncate">
+                    {myAccount.bigoId}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyBigoId}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#1C0B3B] border border-[#F4D06F]/35 text-[10px] text-[#F4D06F] cursor-pointer"
+                  >
+                    {copied ? <Check size={10} /> : <Copy size={10} />}
+                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#B8A7D9]">
+                  Unique User UID
+                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-[#E9D5FF] truncate">
+                    {myAccount.uid}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyUid}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#1C0B3B] border border-[#F4D06F]/35 text-[10px] text-[#F4D06F] cursor-pointer"
+                  >
+                    {copiedUid ? <Check size={10} /> : <Copy size={10} />}
+                    <span>{copiedUid ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#B8A7D9]">
+                  Member Since
+                </p>
+                <p className="text-sm font-semibold text-[#F7F2FF] flex items-center gap-1.5">
+                  <Calendar size={14} className="text-[#F4D06F]" />
+                  <span>
+                    {myAccount.createdAt
+                      ? myAccount.createdAt.toDate().toLocaleDateString()
+                      : 'Recently joined'}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 p-4 rounded-xl bg-[#100626] border border-[#3B1768] space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#F4D06F]">
+                Bio &amp; Creator Stage Intro
+              </p>
+              <p className="text-xs sm:text-sm text-[#DDD4F0] leading-relaxed whitespace-pre-wrap">
+                {myAccount.bio ||
+                  'No bio added yet. Open Edit Profile to introduce yourself to the HIRAYA community.'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Profile Sub-Tabs (Posts · Live History · Rooms · Gifts) */}
+        <div className="tno-card-role-frame p-4 sm:p-5 space-y-4">
+          <NeonCorners tone="crimson" />
+          <div className="relative z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            {(
+              [
+                { id: 'posts', label: `Posts (${myPosts.length})`, icon: Film },
+                { id: 'live', label: `Live Rooms (${myRooms.length})`, icon: Radio },
+                { id: 'rooms', label: `Creator Stats`, icon: Users },
+                { id: 'gifts', label: `Gifts (${myGiftsReceived.length})`, icon: Gift },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform duration-75 cursor-pointer ${
+                    activeTab === item.id
+                      ? 'tno-nav-active text-white'
+                      : 'bg-[#100626] border border-[#3B1768] text-[#DDD4F0] hover:border-[#F4D06F]/55'
+                  }`}
+                >
+                  <Icon size={13} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative z-10">
+            {activeTab === 'posts' &&
+              (myPosts.length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {myPosts.map((post) => (
+                    <div
+                      key={post.id}
+                      className="rounded-xl overflow-hidden bg-[#100626] border border-[#3B1768] flex flex-col"
+                    >
+                      {post.imageUrl ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onEnlargeImage({
+                              src: post.imageUrl,
+                              title: myAccount.displayName,
+                              subtitle: post.caption || 'HIRAYA Post',
+                            })
+                          }
+                          className="h-32 bg-[#070312] overflow-hidden cursor-zoom-in"
+                        >
+                          <img
+                            src={post.imageUrl}
+                            alt={post.caption || 'Post'}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ) : (
+                        <div className="h-32 p-3 bg-gradient-to-br from-[#230E48] to-[#0D0520] flex items-center justify-center text-center">
+                          <p className="text-xs text-[#E9D5FF] line-clamp-4">
+                            {post.caption || 'HIRAYA update'}
+                          </p>
+                        </div>
+                      )}
+                      <div className="p-2 flex items-center justify-between text-[10px] text-[#B8A7D9] tabular-nums">
+                        <span className="truncate flex-1">{post.caption || 'Media'}</span>
+                        <span className="inline-flex items-center gap-1 text-[#F4D06F] ml-1.5">
+                          <Heart size={10} />
+                          {Object.keys(post.reactions ?? {}).length}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[#B8A7D9] text-center py-6">
+                  You haven&apos;t posted in HIRAYA Community yet.
+                </p>
+              ))}
+
+            {activeTab === 'live' &&
+              (myRooms.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {myRooms.map((room) => (
+                    <div
+                      key={room.id}
+                      className="p-3.5 rounded-xl bg-[#100626] border border-[#4C1D95] flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#FFF7D6] truncate">
+                          {room.title}
+                        </p>
+                        <p className="text-[11px] text-[#C4B5FD]">
+                          {room.roomType.replace('_', ' ')} ·{' '}
+                          <span className="text-[#F4D06F] tabular-nums">
+                            {(room.diamondScore ?? 0).toLocaleString()} 💎
+                          </span>
+                        </p>
+                      </div>
+                      {onOpenRoom && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenRoom(room.id)}
+                          className="hiraya-btn-gold px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer"
+                        >
+                          Enter Room
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[#B8A7D9] text-center py-6">
+                  No active live rooms under your account right now.
+                </p>
+              ))}
+
+            {activeTab === 'rooms' && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
+                  <p className="text-[10px] font-bold uppercase text-[#B8A7D9]">
+                    Earned Diamonds
+                  </p>
+                  <p className="text-lg font-extrabold text-[#F4D06F] tabular-nums flex items-center gap-1.5">
+                    <Coins size={15} />
+                    {(wallet?.earningsDiamonds ?? 0).toLocaleString()}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
+                  <p className="text-[10px] font-bold uppercase text-[#B8A7D9]">
+                    Wallet Balance
+                  </p>
+                  <p className="text-lg font-extrabold text-[#E9D5FF] tabular-nums flex items-center gap-1.5">
+                    <Gem size={15} className="text-[#C084FC]" />
+                    {(wallet?.diamondBalance ?? 0).toLocaleString()}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
+                  <p className="text-[10px] font-bold uppercase text-[#B8A7D9]">
+                    Account Standing
+                  </p>
+                  <p className="text-sm font-bold text-[#34D399] capitalize flex items-center gap-1.5">
+                    <ShieldCheck size={15} />
+                    {myAccount.accountStatus}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'gifts' &&
+              (myGiftsReceived.length > 0 ? (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {myGiftsReceived.map((g) => (
+                    <div
+                      key={g.id}
+                      className="p-3 rounded-xl bg-[#100626] border border-[#3B1768] flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-lg">{g.giftIcon}</span>
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#F7F2FF] truncate">
+                            {g.giftName} from {g.senderName}
+                          </p>
+                          <p className="text-[10px] text-[#B8A7D9]">
+                            {g.createdAtIso
+                              ? new Date(g.createdAtIso).toLocaleString()
+                              : 'Recent'}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-bold text-[#34D399] tabular-nums shrink-0">
+                        +{g.creatorShare} 💎
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[#B8A7D9] text-center py-6">
+                  No virtual gifts received yet. Go Live to shine on HIRAYA!
+                </p>
+              ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+});
+
+export const MemberProfileModal = memo(function MemberProfileModal({
+  member,
+  myAccount,
+  follows = [],
+  mediaPosts = [],
+  giftTransactions = [],
+  wallet,
+  onClose,
+  onStartDirectMessage,
+  onEnlargeImage,
+  onNavigateWallet,
+}: {
+  member: MemberDirectoryProfile | null;
+  myAccount: UserAccount | null;
+  follows?: FollowRelation[];
+  mediaPosts?: MediaPost[];
+  giftTransactions?: GiftTransaction[];
+  wallet?: WalletAccount;
+  onClose: () => void;
+  onStartDirectMessage: (member: MemberDirectoryProfile) => Promise<void>;
+  onEnlargeImage: (img: LightboxImage) => void;
+  onNavigateWallet?: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
+  const [followBusy, setFollowBusy] = useState(false);
+  const [giftPickerOpen, setGiftPickerOpen] = useState(false);
+  const [sendingGift, setSendingGift] = useState(false);
+  const [giftStatus, setGiftStatus] = useState<string | null>(null);
+  const [modalTab, setModalTab] = useState<MemberModalTab>('overview');
+
+  const stats = useMemo(() => {
+    if (!member) {
+      return { followers: 0, following: 0, likes: 0, isFollowing: false };
+    }
+    let followers = 0;
+    let following = 0;
+    let isFollowing = false;
+    for (const f of follows) {
+      if (f.targetUid === member.uid) {
+        followers += 1;
+        if (myAccount && f.followerUid === myAccount.uid) isFollowing = true;
+      }
+      if (f.followerUid === member.uid) following += 1;
+    }
+    const posts = mediaPosts.filter((p) => p.authorUid === member.uid);
+    const likes = posts.reduce(
+      (sum, p) => sum + Object.keys(p.reactions ?? {}).length,
+      0
+    );
+    return { followers, following, likes, isFollowing };
+  }, [member, follows, mediaPosts, myAccount]);
+
+  const memberPosts = useMemo(
+    () => (member ? mediaPosts.filter((p) => p.authorUid === member.uid) : []),
+    [mediaPosts, member]
+  );
+
+  const memberGifts = useMemo(
+    () =>
+      member
+        ? giftTransactions.filter((g) => g.receiverUid === member.uid).slice(0, 12)
+        : [],
+    [giftTransactions, member]
+  );
+
+  if (!member) return null;
+
+  const avatar =
+    member.profilePicture || '/hiraya-emblem.svg';
+  const isMe = myAccount?.uid === member.uid;
+
+  const copyBigo = () => {
+    navigator.clipboard?.writeText(member.bigoId).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  const handleToggleFollow = async () => {
+    if (!myAccount || isMe || followBusy) return;
+    setFollowBusy(true);
+    setReportNotice(null);
+    try {
+      await toggleFollowUser(myAccount, member.uid, stats.isFollowing);
+    } catch (err) {
+      setReportNotice(
+        err instanceof Error ? err.message : 'Unable to update follow status.'
+      );
+    } finally {
+      setFollowBusy(false);
+    }
+  };
+
+  const handleSendGift = async (gift: VirtualGiftItem) => {
+    if (!myAccount || isMe || sendingGift) return;
+    setSendingGift(true);
+    setGiftStatus(null);
+    setReportNotice(null);
+    try {
+      await sendVirtualGift({
+        sender: myAccount,
+        receiverUid: member.uid,
+        receiverName: member.displayName,
+        gift,
+      });
+      setGiftStatus(`Sent ${gift.icon} ${gift.name} to ${member.displayName}!`);
+      setGiftPickerOpen(false);
+    } catch (err) {
+      setReportNotice(
+        err instanceof Error ? err.message : 'Unable to send virtual gift.'
+      );
+    } finally {
+      setSendingGift(false);
+    }
+  };
+
+  const handleReport = async () => {
+    if (!myAccount) return;
+    try {
+      await submitModerationReport({
+        reporter: myAccount,
+        targetUid: member.uid,
+        targetLabel: `${member.displayName} (@${member.username})`,
+        targetType: 'member',
+        targetId: member.uid,
+        reason: 'Member profile reported for HIRAYA admin review.',
+      });
+      setReportNotice('Profile reported to HIRAYA Admins.');
+    } catch (err) {
+      setReportNotice(
+        err instanceof Error ? err.message : 'Unable to submit report.'
+      );
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${member.displayName} Profile`}
+      className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+    >
+      <div className="w-full max-w-lg tno-card-owner-glow overflow-hidden my-auto">
+        <NeonCorners tone="gold" />
+
+        <div className="relative h-32 sm:h-40 bg-[#120729] border-b border-[#F4D06F]/30">
+          {member.coverPhoto ? (
+            <img
+              src={member.coverPhoto}
+              alt={`${member.displayName} cover`}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full bg-[radial-gradient(ellipse_at_center,rgba(124,58,237,0.45),#090318_75%)]" />
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close profile modal"
+            className="absolute top-3 right-3 w-10 h-10 rounded-full bg-black/70 border border-[#F4D06F]/45 text-[#F7F2FF] hover:text-[#F4D06F] flex items-center justify-center cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="relative z-10 px-5 pb-5 space-y-4">
+          <div className="flex items-end justify-between gap-3 -mt-10">
+            <button
+              type="button"
+              onClick={() =>
+                onEnlargeImage({
+                  src: avatar,
+                  title: member.displayName,
+                  subtitle: `@${member.username} · ID: ${member.bigoId}`,
+                })
+              }
+              className="relative w-20 h-20 rounded-2xl p-[2px] bg-gradient-to-b from-[#FFF7D6] via-[#F4D06F] to-[#7C3AED] shrink-0 cursor-zoom-in"
+            >
+              <img
+                src={avatar}
+                alt={member.displayName}
+                className="w-full h-full rounded-[13px] object-cover bg-[#090318]"
+              />
+              <span
+                className={`absolute bottom-1 right-1 w-3 h-3 rounded-full border-2 border-[#090318] ${
+                  member.isOnline ? 'bg-[#34D399]' : 'bg-[#6B7280]'
+                }`}
+              />
+            </button>
+
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <span className="px-2.5 py-1 rounded-full bg-[#24104A] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F] inline-flex items-center gap-1">
+                <Crown size={11} />
+                {member.familyRole}
+              </span>
+              <span className="px-2 py-1 rounded-full bg-[#31135E] border border-[#A855F7]/50 text-[10px] font-bold text-[#E9D5FF] tabular-nums">
+                VIP {member.vipLevel ?? 0} · Lv.{member.userLevel ?? 1}
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h2 className="text-xl font-extrabold tno-gold-shimmer">
+                {member.displayName}
+              </h2>
+              {member.isVerifiedBadge && (
+                <BadgeCheck size={16} className="text-[#60A5FA]" />
+              )}
+              {member.isCreatorBadge && (
+                <span className="px-2 py-0.5 rounded-full bg-[#2B1055] border border-[#F4D06F]/45 text-[9px] font-bold text-[#FFF7D6]">
+                  Creator
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[#C4B5FD] flex items-center gap-2 flex-wrap">
+              <span>@{member.username}</span>
+              <span>·</span>
+              <span
+                className={
+                  member.isOnline ? 'text-[#34D399]' : 'text-[#9CA3AF]'
+                }
+              >
+                {member.isOnline ? 'Online Now' : 'Offline'}
+              </span>
+              {(member.country || member.city) && (
+                <>
+                  <span>·</span>
+                  <span>
+                    {[member.country || 'Philippines', member.city]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </span>
+                </>
+              )}
+            </p>
+          </div>
+
+          {/* Followers / Following / Likes */}
+          <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-[#100626] border border-[#3B1768] text-center">
+            <div>
+              <p className="text-sm font-extrabold text-[#FFF7D6] tabular-nums">
+                {stats.followers}
+              </p>
+              <p className="text-[10px] text-[#B8A7D9]">Followers</p>
+            </div>
+            <div className="border-x border-[#3B1768]">
+              <p className="text-sm font-extrabold text-[#FFF7D6] tabular-nums">
+                {stats.following}
+              </p>
+              <p className="text-[10px] text-[#B8A7D9]">Following</p>
+            </div>
+            <div>
+              <p className="text-sm font-extrabold text-[#F4D06F] tabular-nums">
+                {stats.likes}
+              </p>
+              <p className="text-[10px] text-[#B8A7D9]">Likes</p>
+            </div>
+          </div>
+
+          {/* Modal Tabs */}
+          <div className="flex items-center gap-1.5">
+            {(
+              [
+                { id: 'overview', label: 'Overview' },
+                { id: 'posts', label: `Posts (${memberPosts.length})` },
+                { id: 'gifts', label: `Gifts (${memberGifts.length})` },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setModalTab(t.id)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer ${
+                  modalTab === t.id
+                    ? 'tno-nav-active text-white'
+                    : 'bg-[#100626] border border-[#3B1768] text-[#DDD4F0]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {modalTab === 'overview' && (
+            <>
+              <div className="p-3 rounded-xl bg-[#100626] border border-[#3B1768] flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-[#B8A7D9] font-bold">
+                    HIRAYA / Bigo ID
+                  </p>
+                  <p className="font-mono text-sm font-bold text-[#F4D06F]">
+                    {member.bigoId}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={copyBigo}
+                  className="tno-btn-gold-outline inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold text-[#F4D06F] cursor-pointer"
+                >
+                  {copied ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copied ? 'Copied!' : 'Copy ID'}</span>
+                </button>
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
+                <p className="text-[10px] uppercase tracking-wider text-[#B8A7D9] font-bold flex items-center gap-1">
+                  <User size={11} /> Personal Introduction
+                </p>
+                <p className="text-xs text-[#DDD4F0] leading-relaxed whitespace-pre-wrap">
+                  {member.bio || 'Official creator & member on HIRAYA.'}
+                </p>
+              </div>
+
+              {member.socialLinks &&
+                Object.values(member.socialLinks).some((v) => Boolean(v)) && (
+                  <div className="flex flex-wrap gap-2">
+                    {Object.entries(member.socialLinks).map(([key, val]) =>
+                      val ? (
+                        <a
+                          key={key}
+                          href={val.startsWith('http') ? val : `https://${val}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#190B36] border border-[#F4D06F]/35 text-[11px] text-[#F4D06F] hover:border-[#F4D06F]"
+                        >
+                          <span className="capitalize">{key}</span>
+                          <ExternalLink size={10} />
+                        </a>
+                      ) : null
+                    )}
+                  </div>
+                )}
+            </>
+          )}
+
+          {modalTab === 'posts' &&
+            (memberPosts.length > 0 ? (
+              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                {memberPosts.map((p) => (
+                  <div
+                    key={p.id}
+                    className="p-2.5 rounded-xl bg-[#100626] border border-[#3B1768] flex items-center gap-2.5"
+                  >
+                    {p.imageUrl && (
+                      <img
+                        src={p.imageUrl}
+                        alt=""
+                        className="w-12 h-12 rounded-lg object-cover shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-[#F7F2FF] line-clamp-2">
+                        {p.caption || 'Shared media'}
+                      </p>
+                      <p className="text-[10px] text-[#B8A7D9] mt-0.5 tabular-nums">
+                        {Object.keys(p.reactions ?? {}).length} reactions ·{' '}
+                        {p.commentCount} comments
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[#B8A7D9] text-center py-4">
+                No public posts yet.
+              </p>
+            ))}
+
+          {modalTab === 'gifts' &&
+            (memberGifts.length > 0 ? (
+              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                {memberGifts.map((g) => (
+                  <div
+                    key={g.id}
+                    className="p-2.5 rounded-xl bg-[#100626] border border-[#3B1768] flex items-center justify-between text-xs"
+                  >
+                    <span>
+                      {g.giftIcon} <strong>{g.giftName}</strong> from {g.senderName}
+                    </span>
+                    <span className="text-[#F4D06F] font-bold tabular-nums">
+                      {g.diamondCost} 💎
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[#B8A7D9] text-center py-4">
+                No gifts received yet. Send the first gift below!
+              </p>
+            ))}
+
+          {/* Gift Picker Drawer */}
+          {giftPickerOpen && myAccount && !isMe && (
+            <div className="p-3 rounded-xl bg-[#15082E] border border-[#F4D06F]/45 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-[#FFF7D6]">
+                  Send Virtual Gift to {member.displayName}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onNavigateWallet?.()}
+                  className="text-[#F4D06F] font-bold tabular-nums cursor-pointer hover:underline"
+                >
+                  Balance: {(wallet?.diamondBalance ?? 0).toLocaleString()} 💎
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {DEFAULT_VIRTUAL_GIFTS.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    disabled={sendingGift}
+                    onClick={() => handleSendGift(g)}
+                    className="p-2 rounded-xl bg-[#0E0522] border border-[#4C1D95] hover:border-[#F4D06F] flex flex-col items-center gap-0.5 text-center cursor-pointer disabled:opacity-50"
+                  >
+                    <span className="text-xl leading-none">{g.icon}</span>
+                    <span className="text-[10px] font-semibold text-[#F7F2FF] truncate w-full">
+                      {g.name}
+                    </span>
+                    <span className="text-[10px] font-bold text-[#F4D06F] tabular-nums">
+                      {g.diamonds} 💎
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {giftStatus && <p className="text-xs text-[#34D399] font-semibold">{giftStatus}</p>}
+          {reportNotice && <p className="text-xs text-[#A7F3D0]">{reportNotice}</p>}
+
+          {myAccount && !isMe && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#3B1768]">
+              <button
+                type="button"
+                onClick={handleReport}
+                className="inline-flex items-center gap-1 px-3 py-2 min-h-[40px] rounded-full border border-[#EF4444]/40 text-xs font-semibold text-[#FCA5A5] hover:bg-[#2B0E38] cursor-pointer"
+              >
+                <ShieldAlert size={13} />
+                <span>Report</span>
+              </button>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  disabled={followBusy}
+                  onClick={handleToggleFollow}
+                  className={`inline-flex items-center gap-1 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-semibold cursor-pointer ${
+                    stats.isFollowing
+                      ? 'bg-[#190B36] border border-[#34D399]/50 text-[#34D399]'
+                      : 'tno-btn-gold-outline text-[#F4D06F]'
+                  }`}
+                >
+                  {followBusy ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : stats.isFollowing ? (
+                    <UserCheck size={13} />
+                  ) : (
+                    <UserPlus size={13} />
+                  )}
+                  <span>{stats.isFollowing ? 'Following' : 'Follow'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setGiftPickerOpen((v) => !v)}
+                  className="hiraya-btn-gold inline-flex items-center gap-1 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-bold cursor-pointer"
+                >
+                  <Gift size={13} />
+                  <span>Gift</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onStartDirectMessage(member);
+                    onClose();
+                  }}
+                  className="tno-nav-active inline-flex items-center gap-1 px-4 py-2 min-h-[40px] rounded-full text-xs font-semibold text-white cursor-pointer"
+                >
+                  <MessageSquare size={13} />
+                  <span>Chat</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});

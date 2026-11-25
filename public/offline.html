@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#070312" />
+    <title>Offline · HIRAYA — Live · Connect · Shine</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: radial-gradient(circle at 50% 25%, #2e1065 0%, #0d0520 55%, #070312 100%);
+        color: #f7f2ff;
+        font-family: system-ui, -apple-system, sans-serif;
+        text-align: center;
+      }
+      .card {
+        max-width: 420px;
+        width: 100%;
+        padding: 32px 24px;
+        border-radius: 20px;
+        background: linear-gradient(180deg, #170930 0%, #0b0419 100%);
+        border: 1px solid rgba(212, 175, 55, 0.45);
+        box-shadow: 0 0 36px -8px rgba(124, 58, 237, 0.55);
+      }
+      .badge {
+        display: inline-block;
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #c4b5fd;
+        margin-bottom: 12px;
+        font-weight: 700;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-family: Georgia, serif;
+        font-size: 28px;
+        color: #fcd34d;
+        letter-spacing: 0.06em;
+      }
+      p {
+        margin: 0 0 22px;
+        font-size: 14px;
+        line-height: 1.6;
+        color: #d6c8f0;
+      }
+      button {
+        appearance: none;
+        border: 1px solid rgba(244, 208, 111, 0.65);
+        background: linear-gradient(180deg, #7c3aed 0%, #5b21b6 100%);
+        color: #fff;
+        padding: 12px 24px;
+        border-radius: 9999px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge">HIRAYA · LIVE · CONNECT · SHINE</div>
+      <h1>You Are Offline</h1>
+      <p>
+        No active internet connection was detected. Reconnect to sync real-time
+        HIRAYA Live Streams, Voice &amp; Video Rooms, Messages, and Wallet updates.
+      </p>
+      <button type="button" onclick="window.location.reload()">Try Again</button>
+    </main>
+  </body>
+</html>

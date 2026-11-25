@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#5B21B6" />
+      <stop offset="60%" stop-color="#1E0845" />
+      <stop offset="100%" stop-color="#090318" />
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF7D6" />
+      <stop offset="45%" stop-color="#F4D06F" />
+      <stop offset="100%" stop-color="#B47B14" />
+    </linearGradient>
+    <linearGradient id="gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F0ABFC" />
+      <stop offset="55%" stop-color="#8B5CF6" />
+      <stop offset="100%" stop-color="#4C1D95" />
+    </linearGradient>
+  </defs>
+
+  <rect width="256" height="256" fill="url(#bg)" />
+  <circle cx="128" cy="128" r="108" fill="none" stroke="url(#gold)" stroke-width="2.5" opacity="0.45" />
+  <path
+    d="M64 102 L94 132 L128 70 L162 132 L192 102 L176 172 H80 Z"
+    fill="url(#gold)"
+    stroke="#FFF7D6"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M128 100 L150 132 L128 164 L106 132 Z"
+    fill="url(#gem)"
+    stroke="#FFF7D6"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+  <rect x="82" y="180" width="92" height="12" rx="6" fill="url(#gold)" />
+  <circle cx="64" cy="92" r="7" fill="#FFF7D6" />
+  <circle cx="128" cy="60" r="8" fill="#FFF7D6" />
+  <circle cx="192" cy="92" r="7" fill="#FFF7D6" />
+</svg>

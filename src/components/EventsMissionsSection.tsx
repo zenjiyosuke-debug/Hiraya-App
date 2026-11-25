@@ -1,0 +1,477 @@
+import { memo, useMemo, useState } from 'react';
+import {
+  Award,
+  CheckCircle2,
+  Crown,
+  Gift,
+  Loader2,
+  Radio,
+  ShieldAlert,
+  Star,
+  Trophy,
+} from 'lucide-react';
+import type {
+  GiftTransaction,
+  HirayaEvent,
+  LiveRoom,
+  MemberDirectoryProfile,
+  MissionItem,
+  UserAccount,
+  UserMissionProgress,
+} from '../types/community';
+import {
+  claimMissionReward,
+  DEFAULT_MISSIONS,
+} from '../services/hirayaEconomyService';
+import { NeonCorners } from './NeonCorners';
+
+interface EventsMissionsSectionProps {
+  myAccount: UserAccount | null;
+  events: HirayaEvent[];
+  userMissions: UserMissionProgress[];
+  giftTransactions: GiftTransaction[];
+  members: MemberDirectoryProfile[];
+  liveRooms: LiveRoom[];
+  onOpenAuth: () => void;
+  onOpenRoom: (roomId: string) => void;
+  onOpenMemberProfile: (member: MemberDirectoryProfile) => void;
+}
+
+type EventsTab = 'missions' | 'vip' | 'leaderboard';
+type LeaderboardKind = 'creators' | 'senders' | 'receivers' | 'rooms';
+
+export const EventsMissionsSection = memo(function EventsMissionsSection({
+  myAccount,
+  events,
+  userMissions,
+  giftTransactions,
+  members,
+  liveRooms,
+  onOpenAuth,
+  onOpenRoom,
+  onOpenMemberProfile,
+}: EventsMissionsSectionProps) {
+  const [tab, setTab] = useState<EventsTab>('missions');
+  const [lbKind, setLbKind] = useState<LeaderboardKind>('creators');
+  const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const claimedSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const um of userMissions) {
+      if (um.claimed) s.add(um.missionId);
+    }
+    return s;
+  }, [userMissions]);
+
+  const memberMap = useMemo(() => {
+    const m = new Map<string, MemberDirectoryProfile>();
+    for (const mem of members) m.set(mem.uid, mem);
+    return m;
+  }, [members]);
+
+  const topSenders = useMemo(() => {
+    const sums = new Map<string, { uid: string; name: string; total: number }>();
+    for (const tx of giftTransactions) {
+      const prev = sums.get(tx.senderUid) ?? {
+        uid: tx.senderUid,
+        name: tx.senderName,
+        total: 0,
+      };
+      prev.total += tx.diamondCost;
+      sums.set(tx.senderUid, prev);
+    }
+    return Array.from(sums.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 15);
+  }, [giftTransactions]);
+
+  const topReceivers = useMemo(() => {
+    const sums = new Map<string, { uid: string; name: string; total: number }>();
+    for (const tx of giftTransactions) {
+      const prev = sums.get(tx.receiverUid) ?? {
+        uid: tx.receiverUid,
+        name: tx.receiverName,
+        total: 0,
+      };
+      prev.total += tx.creatorShare;
+      sums.set(tx.receiverUid, prev);
+    }
+    return Array.from(sums.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 15);
+  }, [giftTransactions]);
+
+  const topCreators = useMemo(() => {
+    return [...members]
+      .filter((m) => m.accountStatus === 'approved')
+      .sort((a, b) => {
+        const scoreA = (a.vipLevel ?? 0) * 50 + (a.userLevel ?? 1) * 20 + (a.xp ?? 0);
+        const scoreB = (b.vipLevel ?? 0) * 50 + (b.userLevel ?? 1) * 20 + (b.xp ?? 0);
+        return scoreB - scoreA;
+      })
+      .slice(0, 15);
+  }, [members]);
+
+  const popularRooms = useMemo(() => {
+    return [...liveRooms]
+      .filter((r) => r.isActive)
+      .sort((a, b) => (b.diamondScore ?? 0) - (a.diamondScore ?? 0))
+      .slice(0, 15);
+  }, [liveRooms]);
+
+  const handleClaimMission = async (mission: MissionItem) => {
+    if (!myAccount) {
+      onOpenAuth();
+      return;
+    }
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setClaimingId(mission.id);
+    try {
+      await claimMissionReward(myAccount.uid, mission);
+      setStatusMsg(
+        `Claimed "${mission.title}" (+${Math.min(100, mission.rewardDiamonds)} 💎 added to Wallet)!`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to claim mission reward.'
+      );
+    } finally {
+      setClaimingId(null);
+    }
+  };
+
+  return (
+    <section id="events-missions" className="py-4 sm:py-6">
+      <div className="max-w-[1100px] mx-auto px-3 sm:px-5 space-y-5">
+        {/* Featured Events Strip */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {events.map((evt) => (
+            <div key={evt.id} className="tno-card-owner-glow p-5 space-y-2">
+              <NeonCorners tone="gold" />
+              <div className="relative z-10 flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold uppercase tracking-wider text-[#F4D06F]">
+                  {evt.badge}
+                </span>
+                <span className="text-[#C4B5FD]">Ends in {evt.endsAtLabel}</span>
+              </div>
+              <h1 className="relative z-10 text-xl sm:text-2xl font-extrabold tno-gold-shimmer">
+                {evt.title}
+              </h1>
+              <p className="relative z-10 text-xs text-[#DDD3F3]">{evt.subtitle}</p>
+              <p className="relative z-10 text-xs font-semibold text-[#C084FC]">
+                Reward: {evt.rewardHighlight}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* Sub-Nav Tabs */}
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: 'missions' as const, label: 'Missions & Rewards', icon: Gift },
+            { id: 'vip' as const, label: 'VIP & Levels', icon: Crown },
+            { id: 'leaderboard' as const, label: 'Rankings & Leaderboards', icon: Trophy },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`inline-flex items-center gap-2 px-4 py-2 min-h-[44px] rounded-full text-xs font-semibold cursor-pointer ${
+                  active
+                    ? 'tno-nav-active text-white'
+                    : 'bg-[#160931] border border-[#3D1F6E] text-[#DDD3F3] hover:border-[#F4D06F]'
+                }`}
+              >
+                <Icon size={14} aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {errorMsg && (
+          <div className="rounded-xl bg-[#2A0A1E] border border-[#EF4444]/60 p-3 flex items-start gap-2 text-xs text-[#FECACA]">
+            <ShieldAlert size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {statusMsg && (
+          <div className="rounded-xl bg-[#0B261C] border border-[#34D399]/50 p-3 flex items-start gap-2 text-xs text-[#A7F3D0]">
+            <CheckCircle2 size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{statusMsg}</span>
+          </div>
+        )}
+
+        {/* MISSIONS TAB */}
+        {tab === 'missions' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {DEFAULT_MISSIONS.map((m) => {
+              const claimed = claimedSet.has(m.id);
+              const busy = claimingId === m.id;
+              return (
+                <div
+                  key={m.id}
+                  className="tno-card-role-frame p-4 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#C084FC]">
+                      {m.category} mission · +{m.rewardXp} XP
+                    </p>
+                    <h3 className="text-sm sm:text-base font-bold text-[#F8F5FF]">
+                      {m.title}
+                    </h3>
+                    <p className="text-xs text-[#B9A9DA]">{m.description}</p>
+                    <p className="text-xs font-bold text-[#F4D06F] tabular-nums">
+                      Reward: +{m.rewardDiamonds} 💎
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={claimed || busy}
+                    onClick={() => handleClaimMission(m)}
+                    className={`px-4 py-2 min-h-[44px] rounded-full text-xs font-bold shrink-0 whitespace-nowrap cursor-pointer ${
+                      claimed
+                        ? 'bg-[#0B261C] border border-[#34D399]/50 text-[#34D399]'
+                        : 'hiraya-btn-gold'
+                    }`}
+                  >
+                    {busy ? (
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                    ) : claimed ? (
+                      'Claimed'
+                    ) : (
+                      'Claim'
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* VIP & LEVELS TAB */}
+        {tab === 'vip' && (
+          <div className="space-y-4">
+            <div className="tno-card-role-frame p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-[#F4D06F]">
+                  Your HIRAYA Standing
+                </h2>
+                <p className="text-xs text-[#DDD3F3]">
+                  User Level {myAccount?.userLevel ?? 1} · VIP {myAccount?.vipLevel ?? 0} · {(myAccount?.xp ?? 0).toLocaleString()} XP
+                </p>
+              </div>
+              <span className="text-xs text-[#C4B5FD]">
+                Earn XP by hosting Live/Voice/Video rooms, gifting creators, and completing missions.
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                {
+                  tier: 'VIP 1 – VIP 3',
+                  title: 'Royal Supporter',
+                  perks: 'Champagne Gold profile trim, custom room entry banner, and supporter crown.',
+                },
+                {
+                  tier: 'VIP 4 – VIP 6',
+                  title: 'Stage Luminance',
+                  perks: 'Priority seat spotlight, animated gift entrance burst, and verified creator eligibility.',
+                },
+                {
+                  tier: 'VIP 7 – VIP 10',
+                  title: 'HIRAYA Majesty',
+                  perks: 'Exclusive gold-violet avatar aura, top leaderboard crest, and priority support.',
+                },
+              ].map((vip) => (
+                <div key={vip.tier} className="tno-card-role-frame p-4 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#F4D06F]">
+                    <Star size={14} aria-hidden="true" />
+                    <span>{vip.tier}</span>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#F8F5FF]">{vip.title}</h3>
+                  <p className="text-xs text-[#C4B5FD] leading-relaxed">{vip.perks}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* LEADERBOARD TAB */}
+        {tab === 'leaderboard' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { id: 'creators' as const, label: 'Top Creators' },
+                { id: 'senders' as const, label: 'Top Gift Senders' },
+                { id: 'receivers' as const, label: 'Top Gift Receivers' },
+                { id: 'rooms' as const, label: 'Active Live Rooms' },
+              ].map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  onClick={() => setLbKind(k.id)}
+                  className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer ${
+                    lbKind === k.id
+                      ? 'bg-[#7C3AED] text-white'
+                      : 'bg-[#120729] border border-[#3D1F6E] text-[#C4B5FD]'
+                  }`}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="tno-card-role-frame p-4 space-y-2.5">
+              {lbKind === 'creators' &&
+                (topCreators.length > 0 ? (
+                  topCreators.map((m, idx) => (
+                    <button
+                      key={m.uid}
+                      type="button"
+                      onClick={() => onOpenMemberProfile(m)}
+                      className="w-full p-2.5 rounded-xl bg-[#0D0521] border border-[#3D1F6E] hover:border-[#F4D06F]/60 flex items-center justify-between gap-3 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-7 text-center text-xs font-extrabold text-[#F4D06F] tabular-nums">
+                          #{idx + 1}
+                        </span>
+                        <img
+                          src={
+                            m.profilePicture ||
+                            '/hiraya-emblem.svg'
+                          }
+                          alt={m.displayName}
+                          referrerPolicy="no-referrer"
+                          className="w-9 h-9 rounded-full object-cover border border-[#D4AF37]/40 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-bold text-[#F8F5FF] truncate">
+                            {m.displayName}
+                          </p>
+                          <p className="text-[11px] text-[#9E8EC4] truncate">
+                            @{m.username} · {m.familyRole}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-bold text-[#C084FC] tabular-nums shrink-0">
+                        Lv.{m.userLevel ?? 1} · VIP {m.vipLevel ?? 0}
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <p className="text-xs text-[#9E8EC4] py-6 text-center">
+                    No approved creators listed yet.
+                  </p>
+                ))}
+
+              {lbKind === 'senders' &&
+                (topSenders.length > 0 ? (
+                  topSenders.map((item, idx) => {
+                    const m = memberMap.get(item.uid);
+                    return (
+                      <div
+                        key={item.uid}
+                        onClick={() => m && onOpenMemberProfile(m)}
+                        className="p-2.5 rounded-xl bg-[#0D0521] border border-[#3D1F6E] flex items-center justify-between gap-3 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="w-7 text-center text-xs font-extrabold text-[#F4D06F] tabular-nums">
+                            #{idx + 1}
+                          </span>
+                          <Award size={16} className="text-[#C084FC] shrink-0" aria-hidden="true" />
+                          <span className="text-xs sm:text-sm font-bold text-[#F8F5FF] truncate">
+                            {item.name}
+                          </span>
+                        </div>
+                        <span className="text-xs font-bold text-[#F4D06F] tabular-nums shrink-0">
+                          {item.total.toLocaleString()} 💎 gifted
+                        </span>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p className="text-xs text-[#9E8EC4] py-6 text-center">
+                    Gift sender rankings update in real time once gifts are sent.
+                  </p>
+                ))}
+
+              {lbKind === 'receivers' &&
+                (topReceivers.length > 0 ? (
+                  topReceivers.map((item, idx) => {
+                    const m = memberMap.get(item.uid);
+                    return (
+                      <div
+                        key={item.uid}
+                        onClick={() => m && onOpenMemberProfile(m)}
+                        className="p-2.5 rounded-xl bg-[#0D0521] border border-[#3D1F6E] flex items-center justify-between gap-3 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="w-7 text-center text-xs font-extrabold text-[#F4D06F] tabular-nums">
+                            #{idx + 1}
+                          </span>
+                          <Crown size={16} className="text-[#F4D06F] shrink-0" aria-hidden="true" />
+                          <span className="text-xs sm:text-sm font-bold text-[#F8F5FF] truncate">
+                            {item.name}
+                          </span>
+                        </div>
+                        <span className="text-xs font-bold text-[#34D399] tabular-nums shrink-0">
+                          +{item.total.toLocaleString()} 💎 earned
+                        </span>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p className="text-xs text-[#9E8EC4] py-6 text-center">
+                    Gift receiver rankings update in real time once creators receive gifts.
+                  </p>
+                ))}
+
+              {lbKind === 'rooms' &&
+                (popularRooms.length > 0 ? (
+                  popularRooms.map((room, idx) => (
+                    <button
+                      key={room.id}
+                      type="button"
+                      onClick={() => onOpenRoom(room.id)}
+                      className="w-full p-2.5 rounded-xl bg-[#0D0521] border border-[#3D1F6E] hover:border-[#F4D06F]/60 flex items-center justify-between gap-3 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-7 text-center text-xs font-extrabold text-[#F4D06F] tabular-nums">
+                          #{idx + 1}
+                        </span>
+                        <Radio size={15} className="text-[#EF4444] shrink-0" aria-hidden="true" />
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-bold text-[#F8F5FF] truncate">
+                            {room.title}
+                          </p>
+                          <p className="text-[11px] text-[#9E8EC4] truncate">
+                            Host: {room.hostName} · {room.roomType}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-bold text-[#F4D06F] tabular-nums shrink-0">
+                        {(room.diamondScore ?? 0).toLocaleString()} 💎
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <p className="text-xs text-[#9E8EC4] py-6 text-center">
+                    No live rooms are active right now.
+                  </p>
+                ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+});

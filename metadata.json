@@ -1,0 +1,6 @@
+{
+  "name": "HIRAYA · Live · Connect · Shine",
+  "description": "HIRAYA — Premium Filipino Social & Livestreaming Platform with Live Streams, 12-Seat Voice & Video Rooms, PayMongo GCash Diamonds, Virtual Gifts, PK Battles, and Community Feed.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
