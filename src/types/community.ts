@@ -280,6 +280,7 @@ export interface LiveRoom {
   hostAvatar: string;
   hostBigoId: string;
   maxSeats: number;
+  lockedSeats?: number[];
   isRestricted: boolean;
   isActive: boolean;
   coverUrl?: string;

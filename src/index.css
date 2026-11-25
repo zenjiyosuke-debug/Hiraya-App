@@ -561,6 +561,28 @@
   background: linear-gradient(90deg, rgba(244, 208, 111, 0.09) 0%, #160931 45%, #0c041c 100%);
 }
 
+@keyframes hiraya-heart-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.75);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  75% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--heart-drift, 0px), -148px, 0) scale(1.18);
+    opacity: 0;
+  }
+}
+
+.hiraya-float-heart {
+  animation: hiraya-heart-rise 1.65s cubic-bezier(0.22, 0.72, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -579,6 +601,7 @@
   .animate-shimmer-line,
   .tno-voice-ring,
   .tno-eq-bar,
+  .hiraya-float-heart,
   .tno-panel-enter,
   .tno-modal-backdrop,
   .tno-modal-enter {

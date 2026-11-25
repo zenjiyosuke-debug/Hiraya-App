@@ -7,8 +7,10 @@ import {
   useState,
   type ChangeEvent,
   type FormEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
+  ConnectionQuality,
   ConnectionState,
   ParticipantEvent,
   Room,
@@ -25,12 +27,18 @@ import {
   type VideoTrack,
 } from 'livekit-client';
 import {
+  AudioLines,
+  BadgeCheck,
   Check,
+  ChevronRight,
   Crown,
+  Eye,
+  Flame,
   Gamepad2,
   Gem,
   Gift,
   Hand,
+  Heart,
   Loader2,
   Lock,
   LogOut,
@@ -41,24 +49,32 @@ import {
   Minus,
   Monitor,
   MonitorOff,
+  MoreHorizontal,
+  Music,
   PhoneOff,
   Plus,
-  Power,
   Radio,
   Send,
+  Share2,
+  Smile,
   Sparkles,
   SwitchCamera,
   Swords,
+  Unlock,
   UserMinus,
   UserPlus,
   Users,
   Video,
   VideoOff,
   Volume2,
+  VolumeX,
+  Wand2,
+  Wifi,
   X,
   Zap,
 } from 'lucide-react';
 import type {
+  FollowRelation,
   HirayaEvent,
   LiveRoom,
   LiveRoomMessage,
@@ -76,6 +92,7 @@ import {
   claimLiveRoomSeat,
   createLiveRoom,
   endLiveRoom,
+  fetchLiveRoomOccupiedSeats,
   leaveLiveRoomSeat,
   requestLiveKitToken,
   requestLiveSeat,
@@ -85,6 +102,7 @@ import {
   subscribeLiveRooms,
   subscribeLiveRoomSeats,
   subscribeLiveSeatRequests,
+  updateLiveRoomLockedSeats,
   updateLiveRoomMaxSeats,
   updateLiveRoomSeatState,
 } from '../services/liveRoomService';
@@ -95,18 +113,33 @@ import {
   respondToPkBattle,
   sendVirtualGift,
 } from '../services/hirayaEconomyService';
-import { createNotificationRecord } from '../services/communityService';
+import {
+  createNotificationRecord,
+  toggleFollowUser,
+} from '../services/communityService';
 import { uploadLiveCover } from '../services/storageService';
 import { NeonCorners } from './NeonCorners';
 import {
   LiveSetupStudio,
   STAGE_BACKDROPS,
+  STAGE_EFFECTS,
+  STAGE_STICKERS,
+  VIDEO_FILTERS,
   type StudioAppliedSettings,
 } from './live/LiveSetupStudio';
 import {
   RoseBouquetOverlay,
+  type GiftVideoEffectType,
   type RoseBouquetGiftEvent,
 } from './live/RoseBouquetOverlay';
+import {
+  LIVE_AMBIENT_TRACKS,
+  playSeatJoinChime,
+  setLiveAmbientMusicMuted,
+  startLiveAmbientMusic,
+  stopLiveAmbientMusic,
+  type LiveAmbientTrack,
+} from '../utils/liveSound';
 
 const MAX_SEATS_LIMIT = 12;
 const ROOM_CHAT_TOPIC = 'hiraya-room-chat';
@@ -119,9 +152,18 @@ const VOICE_EQ_BARS = [
 type VoiceLevel = 0 | 1 | 2 | 3;
 type CameraFacingMode = 'user' | 'environment';
 
-function isRoseBouquetGift(giftId?: string, giftName?: string): boolean {
-  if (giftId === 'gift_rose_bouquet') return true;
-  return Boolean(giftName && giftName.toLowerCase().includes('rose bouquet'));
+function getGiftOverlayEffect(
+  giftId?: string,
+  giftName?: string
+): GiftVideoEffectType | null {
+  const lower = (giftName || '').toLowerCase();
+  if (giftId === 'gift_supercar' || lower.includes('super car') || lower.includes('supercar')) {
+    return 'supercar';
+  }
+  if (giftId === 'gift_rose_bouquet' || lower.includes('rose bouquet')) {
+    return 'rose_bouquet';
+  }
+  return null;
 }
 
 interface RoomChatPacket {
@@ -201,6 +243,12 @@ function quantizeLevel(level: number, wasSpeaking: boolean): VoiceLevel {
   return 0;
 }
 
+function formatCompactCount(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  return String(Math.max(0, n));
+}
+
 function formatDuration(totalSeconds: number): string {
   const hrs = Math.floor(totalSeconds / 3600);
   const mins = Math.floor((totalSeconds % 3600) / 60);
@@ -253,8 +301,10 @@ const LiveSeatVideo = memo(function LiveSeatVideo({
 
 const LiveRemoteAudioElement = memo(function LiveRemoteAudioElement({
   track,
+  isMuted,
 }: {
   track: RemoteAudioTrack;
+  isMuted: boolean;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -262,12 +312,19 @@ const LiveRemoteAudioElement = memo(function LiveRemoteAudioElement({
     const el = audioRef.current;
     if (!el) return;
     track.attach(el);
+    el.muted = isMuted;
     return () => {
       track.detach(el);
     };
   }, [track]);
 
-  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.muted = isMuted;
+    }
+  }, [isMuted]);
+
+  return <audio ref={audioRef} autoPlay playsInline muted={isMuted} className="hidden" />;
 });
 
 interface LiveSeatTileProps {
@@ -281,9 +338,12 @@ interface LiveSeatTileProps {
   voiceLevel: VoiceLevel;
   canKick: boolean;
   canTakeEmptySeat: boolean;
-  variant?: 'card' | 'borderless' | 'voice_circle' | 'mini';
+  isLocked?: boolean;
+  canToggleLock?: boolean;
+  variant?: 'card' | 'borderless' | 'multi_card' | 'voice_circle' | 'mini';
   onTakeSeat: (seatIndex: number) => void;
   onKickSeat: (seatIndex: number) => void;
+  onToggleLock?: (seatIndex: number) => void;
 }
 
 const LiveSeatTile = memo(function LiveSeatTile({
@@ -297,9 +357,12 @@ const LiveSeatTile = memo(function LiveSeatTile({
   voiceLevel,
   canKick,
   canTakeEmptySeat,
+  isLocked = false,
+  canToggleLock = false,
   variant = 'borderless',
   onTakeSeat,
   onKickSeat,
+  onToggleLock,
 }: LiveSeatTileProps) {
   const isSpeaking = voiceLevel > 0 && Boolean(seat?.isMicOn);
   const isMe = seat?.uid === myUid;
@@ -314,94 +377,139 @@ const LiveSeatTile = memo(function LiveSeatTile({
 
   if (variant === 'voice_circle') {
     return (
-      <div className="relative flex flex-col items-center gap-1 select-none">
+      <div className="relative flex flex-col items-center select-none">
         {seat ? (
-          <div className="relative">
-            <div
-              className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden flex items-center justify-center transition-all duration-150 ${
-                isSpeaking
-                  ? 'ring-2 ring-[#34D399] shadow-[0_0_24px_rgba(52,211,153,0.75)] tno-voice-ring'
-                  : isMe
-                  ? 'ring-2 ring-[#F4D06F] shadow-[0_0_20px_rgba(244,208,111,0.55)]'
-                  : 'ring-1 ring-[#C084FC]/65 shadow-[0_0_20px_rgba(168,85,247,0.55)]'
-              } bg-[#240B52]/80`}
-            >
-              <img
-                src={seat.avatarUrl || '/hiraya-emblem.svg'}
-                alt={seat.displayName}
-                className="w-full h-full object-cover"
-              />
+          <div className="relative flex flex-col items-center">
+            <div className="relative">
+              <div
+                className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden flex items-center justify-center transition-[box-shadow,border-color] duration-150 ${
+                  isSpeaking
+                    ? 'ring-2 ring-[#34D399] shadow-[0_0_24px_rgba(52,211,153,0.85)] tno-voice-ring'
+                    : isMe
+                    ? 'ring-2 ring-[#F4D06F] shadow-[0_0_22px_rgba(244,208,111,0.6)]'
+                    : 'ring-2 ring-[#C084FC]/85 shadow-[0_0_22px_rgba(168,85,247,0.7)]'
+                } bg-[#240B52]/85`}
+              >
+                <img
+                  src={seat.avatarUrl || '/hiraya-emblem.svg'}
+                  alt={seat.displayName}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center border border-[#080217] shadow-md ${
+                  seat.isMicOn
+                    ? isSpeaking
+                      ? 'bg-gradient-to-br from-[#34D399] to-[#059669] text-[#03130B]'
+                      : 'bg-gradient-to-br from-[#6366F1] to-[#A855F7] text-white'
+                    : 'bg-[#311026] text-[#FDA4AF]'
+                }`}
+                title={seat.isMicOn ? 'Mic Active' : 'Muted'}
+              >
+                {seat.isMicOn ? <AudioLines size={10} /> : <MicOff size={10} />}
+              </span>
+
+              {canKick && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onKickSeat(seatIndex);
+                  }}
+                  title="Remove from seat"
+                  className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-black/80 text-[#FDA4AF] hover:text-white flex items-center justify-center cursor-pointer border border-white/15"
+                >
+                  <UserMinus size={10} />
+                </button>
+              )}
             </div>
 
-            <span
-              className={`absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center border border-[#080217] ${
-                seat.isMicOn
-                  ? isSpeaking
-                    ? 'bg-[#10B981] text-[#03130B]'
-                    : 'bg-[#082418] text-[#34D399]'
-                  : 'bg-[#311026] text-[#FDA4AF]'
-              }`}
-              title={seat.isMicOn ? 'Mic Active' : 'Muted'}
-            >
-              {seat.isMicOn ? <Mic size={10} /> : <MicOff size={10} />}
+            <span className="-mt-1.5 relative z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1C073E]/95 border border-[#C084FC]/60 text-[10px] font-bold text-[#F5D0FE] max-w-[78px] shadow-[0_0_12px_rgba(124,58,237,0.55)]">
+              {seat.isMicOn ? (
+                <Mic size={9} className="text-[#E879F9] shrink-0" />
+              ) : (
+                <MicOff size={9} className="text-[#FDA4AF] shrink-0" />
+              )}
+              <span className="truncate">
+                {seat.displayName.split(' ')[0]}
+                {isMe ? ' (You)' : ''}
+              </span>
             </span>
+          </div>
+        ) : (
+          <div className="relative flex flex-col items-center">
+            <button
+              type="button"
+              disabled={isLocked || !canTakeEmptySeat}
+              onClick={() => onTakeSeat(seatIndex)}
+              title={
+                isLocked
+                  ? `Seat ${seatDisplayNumber} locked by host`
+                  : canTakeEmptySeat
+                  ? `Take Guest Seat ${seatDisplayNumber}`
+                  : `Guest ${seatDisplayNumber}`
+              }
+              className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center transition-transform duration-75 ${
+                isLocked
+                  ? 'bg-[#170632]/85 border border-[#F43F5E]/45 text-[#FDA4AF]/80 cursor-not-allowed'
+                  : 'bg-[#21094A]/75 border border-[#C084FC]/65 hover:border-[#F4D06F] shadow-[0_0_22px_rgba(168,85,247,0.55)] text-white cursor-pointer disabled:opacity-50 disabled:cursor-default active:scale-95'
+              }`}
+            >
+              {isLocked ? <Lock size={17} /> : <Plus size={20} />}
+            </button>
 
-            {canKick && (
+            {canToggleLock && onToggleLock && (
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onKickSeat(seatIndex);
+                  onToggleLock(seatIndex);
                 }}
-                title="Remove from seat"
-                className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-black/80 text-[#FDA4AF] hover:text-white flex items-center justify-center cursor-pointer"
+                title={isLocked ? `Unlock seat ${seatDisplayNumber}` : `Lock seat ${seatDisplayNumber}`}
+                aria-label={isLocked ? `Unlock seat ${seatDisplayNumber}` : `Lock seat ${seatDisplayNumber}`}
+                className={`absolute -top-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border cursor-pointer shadow ${
+                  isLocked
+                    ? 'bg-[#3A0C18] border-[#F43F5E]/70 text-[#FDA4AF]'
+                    : 'bg-[#12042B]/90 border-[#C084FC]/55 text-[#E9D5FF] hover:text-[#F4D06F]'
+                }`}
               >
-                <UserMinus size={10} />
+                {isLocked ? <Unlock size={10} /> : <Lock size={10} />}
               </button>
             )}
-          </div>
-        ) : (
-          <button
-            type="button"
-            disabled={!canTakeEmptySeat}
-            onClick={() => onTakeSeat(seatIndex)}
-            title={
-              canTakeEmptySeat
-                ? `Take Guest Seat ${seatDisplayNumber}`
-                : `Guest ${seatDisplayNumber}`
-            }
-            className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#240B52]/75 border border-[#C084FC]/60 hover:border-[#F4D06F] shadow-[0_0_20px_rgba(168,85,247,0.55)] flex items-center justify-center text-white cursor-pointer disabled:opacity-45 disabled:cursor-default active:scale-95 transition-transform duration-75"
-          >
-            <Plus size={20} />
-          </button>
-        )}
 
-        <span className="text-[11px] font-semibold text-[#F3E8FF] max-w-[74px] truncate drop-shadow">
-          {seat
-            ? `${seat.displayName.split(' ')[0]}${isMe ? ' (You)' : ''}`
-            : canTakeEmptySeat
-            ? `Guest ${seatDisplayNumber}`
-            : `Seat ${seatDisplayNumber}`}
-        </span>
+            <span className="-mt-1.5 relative z-10 px-2 py-0.5 rounded-full bg-[#190738]/95 border border-[#A855F7]/50 text-[9.5px] font-semibold text-[#E9D5FF] max-w-[82px] truncate">
+              {isLocked ? 'Locked' : canTakeEmptySeat ? 'Invite Guest' : `Seat ${seatDisplayNumber}`}
+            </span>
+          </div>
+        )}
       </div>
     );
   }
 
   const containerClasses =
     variant === 'mini'
-      ? `relative rounded-2xl overflow-hidden w-16 h-20 sm:w-20 sm:h-24 flex flex-col justify-between select-none transition-all duration-150 ${
+      ? `relative rounded-2xl overflow-hidden w-16 h-20 sm:w-20 sm:h-24 flex flex-col justify-between select-none transition-colors duration-100 ${
           isSpeaking
             ? 'ring-2 ring-[#34D399] bg-[#121C22]/85'
             : seat
-            ? 'bg-[#1D0844]/75'
-            : 'bg-[#140530]/65 hover:bg-[#250954]/80'
+            ? 'bg-[#1D0844]/80 border border-[#C084FC]/55'
+            : 'bg-[#140530]/70 border border-[#A855F7]/35 hover:bg-[#250954]/80'
+        }`
+      : variant === 'multi_card'
+      ? `relative rounded-2xl overflow-hidden h-full min-h-[126px] flex flex-col justify-between select-none transition-[border-color,box-shadow] duration-150 ${
+          isSpeaking
+            ? 'ring-2 ring-[#34D399] shadow-[0_0_20px_rgba(52,211,153,0.5)] bg-[#121C22]/85'
+            : seat
+            ? 'border border-[#C084FC]/70 shadow-[0_0_18px_rgba(168,85,247,0.35)] bg-[#1A083E]/80'
+            : 'border border-[#A855F7]/45 bg-[#13052F]/75 hover:border-[#F4D06F]/70'
         }`
       : `relative rounded-2xl overflow-hidden h-full min-h-[108px] flex flex-col justify-between select-none transition-colors duration-100 ${
           isSpeaking
             ? 'ring-2 ring-[#34D399] bg-[#121C22]/80'
             : seat
-            ? 'bg-[#1D0844]/65'
-            : 'bg-[#140530]/60 hover:bg-[#250954]/75'
+            ? 'bg-[#1D0844]/65 border border-[#C084FC]/45'
+            : 'bg-[#140530]/60 hover:bg-[#250954]/75 border border-[#A855F7]/30'
         }`;
 
   return (
@@ -414,20 +522,29 @@ const LiveSeatTile = memo(function LiveSeatTile({
             isLocal={isMe}
             mirror={isMe && localFacingMode === 'user'}
           />
-          <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
+          <div className="absolute inset-x-0 bottom-0 h-11 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
         </div>
       ) : null}
 
       {/* Top Overlay Row */}
-      <div className="relative z-10 px-1.5 pt-1.5 flex items-center justify-end gap-1">
+      <div className="relative z-10 px-2 pt-2 flex items-center justify-between gap-1">
+        {variant === 'multi_card' ? (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-sm text-[10px] font-semibold text-white/95">
+            <Eye size={10} className="text-[#E9D5FF]" />
+            <span>{seat ? `Slot ${seatDisplayNumber}` : isLocked ? 'Locked' : `Open ${seatDisplayNumber}`}</span>
+          </span>
+        ) : (
+          <span />
+        )}
+
         {seat ? (
           <div className="flex items-center gap-1 shrink-0">
             {isCamCapable && variant !== 'mini' && (
               <span
-                className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center ${
+                className={`w-5 h-5 rounded-full flex items-center justify-center ${
                   isCamActive
                     ? 'bg-[#07271A]/90 text-[#34D399]'
-                    : 'bg-black/65 text-[#A78BFA]'
+                    : 'bg-black/65 text-[#C4B5FD]'
                 }`}
                 title={isCamActive ? 'Camera On' : 'Camera Off'}
               >
@@ -436,7 +553,7 @@ const LiveSeatTile = memo(function LiveSeatTile({
             )}
 
             <span
-              className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center transition-colors duration-150 ${
+              className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors duration-150 ${
                 seat.isMicOn
                   ? isSpeaking
                     ? 'bg-[#10B981] text-[#03130B] shadow-[0_0_8px_rgba(16,185,129,0.65)]'
@@ -456,12 +573,29 @@ const LiveSeatTile = memo(function LiveSeatTile({
                   onKickSeat(seatIndex);
                 }}
                 title="Remove from seat"
-                className="w-5 h-5 rounded-full bg-black/75 text-[#FDA4AF] hover:text-white flex items-center justify-center cursor-pointer"
+                className="w-5 h-5 rounded-full bg-black/80 text-[#FDA4AF] hover:text-white flex items-center justify-center cursor-pointer"
               >
                 <UserMinus size={10} />
               </button>
             )}
           </div>
+        ) : canToggleLock && onToggleLock ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleLock(seatIndex);
+            }}
+            title={isLocked ? `Unlock seat ${seatDisplayNumber}` : `Lock seat ${seatDisplayNumber}`}
+            aria-label={isLocked ? `Unlock seat ${seatDisplayNumber}` : `Lock seat ${seatDisplayNumber}`}
+            className={`w-6 h-6 rounded-full flex items-center justify-center border cursor-pointer ${
+              isLocked
+                ? 'bg-[#3A0C18]/90 border-[#F43F5E]/60 text-[#FDA4AF]'
+                : 'bg-black/65 border-white/25 text-[#E9D5FF] hover:text-[#F4D06F]'
+            }`}
+          >
+            {isLocked ? <Unlock size={11} /> : <Lock size={11} />}
+          </button>
         ) : null}
       </div>
 
@@ -473,13 +607,13 @@ const LiveSeatTile = memo(function LiveSeatTile({
               src={seat.avatarUrl || '/hiraya-emblem.svg'}
               alt={seat.displayName}
               className={`relative z-10 ${
-                variant === 'mini' ? 'w-9 h-9' : 'w-12 h-12 sm:w-14 sm:h-14'
+                variant === 'mini' ? 'w-9 h-9' : 'w-14 h-14 sm:w-16 sm:h-16'
               } rounded-full object-cover border-2 transition-colors duration-150 ${
                 isSpeaking
                   ? 'border-[#34D399] tno-voice-ring'
                   : isMe
                   ? 'border-[#F4D06F]'
-                  : 'border-[#A78BFA]/65'
+                  : 'border-[#C084FC]/75 shadow-[0_0_20px_rgba(168,85,247,0.45)]'
               }`}
             />
           </div>
@@ -489,31 +623,41 @@ const LiveSeatTile = memo(function LiveSeatTile({
       ) : (
         <button
           type="button"
-          disabled={!canTakeEmptySeat}
+          disabled={isLocked || !canTakeEmptySeat}
           onClick={() => onTakeSeat(seatIndex)}
           title={
-            canTakeEmptySeat
+            isLocked
+              ? `Seat ${seatDisplayNumber} locked by host`
+              : canTakeEmptySeat
               ? `Take Guest Seat ${seatDisplayNumber}`
               : `Seat ${seatDisplayNumber}`
           }
-          className="relative z-10 flex-1 flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-default group"
+          className="relative z-10 flex-1 flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed group"
         >
           <span
             className={`${
               variant === 'mini' ? 'w-7 h-7' : 'w-10 h-10'
-            } rounded-full bg-[#3B147E]/80 group-hover:bg-[#5B21B6] text-[#F5D0FE] flex items-center justify-center transition-colors`}
+            } rounded-full flex items-center justify-center transition-colors ${
+              isLocked
+                ? 'bg-[#311026]/85 text-[#FDA4AF]'
+                : 'bg-[#3B147E]/85 group-hover:bg-[#5B21B6] text-[#F5D0FE] shadow-[0_0_14px_rgba(168,85,247,0.4)]'
+            }`}
           >
-            <Plus size={variant === 'mini' ? 14 : 18} />
+            {isLocked ? (
+              <Lock size={variant === 'mini' ? 12 : 16} />
+            ) : (
+              <Plus size={variant === 'mini' ? 14 : 18} />
+            )}
           </span>
         </button>
       )}
 
       {/* Bottom Nameplate */}
-      <div className="relative z-10 px-1.5 pb-1.5 pt-0.5 flex items-center justify-center gap-1 bg-gradient-to-t from-black/75 via-black/35 to-transparent min-w-0">
+      <div className="relative z-10 px-2 pb-2 pt-1 flex items-center justify-between gap-1 bg-gradient-to-t from-black/80 via-black/35 to-transparent min-w-0">
         {seat ? (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/55 text-[9.5px] sm:text-[10.5px] font-semibold text-[#F7F2FF] truncate max-w-full">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-sm text-[10px] font-semibold text-[#F7F2FF] truncate max-w-full">
             <Mic
-              size={9}
+              size={10}
               className={seat.isMicOn ? 'text-[#E879F9] shrink-0' : 'text-[#FDA4AF] shrink-0'}
             />
             <span className="truncate">
@@ -522,8 +666,12 @@ const LiveSeatTile = memo(function LiveSeatTile({
             </span>
           </span>
         ) : (
-          <span className="text-[9.5px] sm:text-[10px] font-semibold text-[#E9D5FF] truncate">
-            {canTakeEmptySeat ? `Guest ${seatDisplayNumber}` : `Slot ${seatDisplayNumber}`}
+          <span className="text-[10px] font-semibold text-[#E9D5FF] truncate">
+            {isLocked
+              ? 'Seat Locked'
+              : canTakeEmptySeat
+              ? `Guest ${seatDisplayNumber}`
+              : `Slot ${seatDisplayNumber}`}
           </span>
         )}
       </div>
@@ -544,6 +692,7 @@ interface LiveRoomsSectionProps {
   events?: HirayaEvent[];
   pkBattles?: PkBattle[];
   members?: MemberDirectoryProfile[];
+  follows?: FollowRelation[];
   notifications?: NotificationItem[];
   onNavigateWallet?: () => void;
   onNavigateProfile?: () => void;
@@ -568,6 +717,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   events = [],
   pkBattles = [],
   members = [],
+  follows = [],
   notifications = [],
   onNavigateWallet,
   onNavigateProfile,
@@ -664,6 +814,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     receiver: string;
     diamonds: number;
   } | null>(null);
+  const [recentGiftToasts, setRecentGiftToasts] = useState<
+    Array<{
+      key: string;
+      sender: string;
+      giftIcon: string;
+      giftName: string;
+      count: number;
+    }>
+  >([]);
   const [giftAnimQueue, setGiftAnimQueue] = useState<RoseBouquetGiftEvent[]>([]);
   const [giftDrawerOpen, setGiftDrawerOpen] = useState(false);
   const [giftReceiverUid, setGiftReceiverUid] = useState('');
@@ -672,6 +831,43 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const [pkBusy, setPkBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [requestingSeat, setRequestingSeat] = useState(false);
+
+  // Enhanced Live POV Controls: Signal, Speaker Mute, Join Prompt, Effects/Music/Guests/More/Ranking, Hearts, Follow, Draggable Mini-Player
+  const [signalQuality, setSignalQuality] = useState<'stable' | 'weak'>(() =>
+    typeof navigator !== 'undefined' && navigator.onLine === false ? 'weak' : 'stable'
+  );
+  const [isSpeakerMuted, setIsSpeakerMuted] = useState(false);
+  const isSpeakerMutedRef = useRef(false);
+  isSpeakerMutedRef.current = isSpeakerMuted;
+  const [heartTapCount, setHeartTapCount] = useState(0);
+  const [giftCountBadge, setGiftCountBadge] = useState(0);
+  const [floatingHearts, setFloatingHearts] = useState<
+    Array<{ id: string; drift: number; size: number }>
+  >([]);
+  const [activeSheet, setActiveSheet] = useState<
+    null | 'music' | 'effects' | 'guests' | 'more' | 'ranking'
+  >(null);
+  const [activeMusicId, setActiveMusicId] = useState<LiveAmbientTrack['id'] | null>(null);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [followingBusy, setFollowingBusy] = useState(false);
+  const [joinPromptState, setJoinPromptState] = useState<{
+    room: LiveRoom;
+    openCount: number;
+  } | null>(null);
+  const [joiningFromPrompt, setJoiningFromPrompt] = useState(false);
+  const [updatingLock, setUpdatingLock] = useState(false);
+
+  // Draggable Minimized Player state
+  const [miniPos, setMiniPos] = useState<{ x: number; y: number } | null>(null);
+  const miniPlayerRef = useRef<HTMLDivElement | null>(null);
+  const miniDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
 
   const livekitRoomRef = useRef<Room | null>(null);
   const activeSeatRef = useRef<{ roomId: string; seatIndex: number } | null>(null);
@@ -697,6 +893,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const seenGiftKeysRef = useRef<Set<string>>(new Set());
   const roomJoinedAtMsRef = useRef<number>(Date.now());
   const giftBannerTimerRef = useRef<number | null>(null);
+  const prevSeatRosterRef = useRef<{ roomId: string; uids: Set<string>; initialized: boolean }>({
+    roomId: '',
+    uids: new Set<string>(),
+    initialized: false,
+  });
 
   const isApproved = Boolean(
     myAccount && (myAccount.accountStatus === 'approved' || isAdmin)
@@ -783,13 +984,54 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     seenGiftKeysRef.current.clear();
     roomJoinedAtMsRef.current = Date.now();
     setGiftAnimQueue([]);
+    setRecentGiftToasts([]);
+    setHeartTapCount(0);
+    setGiftCountBadge(0);
+    setActiveSheet(null);
+    setEmojiPickerOpen(false);
+    prevSeatRosterRef.current = {
+      roomId: activeRoom?.id || '',
+      uids: new Set<string>(),
+      initialized: false,
+    };
+
     if (!activeRoom || !isApproved) {
       setSeats([]);
       setSeatRequests([]);
       setDbRoomMessages([]);
+      stopLiveAmbientMusic();
+      setActiveMusicId(null);
       return;
     }
-    const unsubSeats = subscribeLiveRoomSeats(activeRoom.id, setSeats, () => {});
+
+    const unsubSeats = subscribeLiveRoomSeats(
+      activeRoom.id,
+      (incomingSeats) => {
+        const tracker = prevSeatRosterRef.current;
+        if (tracker.roomId !== activeRoom.id) {
+          tracker.roomId = activeRoom.id;
+          tracker.uids = new Set(incomingSeats.map((s) => s.uid));
+          tracker.initialized = true;
+        } else if (!tracker.initialized) {
+          tracker.uids = new Set(incomingSeats.map((s) => s.uid));
+          tracker.initialized = true;
+        } else {
+          let newJoinerDetected = false;
+          for (const s of incomingSeats) {
+            if (!tracker.uids.has(s.uid)) {
+              newJoinerDetected = true;
+              break;
+            }
+          }
+          tracker.uids = new Set(incomingSeats.map((s) => s.uid));
+          if (newJoinerDetected && !isSpeakerMutedRef.current) {
+            playSeatJoinChime();
+          }
+        }
+        setSeats(incomingSeats);
+      },
+      () => {}
+    );
     const unsubReqs = subscribeLiveSeatRequests(activeRoom.id, setSeatRequests);
     const unsubMsgs = subscribeLiveRoomMessages(activeRoom.id, setDbRoomMessages);
     return () => {
@@ -798,6 +1040,88 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       unsubMsgs();
     };
   }, [activeRoom?.id, isApproved]);
+
+  useEffect(() => {
+    return () => {
+      stopLiveAmbientMusic();
+    };
+  }, []);
+
+  // Network & WiFi signal indicator monitoring across all live modes
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
+    const navConn = (
+      navigator as unknown as {
+        connection?: {
+          effectiveType?: string;
+          rtt?: number;
+          downlink?: number;
+          addEventListener?: (t: string, cb: () => void) => void;
+          removeEventListener?: (t: string, cb: () => void) => void;
+        };
+      }
+    ).connection;
+
+    const evaluateNetwork = () => {
+      if (navigator.onLine === false) {
+        setSignalQuality('weak');
+        return;
+      }
+      if (navConn) {
+        const eff = navConn.effectiveType || '';
+        const rtt = Number(navConn.rtt || 0);
+        const dl = Number(navConn.downlink ?? 10);
+        if (eff === '2g' || eff === 'slow-2g' || rtt > 650 || (dl > 0 && dl < 0.4)) {
+          setSignalQuality('weak');
+          return;
+        }
+      }
+      if (
+        activeRoom &&
+        (connState === ConnectionState.Reconnecting ||
+          connState === ConnectionState.Disconnected)
+      ) {
+        setSignalQuality('weak');
+        return;
+      }
+      setSignalQuality('stable');
+    };
+
+    evaluateNetwork();
+    window.addEventListener('online', evaluateNetwork);
+    window.addEventListener('offline', evaluateNetwork);
+    navConn?.addEventListener?.('change', evaluateNetwork);
+    return () => {
+      window.removeEventListener('online', evaluateNetwork);
+      window.removeEventListener('offline', evaluateNetwork);
+      navConn?.removeEventListener?.('change', evaluateNetwork);
+    };
+  }, [activeRoom, connState]);
+
+  // Sync speaker mute with ambient music synthesizer
+  useEffect(() => {
+    setLiveAmbientMusicMuted(isSpeakerMuted);
+  }, [isSpeakerMuted]);
+
+  // Clamp draggable mini-player position on viewport resize
+  useEffect(() => {
+    if (!miniPos || typeof window === 'undefined') return;
+    const handleResize = () => {
+      const el = miniPlayerRef.current;
+      const w = el?.offsetWidth ?? 290;
+      const h = el?.offsetHeight ?? 64;
+      setMiniPos((curr) =>
+        curr
+          ? {
+              x: Math.max(8, Math.min(window.innerWidth - w - 8, curr.x)),
+              y: Math.max(8, Math.min(window.innerHeight - h - 8, curr.y)),
+            }
+          : null
+      );
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [miniPos !== null]);
 
   const stopGameScreenPreview = useCallback(() => {
     const existing = gameScreenStreamRef.current;
@@ -1281,14 +1605,39 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         receiver: payload.receiverName,
         diamonds: payload.diamonds,
       });
+      setGiftCountBadge((c) => c + 1);
+      setRecentGiftToasts((prev) => {
+        const toastKey = `${payload.senderName}_${payload.giftName}`;
+        const existingIdx = prev.findIndex((t) => t.key === toastKey);
+        if (existingIdx >= 0) {
+          const copy = [...prev];
+          copy[existingIdx] = {
+            ...copy[existingIdx],
+            count: copy[existingIdx].count + 1,
+          };
+          return copy;
+        }
+        return [
+          ...prev.slice(-1),
+          {
+            key: toastKey,
+            sender: payload.senderName,
+            giftIcon: payload.giftIcon,
+            giftName: payload.giftName,
+            count: 1,
+          },
+        ];
+      });
       if (giftBannerTimerRef.current) {
         window.clearTimeout(giftBannerTimerRef.current);
       }
       giftBannerTimerRef.current = window.setTimeout(() => {
         setFloatingGiftBanner(null);
-      }, 3200);
+        setRecentGiftToasts([]);
+      }, 3600);
 
-      if (isRoseBouquetGift(payload.giftId, payload.giftName)) {
+      const giftEffect = getGiftOverlayEffect(payload.giftId, payload.giftName);
+      if (giftEffect) {
         setGiftAnimQueue((prev) => {
           if (prev.some((item) => item.key === payload.key)) return prev;
           return [
@@ -1298,6 +1647,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               senderName: payload.senderName,
               receiverName: payload.receiverName,
               diamonds: payload.diamonds,
+              giftEffect,
             },
           ];
         });
@@ -1390,50 +1740,61 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     [pushRoomPacket]
   );
 
-  const disconnectLiveKit = useCallback(async () => {
-    cleanupLocalAnalyser();
-    activeSpeakersRef.current.clear();
-    holdUntilRef.current = {};
-    prevLevelsRef.current = {};
+  const upgradingPublishForRoomRef = useRef<string | null>(null);
 
-    const existingSeat = activeSeatRef.current;
-    activeSeatRef.current = null;
+  const disconnectLiveKit = useCallback(
+    async (options?: { preserveSeat?: boolean; preserveMessages?: boolean }) => {
+      cleanupLocalAnalyser();
+      activeSpeakersRef.current.clear();
+      holdUntilRef.current = {};
+      prevLevelsRef.current = {};
 
-    if (existingSeat) {
-      await leaveLiveRoomSeat(existingSeat.roomId, existingSeat.seatIndex).catch(
-        () => {}
-      );
-    }
+      if (!options?.preserveSeat) {
+        upgradingPublishForRoomRef.current = null;
+        const existingSeat = activeSeatRef.current;
+        activeSeatRef.current = null;
 
-    const room = livekitRoomRef.current;
-    livekitRoomRef.current = null;
-    if (room) {
-      try {
-        await room.disconnect();
-      } catch {
-        // Ignore cleanup failures
+        if (existingSeat) {
+          await leaveLiveRoomSeat(
+            existingSeat.roomId,
+            existingSeat.seatIndex
+          ).catch(() => {});
+        }
       }
-    }
 
-    setConnState(ConnectionState.Disconnected);
-    setIsMicEnabled(false);
-    setIsCameraEnabled(false);
-    setIsScreenSharing(false);
-    setHostRemoteMicOn(false);
-    setCanPublishMedia(false);
-    setSpeakingLevels({});
-    setVideoTracksByUid({});
-    setScreenTracksByUid({});
-    setRemoteAudioTracks({});
-    setAudioPlaybackBlocked(false);
-    setParticipantCount(0);
-    setPacketMessages([]);
-    setFloatingReaction(null);
-    setFloatingGiftBanner(null);
-    setGiftAnimQueue([]);
-    setGiftDrawerOpen(false);
-    setInviteModalOpen(false);
-  }, [cleanupLocalAnalyser]);
+      const room = livekitRoomRef.current;
+      livekitRoomRef.current = null;
+      if (room) {
+        try {
+          await room.disconnect();
+        } catch {
+          // Ignore cleanup failures
+        }
+      }
+
+      setConnState(ConnectionState.Disconnected);
+      setIsMicEnabled(false);
+      setIsCameraEnabled(false);
+      setIsScreenSharing(false);
+      setHostRemoteMicOn(false);
+      setCanPublishMedia(false);
+      setSpeakingLevels({});
+      setVideoTracksByUid({});
+      setScreenTracksByUid({});
+      setRemoteAudioTracks({});
+      setAudioPlaybackBlocked(false);
+      setParticipantCount(0);
+      if (!options?.preserveMessages) {
+        setPacketMessages([]);
+        setFloatingReaction(null);
+        setFloatingGiftBanner(null);
+        setGiftAnimQueue([]);
+        setGiftDrawerOpen(false);
+        setInviteModalOpen(false);
+      }
+    },
+    [cleanupLocalAnalyser]
+  );
 
   useEffect(() => {
     return () => {
@@ -1474,8 +1835,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         enableScreenShare?: boolean;
         preCapturedScreenStream?: MediaStream | null;
         facingMode?: CameraFacingMode;
+        preserveSeat?: boolean;
       }
-    ) => {
+    ): Promise<Room | null> => {
       setRoomError(null);
       setPermissionError(null);
       setJoiningRoomId(roomDoc.id);
@@ -1489,7 +1851,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       setCameraFacingMode(chosenFacing);
 
       try {
-        await disconnectLiveKit();
+        await disconnectLiveKit({
+          preserveSeat: initialMedia?.preserveSeat,
+          preserveMessages: initialMedia?.preserveSeat,
+        });
 
         const tokenInfo = await requestLiveKitToken(
           roomDoc.id,
@@ -1554,8 +1919,35 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           if (state === ConnectionState.Connected) {
             syncParticipantCount(room);
             syncHostRemoteAudioState(room, roomDoc.hostUid);
+            if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+              setSignalQuality('stable');
+            }
+          } else if (state === ConnectionState.Reconnecting) {
+            setSignalQuality('weak');
           }
         });
+
+        room.on(
+          RoomEvent.ConnectionQualityChanged,
+          (quality: ConnectionQuality, participant: Participant) => {
+            if (!participant.isLocal) return;
+            if (
+              quality === ConnectionQuality.Poor ||
+              quality === ConnectionQuality.Lost
+            ) {
+              setSignalQuality('weak');
+            } else if (
+              quality === ConnectionQuality.Excellent ||
+              quality === ConnectionQuality.Good
+            ) {
+              setSignalQuality(
+                typeof navigator !== 'undefined' && navigator.onLine === false
+                  ? 'weak'
+                  : 'stable'
+              );
+            }
+          }
+        );
 
         room.on(RoomEvent.ParticipantConnected, (participant) => {
           syncParticipantCount(room);
@@ -1847,9 +2239,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
         await room.connect(tokenInfo.url, tokenInfo.token);
         room.remoteParticipants.forEach(wireRemoteParticipant);
+        const effectiveCanPublish =
+          Boolean(tokenInfo.canPublish) &&
+          room.localParticipant.permissions?.canPublish !== false;
         setActiveRoom(roomDoc);
         setGiftReceiverUid(roomDoc.hostUid);
-        setCanPublishMedia(tokenInfo.canPublish);
+        setCanPublishMedia(effectiveCanPublish);
         setConnState(room.state);
         setAudioPlaybackBlocked(!room.canPlaybackAudio);
         syncParticipantCount(room);
@@ -1938,17 +2333,21 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           }
         }
 
-        publishRoomPacket(
-          'join',
-          isSelfHost ? 'started hosting live' : 'joined the room',
-          room
-        );
+        if (!initialMedia?.preserveSeat) {
+          publishRoomPacket(
+            'join',
+            isSelfHost ? 'started hosting live' : 'joined the room',
+            room
+          );
+        }
+        return room;
       } catch (err) {
         setRoomError(
           err instanceof Error
             ? err.message
             : 'Unable to connect to live room.'
         );
+        return null;
       } finally {
         setJoiningRoomId(null);
       }
@@ -1966,16 +2365,115 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     ]
   );
 
+  const ensurePublishableRoom = useCallback(
+    async (roomDoc: LiveRoom): Promise<Room | null> => {
+      const current = livekitRoomRef.current;
+      if (
+        current &&
+        current.state === ConnectionState.Connected &&
+        current.localParticipant.permissions?.canPublish === true
+      ) {
+        return current;
+      }
+      return connectToLiveKitRoom(roomDoc, true, { preserveSeat: true });
+    },
+    [connectToLiveKitRoom]
+  );
+
+  // Auto-upgrade LiveKit connection with publish grants when a user is seated (e.g. host approved request or rejoined while seated)
+  useEffect(() => {
+    if (!activeRoom || !isApproved || !myAccount) return;
+    if (connState !== ConnectionState.Connected || joiningRoomId) return;
+
+    const isSelfHost = activeRoom.hostUid === myAccount.uid;
+    const shouldPublish = Boolean(mySeat) || isSelfHost;
+    if (!shouldPublish) {
+      upgradingPublishForRoomRef.current = null;
+      return;
+    }
+
+    const room = livekitRoomRef.current;
+    const hasPublishGrant =
+      room?.localParticipant.permissions?.canPublish === true && canPublishMedia;
+    if (hasPublishGrant) {
+      upgradingPublishForRoomRef.current = null;
+      return;
+    }
+
+    if (myAccount.isMuted && !isAdmin && !isSelfHost) return;
+    if (upgradingPublishForRoomRef.current === activeRoom.id) return;
+
+    upgradingPublishForRoomRef.current = activeRoom.id;
+    void connectToLiveKitRoom(activeRoom, true, { preserveSeat: true }).then(
+      (upgraded) => {
+        if (upgraded?.localParticipant.permissions?.canPublish === true) {
+          upgradingPublishForRoomRef.current = null;
+        }
+      }
+    );
+  }, [
+    activeRoom,
+    isApproved,
+    myAccount,
+    connState,
+    joiningRoomId,
+    mySeat,
+    canPublishMedia,
+    isAdmin,
+    connectToLiveKitRoom,
+  ]);
+
   // Deep-link join requested from Discovery, Leaderboards, or Live Invites
   useEffect(() => {
     if (!initialJoinRoomId || !isApproved) return;
     const found = rooms.find((r) => r.id === initialJoinRoomId);
-    if (found) {
-      onConsumeInitialRoom?.();
-      const isMine = myAccount?.uid === found.hostUid;
-      void connectToLiveKitRoom(found, isMine);
+    if (!found) return;
+    onConsumeInitialRoom?.();
+    const isMine = myAccount?.uid === found.hostUid;
+    const supportsStagePopup =
+      found.roomType === 'multi_guest' ||
+      found.roomType === 'video' ||
+      found.roomType === 'camera' ||
+      found.roomType === 'voice';
+
+    if (
+      !isMine &&
+      supportsStagePopup &&
+      found.maxSeats > 0 &&
+      !(myAccount?.isMuted && !isAdmin)
+    ) {
+      let cancelled = false;
+      void fetchLiveRoomOccupiedSeats(found.id).then((occupied) => {
+        if (cancelled) return;
+        const lockedSet = new Set(found.lockedSeats ?? []);
+        let openCount = 0;
+        for (let idx = 0; idx < found.maxSeats; idx += 1) {
+          if (!occupied.has(idx) && !lockedSet.has(idx)) {
+            openCount += 1;
+          }
+        }
+        if (openCount > 0) {
+          setJoinPromptState({ room: found, openCount });
+        } else {
+          void connectToLiveKitRoom(found, false);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
     }
-  }, [initialJoinRoomId, rooms, isApproved, myAccount?.uid, onConsumeInitialRoom, connectToLiveKitRoom]);
+
+    void connectToLiveKitRoom(found, isMine);
+  }, [
+    initialJoinRoomId,
+    rooms,
+    isApproved,
+    myAccount?.uid,
+    myAccount?.isMuted,
+    isAdmin,
+    onConsumeInitialRoom,
+    connectToLiveKitRoom,
+  ]);
 
   const handleUploadCoverFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2123,7 +2621,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handleAdjustSeatCount = async (nextCount: number) => {
-    if (!activeRoom || (!isHost && !isAdmin)) return;
+    if (!activeRoom || !isHost) return;
     const minSeats =
       activeRoom.roomType === 'standard_live' || activeRoom.roomType === 'game_live'
         ? 0
@@ -2146,6 +2644,43 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     }
   };
 
+  const handleToggleLockSeat = useCallback(
+    async (seatIndex: number) => {
+      const currentRoom = activeRoomRef.current;
+      if (!currentRoom || !isHost || updatingLock) return;
+      if (seatIndex < 0 || seatIndex >= currentRoom.maxSeats) return;
+
+      const currentLocked = new Set(currentRoom.lockedSeats ?? []);
+      const locking = !currentLocked.has(seatIndex);
+      if (locking) {
+        currentLocked.add(seatIndex);
+      } else {
+        currentLocked.delete(seatIndex);
+      }
+      const nextLocked = Array.from(currentLocked).sort((a, b) => a - b);
+
+      setUpdatingLock(true);
+      setPermissionError(null);
+      try {
+        await updateLiveRoomLockedSeats(currentRoom.id, nextLocked);
+        setActiveRoom((prev) =>
+          prev && prev.id === currentRoom.id
+            ? { ...prev, lockedSeats: nextLocked }
+            : prev
+        );
+      } catch (err) {
+        setPermissionError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to update seat lock state.'
+        );
+      } finally {
+        setUpdatingLock(false);
+      }
+    },
+    [isHost, updatingLock]
+  );
+
   const handleTakeSeat = useCallback(
     async (seatIndex: number) => {
       const me = myAccountRef.current;
@@ -2166,16 +2701,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       }
 
       if (seatIndex >= currentRoom.maxSeats) return;
+      if ((currentRoom.lockedSeats ?? []).includes(seatIndex)) {
+        setPermissionError('This guest seat slot is locked by the host.');
+        return;
+      }
 
       try {
         if (mySeat && mySeat.seatIndex !== seatIndex) {
           await leaveLiveRoomSeat(currentRoom.id, mySeat.seatIndex);
         }
 
-        const room = livekitRoomRef.current;
-        if (!room || !canPublishMedia) {
-          await connectToLiveKitRoom(currentRoom, true);
-        }
+        const activeLk = await ensurePublishableRoom(currentRoom);
 
         await claimLiveRoomSeat(
           currentRoom.id,
@@ -2185,8 +2721,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           true
         );
 
-        const activeLk = livekitRoomRef.current;
-        if (activeLk && activeLk.state === ConnectionState.Connected) {
+        if (
+          activeLk &&
+          activeLk.state === ConnectionState.Connected &&
+          activeLk.localParticipant.permissions?.canPublish === true
+        ) {
           try {
             await activeLk.localParticipant.setMicrophoneEnabled(true);
             setIsMicEnabled(true);
@@ -2203,6 +2742,16 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 : 'Microphone access was denied by your browser.'
             );
           }
+        } else {
+          await updateLiveRoomSeatState(
+            currentRoom.id,
+            seatIndex,
+            isCameraEnabled,
+            false
+          ).catch(() => {});
+          setPermissionError(
+            'Unable to activate live audio permissions right now. Please try tapping Mic again.'
+          );
         }
       } catch (err) {
         setPermissionError(
@@ -2211,8 +2760,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       }
     },
     [
-      canPublishMedia,
-      connectToLiveKitRoom,
+      ensurePublishableRoom,
       isAdmin,
       isCameraEnabled,
       mySeat,
@@ -2224,12 +2772,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setRequestingSeat(true);
     setPermissionError(null);
     try {
-      let openIdx = 0;
+      const lockedSet = new Set(activeRoom.lockedSeats ?? []);
+      let openIdx = -1;
       for (let i = 0; i < Math.max(1, activeRoom.maxSeats); i += 1) {
-        if (!seatByIndex.has(i)) {
+        if (!seatByIndex.has(i) && !lockedSet.has(i)) {
           openIdx = i;
           break;
         }
+      }
+      if (openIdx < 0) {
+        setPermissionError('All guest seats are currently full or locked by host.');
+        return;
       }
       await requestLiveSeat(activeRoom.id, myAccount, openIdx);
       setPermissionError('Guest seat request sent to Host!');
@@ -2243,7 +2796,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handleApproveSeatRequest = async (req: LiveSeatRequest, approve: boolean) => {
-    if (!activeRoom) return;
+    if (!activeRoom || !isHost) return;
     try {
       await respondLiveSeatRequest({
         roomId: activeRoom.id,
@@ -2258,23 +2811,94 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     }
   };
 
-  const handleKickSeat = useCallback((seatIndex: number) => {
-    const currentRoom = activeRoomRef.current;
-    if (!currentRoom) return;
-    leaveLiveRoomSeat(currentRoom.id, seatIndex).catch(() => {});
-  }, []);
+  const handleKickSeat = useCallback(
+    (seatIndex: number) => {
+      const currentRoom = activeRoomRef.current;
+      if (!currentRoom || !isHost) return;
+      leaveLiveRoomSeat(currentRoom.id, seatIndex).catch(() => {});
+    },
+    [isHost]
+  );
 
   const handleQuickTakeSeat = () => {
     if (!activeRoom || isHost) return;
+    const lockedSet = new Set(activeRoom.lockedSeats ?? []);
     for (let idx = 0; idx < activeRoom.maxSeats; idx += 1) {
-      if (!seatByIndex.has(idx)) {
+      if (!seatByIndex.has(idx) && !lockedSet.has(idx)) {
         handleTakeSeat(idx);
         return;
       }
     }
     setPermissionError(
-      `All ${activeRoom.maxSeats} guest seats are currently occupied.`
+      `All ${activeRoom.maxSeats} guest seats are currently occupied or locked.`
     );
+  };
+
+  const handlePreJoinDecision = async (mode: 'voice' | 'video' | 'reject') => {
+    if (!joinPromptState || joiningFromPrompt) return;
+    const { room: targetRoom } = joinPromptState;
+    const me = myAccountRef.current;
+    if (mode === 'reject' || !me) {
+      setJoinPromptState(null);
+      void connectToLiveKitRoom(targetRoom, false);
+      return;
+    }
+
+    setJoiningFromPrompt(true);
+    setPermissionError(null);
+    try {
+      const occupied = await fetchLiveRoomOccupiedSeats(targetRoom.id);
+      const lockedSet = new Set(targetRoom.lockedSeats ?? []);
+      let openIdx = -1;
+      for (let i = 0; i < targetRoom.maxSeats; i += 1) {
+        if (!occupied.has(i) && !lockedSet.has(i)) {
+          openIdx = i;
+          break;
+        }
+      }
+
+      if (openIdx < 0) {
+        setJoinPromptState(null);
+        await connectToLiveKitRoom(targetRoom, false);
+        setPermissionError('Guest slot was just taken or locked — joined as viewer.');
+        return;
+      }
+
+      const wantCam = mode === 'video' && isCameraCapableRoom(targetRoom.roomType);
+      setJoinPromptState(null);
+      const lkRoom = await connectToLiveKitRoom(targetRoom, true);
+      if (!lkRoom) return;
+
+      try {
+        await claimLiveRoomSeat(targetRoom.id, openIdx, me, wantCam, true);
+        if (lkRoom.localParticipant.permissions?.canPublish === true) {
+          await lkRoom.localParticipant.setMicrophoneEnabled(true).catch(() => {
+            setPermissionError('Mic access denied — tap Mute to retry.');
+          });
+          setIsMicEnabled(true);
+          if (wantCam) {
+            const pub = await lkRoom.localParticipant
+              .setCameraEnabled(true, { facingMode: cameraFacingMode })
+              .catch(() => undefined);
+            if (pub?.videoTrack && !pub.isMuted) {
+              setIsCameraEnabled(true);
+              setVideoTracksByUid((prev) => ({
+                ...prev,
+                [me.uid]: pub.videoTrack as VideoTrack,
+              }));
+            }
+          }
+        }
+      } catch (seatErr) {
+        setPermissionError(
+          seatErr instanceof Error
+            ? `${seatErr.message} Joined as viewer.`
+            : 'Seat unavailable — joined as viewer.'
+        );
+      }
+    } finally {
+      setJoiningFromPrompt(false);
+    }
   };
 
   const handleStepDownSeat = async () => {
@@ -2300,12 +2924,28 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handleToggleMic = async () => {
-    const room = livekitRoomRef.current;
-    if (!room || !activeRoom) return;
+    if (!activeRoom) return;
     if (!isHost && !mySeat) return;
+    if (myAccount?.isMuted && !isHost && !isAdmin) {
+      setPermissionError('Muted accounts cannot enable microphone.');
+      return;
+    }
     setPermissionError(null);
     const nextMic = !isMicEnabled;
     try {
+      const room = nextMic
+        ? await ensurePublishableRoom(activeRoom)
+        : livekitRoomRef.current;
+      if (!room || room.state !== ConnectionState.Connected) {
+        setPermissionError('Live room is still connecting. Please try again.');
+        return;
+      }
+      if (nextMic && room.localParticipant.permissions?.canPublish !== true) {
+        setPermissionError(
+          'Live publish permission was not granted for your session. Please rejoin the room.'
+        );
+        return;
+      }
       await room.localParticipant.setMicrophoneEnabled(nextMic);
       setIsMicEnabled(nextMic);
       if (!nextMic) {
@@ -2320,6 +2960,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         );
       }
     } catch (err) {
+      if (mySeat && nextMic) {
+        await updateLiveRoomSeatState(
+          activeRoom.id,
+          mySeat.seatIndex,
+          isCameraEnabled,
+          false
+        ).catch(() => {});
+      }
       setPermissionError(
         err instanceof Error
           ? `Microphone error: ${err.message}`
@@ -2329,12 +2977,28 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handleToggleCamera = async () => {
-    const room = livekitRoomRef.current;
-    if (!room || !activeRoom) return;
+    if (!activeRoom) return;
     if (!isHost && !mySeat) return;
+    if (myAccount?.isMuted && !isHost && !isAdmin) {
+      setPermissionError('Muted accounts cannot enable camera.');
+      return;
+    }
     setPermissionError(null);
     const nextCam = !isCameraEnabled;
     try {
+      const room = nextCam
+        ? await ensurePublishableRoom(activeRoom)
+        : livekitRoomRef.current;
+      if (!room || room.state !== ConnectionState.Connected) {
+        setPermissionError('Live room is still connecting. Please try again.');
+        return;
+      }
+      if (nextCam && room.localParticipant.permissions?.canPublish !== true) {
+        setPermissionError(
+          'Live publish permission was not granted for your session. Please rejoin the room.'
+        );
+        return;
+      }
       const pub = await room.localParticipant.setCameraEnabled(nextCam, {
         facingMode: cameraFacingMode,
       });
@@ -2364,6 +3028,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         );
       }
     } catch (err) {
+      if (mySeat && nextCam) {
+        await updateLiveRoomSeatState(
+          activeRoom.id,
+          mySeat.seatIndex,
+          false,
+          isMicEnabled
+        ).catch(() => {});
+      }
       setPermissionError(
         err instanceof Error
           ? `Camera error: ${err.message}`
@@ -2374,8 +3046,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
   // Front / Back Camera Flip while LIVE
   const handleFlipCamera = async () => {
-    const room = livekitRoomRef.current;
-    if (!room || !activeRoom) return;
+    if (!activeRoom) return;
     if (!isHost && !mySeat) return;
     if (flippingCamera) return;
 
@@ -2385,6 +3056,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setPermissionError(null);
 
     try {
+      const room = await ensurePublishableRoom(activeRoom);
+      if (!room || room.state !== ConnectionState.Connected) {
+        setPermissionError('Live room is still connecting. Please try again.');
+        return;
+      }
       const camPub = room.localParticipant.getTrackPublication(Track.Source.Camera);
       const localVideo = camPub?.videoTrack as LocalVideoTrack | undefined;
 
@@ -2472,7 +3148,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handleEndRoomForAll = async () => {
-    if (!activeRoom) return;
+    if (!activeRoom || !isHost) return;
     setEndingRoom(true);
     const id = activeRoom.id;
     try {
@@ -2484,6 +3160,134 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       setEndingRoom(false);
     }
   };
+
+  const handleSendHeartTap = () => {
+    setHeartTapCount((c) => c + 1);
+    const id = `h_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const drift = Math.round((Math.random() - 0.5) * 34);
+    const size = 20 + Math.floor(Math.random() * 10);
+    setFloatingHearts((prev) => [...prev.slice(-11), { id, drift, size }]);
+    window.setTimeout(() => {
+      setFloatingHearts((prev) => prev.filter((item) => item.id !== id));
+    }, 1700);
+    void publishRoomPacket('reaction', '💜');
+  };
+
+  const handleToggleFollowHost = async () => {
+    if (!activeRoom || !myAccount || isHost || followingBusy) return;
+    const isCurrentlyFollowing = follows.some(
+      (f) => f.followerUid === myAccount.uid && f.targetUid === activeRoom.hostUid
+    );
+    setFollowingBusy(true);
+    try {
+      await toggleFollowUser(myAccount, activeRoom.hostUid, isCurrentlyFollowing);
+    } catch (err) {
+      setPermissionError(
+        err instanceof Error ? err.message : 'Unable to update follow status.'
+      );
+    } finally {
+      setFollowingBusy(false);
+    }
+  };
+
+  const handleShareRoom = async () => {
+    if (!activeRoom) return;
+    const shareUrl =
+      typeof window !== 'undefined' ? window.location.href : 'https://hiraya.live';
+    const shareText = `Watch ${activeRoom.hostName} live in "${activeRoom.title}" on HIRAYA!`;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: activeRoom.title,
+          text: shareText,
+          url: shareUrl,
+        });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+        setPermissionError('Live room invite copied to clipboard!');
+        return;
+      }
+      setPermissionError(`Share link: ${shareUrl}`);
+    } catch {
+      // User dismissed system share sheet
+    }
+  };
+
+  const handleToggleAmbientTrack = (trackId: LiveAmbientTrack['id']) => {
+    if (activeMusicId === trackId) {
+      stopLiveAmbientMusic();
+      setActiveMusicId(null);
+    } else {
+      startLiveAmbientMusic(trackId, isSpeakerMuted);
+      setActiveMusicId(trackId);
+    }
+  };
+
+  const handleMiniPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement)?.closest('[data-mini-action="true"]')) return;
+    const el = miniPlayerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    miniDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      moved: false,
+    };
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // Fallback safely
+    }
+  };
+
+  const handleMiniPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = miniDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true;
+    const el = miniPlayerRef.current;
+    const w = el?.offsetWidth ?? 290;
+    const h = el?.offsetHeight ?? 64;
+    const maxX = Math.max(8, window.innerWidth - w - 8);
+    const maxY = Math.max(8, window.innerHeight - h - 8);
+    setMiniPos({
+      x: Math.max(8, Math.min(maxX, drag.originX + dx)),
+      y: Math.max(8, Math.min(maxY, drag.originY + dy)),
+    });
+  };
+
+  const handleMiniPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = miniDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    miniDragRef.current = null;
+    try {
+      miniPlayerRef.current?.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+    if (!drag.moved) {
+      onMaximize();
+    }
+  };
+
+  const isFollowingHost = Boolean(
+    activeRoom &&
+      myAccount &&
+      follows.some(
+        (f) => f.followerUid === myAccount.uid && f.targetUid === activeRoom.hostUid
+      )
+  );
+  const lockedSeatsSet = useMemo(
+    () => new Set(activeRoom?.lockedSeats ?? []),
+    [activeRoom?.lockedSeats]
+  );
 
   const handleEnableAudioPlayback = async () => {
     const room = livekitRoomRef.current;
@@ -2501,6 +3305,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     const clean = roomChatInput.trim();
     if (!clean || !activeRoom || !myAccount) return;
     setRoomChatInput('');
+    setEmojiPickerOpen(false);
     await publishRoomPacket('chat', clean);
     await sendLiveRoomMessage({
       roomId: activeRoom.id,
@@ -2558,8 +3363,32 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       return;
     }
 
+    if (wallet && (wallet.diamondBalance ?? 0) < gift.diamonds) {
+      setPermissionError(
+        `Insufficient diamonds for ${gift.name}. You need ${gift.diamonds} 💎.`
+      );
+      return;
+    }
+
+    const optimisticKey = `optimistic_gift_${Date.now()}_${Math.random()
+      .toString(36)
+      .slice(2, 7)}`;
+
     setSendingGift(true);
     setPermissionError(null);
+    setGiftDrawerOpen(false);
+
+    // Start gift banner & video overlay immediately on tap without waiting for Firestore transaction latency
+    triggerGiftEffects({
+      key: optimisticKey,
+      senderName: myAccount.displayName,
+      receiverName: target.name,
+      giftId: gift.id,
+      giftName: gift.name,
+      giftIcon: gift.icon,
+      diamonds: gift.diamonds,
+    });
+
     try {
       const tx = await sendVirtualGift({
         sender: myAccount,
@@ -2571,17 +3400,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           activePkBattle?.status === 'active' ? activePkBattle.id : undefined,
       });
 
-      triggerGiftEffects({
-        key: tx.id,
-        senderName: myAccount.displayName,
-        receiverName: target.name,
-        giftId: gift.id,
-        giftName: gift.name,
-        giftIcon: gift.icon,
-        diamonds: gift.diamonds,
-      });
+      // Deduplicate confirmed tx.id BEFORE broadcasting so sender never replays the gift
+      seenGiftKeysRef.current.add(tx.id);
 
-      await publishRoomPacket(
+      void publishRoomPacket(
         'gift',
         `sent ${gift.icon} ${gift.name} (+${gift.diamonds}💎) to ${target.name}!`,
         undefined,
@@ -2594,9 +3416,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           receiverName: target.name,
         }
       );
-
-      setGiftDrawerOpen(false);
     } catch (err) {
+      seenGiftKeysRef.current.delete(optimisticKey);
+      setGiftAnimQueue((prev) =>
+        prev.filter((item) => item.key !== optimisticKey)
+      );
+      setFloatingGiftBanner(null);
       setPermissionError(
         err instanceof Error ? err.message : 'Unable to send virtual gift.'
       );
@@ -2629,13 +3454,6 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       setPkBusy(false);
     }
   };
-
-  const seatGridColsClass = useMemo(() => {
-    const count = activeRoom?.maxSeats ?? 8;
-    if (count <= 2) return 'grid-cols-2';
-    if (count === 3 || count === 6) return 'grid-cols-3';
-    return 'grid-cols-4';
-  }, [activeRoom?.maxSeats]);
 
   const rawHostVideoTrack = activeRoom
     ? videoTracksByUid[activeRoom.hostUid]
@@ -2717,22 +3535,103 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   return (
     <>
       {Object.entries(remoteAudioTracks).map(([sid, audioTrack]) => (
-        <LiveRemoteAudioElement key={sid} track={audioTrack} />
+        <LiveRemoteAudioElement
+          key={sid}
+          track={audioTrack}
+          isMuted={isSpeakerMuted}
+        />
       ))}
 
-      {/* Floating Minimized Live Room Pill */}
+      {/* Pre-Join Popup Modal (Multi-Video / Voice Room when unlocked slots exist) */}
+      {joinPromptState && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Join Live Stage"
+          className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#1E0846] via-[#13052E] to-[#0B031C] border border-[#C084FC]/60 shadow-[0_20px_50px_rgba(124,58,237,0.6)] p-5 space-y-4">
+            <div className="flex items-center gap-3">
+              <img
+                src={joinPromptState.room.hostAvatar || '/hiraya-emblem.svg'}
+                alt={joinPromptState.room.hostName}
+                className="w-12 h-12 rounded-full object-cover border-2 border-[#C084FC] shadow-[0_0_18px_rgba(168,85,247,0.65)] shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#7C3AED]/55 text-[10px] font-bold text-[#F5D0FE] mb-0.5">
+                  <Sparkles size={10} />
+                  {MODE_META[joinPromptState.room.roomType]?.label || 'Live Stage'}
+                </span>
+                <h3 className="text-sm font-extrabold text-white truncate">
+                  {joinPromptState.room.title}
+                </h3>
+                <p className="text-[11px] text-[#DDD6FE]">
+                  Host: <strong className="text-[#F4D06F]">{joinPromptState.room.hostName}</strong> ·{' '}
+                  {joinPromptState.openCount} open seat{joinPromptState.openCount > 1 ? 's' : ''}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#E9D5FF] leading-relaxed">
+              May available guest slot sa stage! Gusto mo bang pumasok gamit ang Voice o Video, o manood muna bilang viewer?
+            </p>
+
+            <div className="flex flex-col gap-2">
+              {isCameraCapableRoom(joinPromptState.room.roomType) && (
+                <button
+                  type="button"
+                  disabled={joiningFromPrompt}
+                  onClick={() => void handlePreJoinDecision('video')}
+                  className="w-full h-11 rounded-2xl bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#EC4899] hover:brightness-110 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(168,85,247,0.45)] cursor-pointer disabled:opacity-50"
+                >
+                  <Video size={16} />
+                  <span>Join Video</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={joiningFromPrompt}
+                onClick={() => void handlePreJoinDecision('voice')}
+                className="w-full h-11 rounded-2xl bg-[#271055] hover:bg-[#351773] border border-[#C084FC]/60 text-[#F5D0FE] text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <Mic size={16} className="text-[#34D399]" />
+                <span>Join Voice</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={joiningFromPrompt}
+                onClick={() => void handlePreJoinDecision('reject')}
+                className="w-full h-10 rounded-2xl bg-white/8 hover:bg-white/15 border border-white/15 text-[#DDD6FE] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Reject (Watch as Viewer)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Draggable Floating Minimized Live Room Pill */}
       {showFloatingMiniPlayer && activeRoom && (
         <div
+          ref={miniPlayerRef}
           role="region"
           aria-label="Minimized Live Room"
-          className="fixed bottom-[76px] right-2.5 sm:right-5 z-50 w-[272px] sm:w-[310px] rounded-2xl bg-[#120729]/[0.97] border border-[#F4D06F]/60 shadow-[0_14px_38px_rgba(0,0,0,0.9)] p-2 flex items-center gap-2"
+          onPointerDown={handleMiniPointerDown}
+          onPointerMove={handleMiniPointerMove}
+          onPointerUp={handleMiniPointerUp}
+          onPointerCancel={handleMiniPointerUp}
+          style={
+            miniPos
+              ? { left: `${miniPos.x}px`, top: `${miniPos.y}px` }
+              : undefined
+          }
+          className={`fixed ${
+            miniPos ? '' : 'bottom-[76px] right-2.5 sm:right-5'
+          } z-50 w-[276px] sm:w-[310px] rounded-2xl bg-[#120729]/[0.97] border border-[#C084FC]/70 shadow-[0_14px_38px_rgba(0,0,0,0.9)] p-2 flex items-center gap-2 touch-none cursor-grab active:cursor-grabbing select-none`}
         >
-          <button
-            type="button"
-            onClick={onMaximize}
-            className="relative shrink-0 cursor-pointer"
-            title="Return to Live Room"
-          >
+          <div className="relative shrink-0" title="Drag to move · Tap to expand">
             {hostVideoTrack ? (
               <div className="w-11 h-11 rounded-xl overflow-hidden border border-[#34D399]/70 bg-[#070312]">
                 <LiveSeatVideo
@@ -2747,41 +3646,45 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               </div>
             ) : (
               <img
-                src={
-                  activeRoom.hostAvatar ||
-                  '/hiraya-emblem.svg'
-                }
+                src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
                 alt={activeRoom.hostName}
                 className={`w-11 h-11 rounded-xl object-cover border-2 ${
                   anyoneSpeaking
                     ? 'border-[#34D399] tno-voice-ring'
-                    : 'border-[#F4D06F]/65'
+                    : 'border-[#C084FC]/75'
                 }`}
               />
             )}
             <span className="absolute -bottom-1 -right-1 px-1 py-[1px] rounded bg-[#EC4899] text-[8px] font-extrabold text-white uppercase">
               LIVE
             </span>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={onMaximize}
-            className="min-w-0 flex-1 text-left cursor-pointer"
-          >
-            <p className="text-xs font-bold text-[#FFF7D6] truncate">
-              {activeRoom.title}
-            </p>
+          <div className="min-w-0 flex-1 text-left">
+            <div className="flex items-center gap-1">
+              <p className="text-xs font-bold text-[#FFF7D6] truncate">
+                {activeRoom.title}
+              </p>
+              <Wifi
+                size={11}
+                className={
+                  signalQuality === 'stable'
+                    ? 'text-[#34D399] shrink-0'
+                    : 'text-[#F43F5E] shrink-0'
+                }
+              />
+            </div>
             <p className="text-[10px] text-[#C4B5FD] truncate tabular-nums">
               {isHost ? 'Hosting' : activeRoom.hostName} ·{' '}
               {formatDuration(sessionSeconds)} · {participantCount} online
             </p>
-          </button>
+          </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1 shrink-0" data-mini-action="true">
             {(isHost || mySeat) && (
               <button
                 type="button"
+                data-mini-action="true"
                 onClick={handleToggleMic}
                 aria-label={isMicEnabled ? 'Mute mic' : 'Unmute mic'}
                 className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
@@ -2796,6 +3699,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
             <button
               type="button"
+              data-mini-action="true"
               onClick={onMaximize}
               aria-label="Maximize Live Room"
               className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-[#F4D06F] flex items-center justify-center cursor-pointer"
@@ -2805,6 +3709,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
             <button
               type="button"
+              data-mini-action="true"
               onClick={isHost ? handleEndRoomForAll : handleLeaveRoom}
               aria-label={isHost ? 'End Live Room' : 'Leave Live Room'}
               className="w-8 h-8 rounded-full bg-[#3A0C18] hover:bg-[#52121B] text-[#FCA5A5] flex items-center justify-center cursor-pointer"
@@ -2824,21 +3729,21 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           aria-label="HIRAYA Active Live Stage"
           className="fixed inset-0 z-50 bg-[#080217] text-[#F8F5FF] flex flex-col overflow-hidden select-none"
         >
-          {/* Ambient Outer Cosmic Backdrop (Desktop framing around portrait stage) */}
+          {/* Ambient Outer Cosmic Backdrop */}
           <div
             aria-hidden="true"
             className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_85%_45%_at_18%_22%,rgba(168,85,247,0.34),transparent_62%),radial-gradient(ellipse_80%_45%_at_84%_28%,rgba(236,72,153,0.3),transparent_62%),radial-gradient(ellipse_90%_50%_at_50%_92%,rgba(147,51,234,0.38),transparent_65%),linear-gradient(180deg,#090218_0%,#150535_48%,#090218_100%)]"
           />
 
-          {/* Full-Screen Borderless Live Viewport */}
+          {/* Full-Screen Live Viewport */}
           <div className="relative z-10 w-full max-w-[540px] mx-auto h-full flex flex-col justify-between overflow-hidden">
-            {/* Synced Transparent 3D Rose Bouquet Gift Overlay (Visible across all 4 live modes for host, seated guests & viewers) */}
+            {/* Synced Gift Video Overlay */}
             <RoseBouquetOverlay
               activeGift={giftAnimQueue[0] ?? null}
               onComplete={handleGiftAnimComplete}
             />
 
-            {/* 1. FULL-BLEED BORDERLESS BACKGROUND STAGE MATCHING LIVE SETUP MODE */}
+            {/* 1. BACKGROUND LAYERS BY ROOM MODE */}
             {activeRoom.roomType === 'standard_live' && (
               <div className="absolute inset-0 z-0 bg-[#080217]">
                 {hostVideoTrack ? (
@@ -2853,6 +3758,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     src={activeRoom.coverUrl}
                     alt={activeRoom.title}
                     className="w-full h-full object-cover"
+                    style={
+                      studioSettings.filterCss && studioSettings.filterCss !== 'none'
+                        ? { filter: studioSettings.filterCss }
+                        : undefined
+                    }
                   />
                 ) : (
                   <div className={`w-full h-full flex flex-col items-center justify-center ${studioSettings.backdropGradient}`}>
@@ -2874,17 +3784,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 {studioSettings.effectId === 'hearts' && (
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-10 shadow-[inset_0_0_34px_rgba(236,72,153,0.5)]"
+                    className="pointer-events-none absolute inset-0 z-10 shadow-[inset_0_0_36px_rgba(236,72,153,0.52)]"
                   />
                 )}
                 {studioSettings.effectId === 'sparkle' && (
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-10 shadow-[inset_0_0_34px_rgba(244,208,111,0.42)]"
+                    className="pointer-events-none absolute inset-0 z-10 shadow-[inset_0_0_36px_rgba(244,208,111,0.45)]"
                   />
                 )}
                 {studioSettings.stickerBadge && (
-                  <span className="absolute top-24 left-3 z-20 px-2.5 py-0.5 rounded-full bg-black/65 border border-[#F4D06F]/65 text-[10px] font-bold text-[#FFF7D6]">
+                  <span className="absolute top-28 left-3 z-20 px-2.5 py-0.5 rounded-full bg-black/65 border border-[#F4D06F]/65 text-[10px] font-bold text-[#FFF7D6]">
                     {studioSettings.stickerBadge}
                   </span>
                 )}
@@ -2895,7 +3805,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-[#080217]/95 via-[#080217]/60 to-transparent z-10"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-[#080217]/95 via-[#080217]/60 to-transparent z-10"
                 />
               </div>
             )}
@@ -2906,13 +3816,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   <img
                     src={activeRoom.coverUrl}
                     alt="Voice Room Backdrop"
-                    className="absolute inset-0 w-full h-full object-cover opacity-30"
+                    className="absolute inset-0 w-full h-full object-cover opacity-28"
                   />
                 )}
-                {/* Horizontal Purple/Pink Equalizer Soundwaves */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-3 top-[43%] -translate-y-1/2 flex items-center justify-between gap-1 opacity-60"
+                  className="pointer-events-none absolute inset-x-3 top-[30%] -translate-y-1/2 flex items-center justify-between gap-1 opacity-65"
                 >
                   {VOICE_EQ_BARS.map((baseH, idx) => (
                     <span
@@ -2920,7 +3829,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       className="w-1.5 sm:w-2 rounded-full bg-gradient-to-t from-[#9333EA] via-[#E879F9] to-[#F5D0FE] transition-[height] duration-100"
                       style={{
                         height: `${Math.min(
-                          125,
+                          112,
                           Math.round(baseH * (anyoneSpeaking || isHostSpeaking ? 1.15 : 0.72))
                         )}px`,
                       }}
@@ -2933,63 +3842,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#080217]/95 via-[#080217]/55 to-transparent z-10"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-60 bg-gradient-to-t from-[#080217]/95 via-[#080217]/55 to-transparent z-10"
                 />
               </div>
             )}
 
-            {activeRoom.roomType === 'game_live' && (
-              <div className="absolute inset-0 z-0 bg-[#0A051D]">
-                {hostScreenTrack ? (
-                  <LiveSeatVideo
-                    track={hostScreenTrack}
-                    isLocal={isHost}
-                    mirror={false}
-                    fit="contain"
-                  />
-                ) : activeRoom.coverUrl ? (
-                  <img
-                    src={activeRoom.coverUrl}
-                    alt={activeRoom.title}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-[radial-gradient(circle_at_55%_40%,rgba(56,189,248,0.22),transparent_60%),radial-gradient(circle_at_30%_75%,rgba(168,85,247,0.34),transparent_62%),linear-gradient(155deg,#0B102E_0%,#140836_55%,#09031C_100%)] flex flex-col items-center justify-center p-5 text-center">
-                    <div className="w-14 h-14 rounded-2xl bg-[#1C1042]/85 shadow-[0_0_28px_rgba(168,85,247,0.45)] flex items-center justify-center mb-2.5">
-                      <Monitor size={26} className="text-[#E879F9]" />
-                    </div>
-                    <p className="text-sm font-bold text-white">
-                      {isHost ? 'Game Screen Ready' : `${activeRoom.hostName}'s Game Stage`}
-                    </p>
-                    {isHost && (
-                      <button
-                        type="button"
-                        onClick={handleToggleScreenShare}
-                        className="mt-2.5 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#7C3AED] text-[11px] font-bold text-white cursor-pointer shadow-[0_0_18px_rgba(124,58,237,0.6)]"
-                      >
-                        <Monitor size={13} />
-                        <span>Share Game Screen</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-                {studioSettings.stickerBadge && (
-                  <span className="absolute top-24 left-3 z-20 px-2.5 py-0.5 rounded-full bg-black/65 border border-[#F4D06F]/65 text-[10px] font-bold text-[#FFF7D6]">
-                    {studioSettings.stickerBadge}
-                  </span>
-                )}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#080217]/80 via-[#080217]/25 to-transparent z-10"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-[#080217]/95 via-[#080217]/55 to-transparent z-10"
-                />
-              </div>
-            )}
-
-            {(activeRoom.roomType === 'multi_guest' ||
+            {(activeRoom.roomType === 'game_live' ||
+              activeRoom.roomType === 'multi_guest' ||
               activeRoom.roomType === 'video' ||
               activeRoom.roomType === 'camera') && (
               <div
@@ -3000,211 +3859,244 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   <img
                     src={activeRoom.coverUrl}
                     alt=""
-                    className="w-full h-full object-cover opacity-20"
+                    className="w-full h-full object-cover opacity-22"
                   />
                 )}
+                <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#080217]/80 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-[#080217]/95 via-[#080217]/55 to-transparent" />
               </div>
             )}
 
-            {/* 2. FLOATING TOP HEADER & STATUS OVERLAYS */}
+            {/* 2. TOP HEADER & RANKING / WIFI SIGNAL BAR */}
             <div className="relative z-20 shrink-0">
-              <header className="px-3 pt-[max(0.55rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-2 bg-[#080217]/40 backdrop-blur-sm">
-                <div className="flex items-center gap-2 min-w-0">
+              <header className="px-3 pt-[max(0.55rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-2">
+                {/* Left: Host Pill + Verified Badge + Follow */}
+                <div className="flex items-center gap-1.5 min-w-0 bg-black/45 backdrop-blur-md border border-white/15 rounded-full pl-1 pr-2 py-1">
                   <div className="relative shrink-0">
                     <img
                       src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
                       alt={activeRoom.hostName}
-                      className={`w-9 h-9 rounded-full object-cover border ${
-                        isHostSpeaking ? 'border-[#34D399]' : 'border-[#F4D06F]/80'
+                      className={`w-8 h-8 rounded-full object-cover border ${
+                        isHostSpeaking
+                          ? 'border-[#34D399]'
+                          : 'border-[#C084FC]/85'
                       }`}
                     />
-                    <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#7C3AED] border border-[#080217] flex items-center justify-center">
-                      <Crown size={8} className="text-[#FFF7D6]" />
-                    </span>
                   </div>
 
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <h2 className="text-xs sm:text-sm font-extrabold text-white truncate max-w-[130px] sm:max-w-[200px] drop-shadow">
-                        {activeRoom.title}
-                      </h2>
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#EC4899]/85 text-[9.5px] font-bold text-white tabular-nums shrink-0">
+                  <div className="min-w-0 pr-0.5">
+                    <div className="flex items-center gap-1">
+                      <span className="text-[11px] font-extrabold text-white truncate max-w-[78px] sm:max-w-[115px]">
+                        {activeRoom.hostName}
+                      </span>
+                      <BadgeCheck
+                        size={12}
+                        className="text-[#A855F7] fill-[#A855F7]/20 shrink-0"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1 text-[9.5px] text-[#E9D5FF] tabular-nums leading-tight">
+                      <Eye size={9} className="text-[#C4B5FD] shrink-0" />
+                      <span>
+                        {heartTapCount > 0 && activeRoom.roomType === 'standard_live'
+                          ? `${formatCompactCount(heartTapCount)} likes`
+                          : `${formatCompactCount(participantCount)}`}
+                      </span>
+                      <span className="text-white/35">·</span>
+                      <span className="inline-flex items-center gap-0.5 text-[#F4D06F]">
                         <Zap size={8} />
                         {formatDuration(sessionSeconds)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[10px] text-[#E9D5FF] tabular-nums">
-                      <span className="truncate max-w-[90px]">
-                        {MODE_META[activeRoom.roomType]?.shortLabel || 'LIVE'}
-                      </span>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-0.5 text-white font-semibold">
-                        <Users size={9} className="text-[#F4D06F]" />
-                        {participantCount}
-                      </span>
-                      {(activeRoom.diamondScore ?? 0) > 0 && (
-                        <>
-                          <span>·</span>
-                          <span className="inline-flex items-center gap-0.5 text-[#F4D06F] font-bold">
-                            <Gem size={9} />
-                            {(activeRoom.diamondScore ?? 0).toLocaleString()}
-                          </span>
-                        </>
-                      )}
-                    </div>
                   </div>
+
+                  {!isHost && (
+                    <button
+                      type="button"
+                      disabled={followingBusy}
+                      onClick={() => void handleToggleFollowHost()}
+                      className={`px-2.5 h-6 rounded-full text-[10px] font-extrabold transition-all cursor-pointer shrink-0 ${
+                        isFollowingHost
+                          ? 'bg-white/15 border border-white/25 text-[#E9D5FF]'
+                          : 'bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-white shadow-[0_0_14px_rgba(168,85,247,0.65)]'
+                      }`}
+                    >
+                      {isFollowingHost ? 'Following' : '+ Follow'}
+                    </button>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                  {isHost && activeRoom.maxSeats > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setInviteModalOpen((v) => !v)}
-                      className="w-8 h-8 rounded-full bg-black/50 border border-[#A855F7]/65 text-[#F5D0FE] hover:border-[#F4D06F] flex items-center justify-center cursor-pointer"
-                      title="Invite Guest"
-                      aria-label="Invite Guest"
-                    >
-                      <UserPlus size={14} />
-                    </button>
+                {/* Right: Viewer Avatars + Count Pill + WiFi Signal + Minimize + Close/Leave */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {participantAvatars.length > 0 && (
+                    <div className="hidden xs:flex items-center -space-x-1.5">
+                      {participantAvatars.slice(0, 3).map((av, idx) => (
+                        <img
+                          key={idx}
+                          src={av}
+                          alt=""
+                          className="w-6 h-6 rounded-full object-cover border border-[#14052E]"
+                        />
+                      ))}
+                    </div>
                   )}
 
-                  {isHost && (
-                    <button
-                      type="button"
-                      onClick={() => setPkModalOpen((v) => !v)}
-                      className="w-8 h-8 rounded-full bg-black/50 border border-[#F4D06F]/55 text-[#F4D06F] hover:border-white flex items-center justify-center cursor-pointer"
-                      title="PK Battle"
-                      aria-label="PK Battle"
-                    >
-                      <Swords size={14} />
-                    </button>
-                  )}
+                  <span className="inline-flex items-center gap-1 px-2 h-7 rounded-full bg-black/50 backdrop-blur-md border border-white/15 text-[10.5px] font-bold text-white tabular-nums">
+                    <Eye size={11} className="text-[#E9D5FF]" />
+                    <span>{formatCompactCount(participantCount)}</span>
+                  </span>
+
+                  {/* WiFi Signal Indicator (Green = Stable, Red = Weak) across ALL live modes */}
+                  <span
+                    className={`w-7 h-7 rounded-full bg-black/55 backdrop-blur-md border flex items-center justify-center shrink-0 ${
+                      signalQuality === 'stable'
+                        ? 'border-[#34D399]/55 text-[#34D399] shadow-[0_0_10px_rgba(52,211,153,0.3)]'
+                        : 'border-[#F43F5E]/70 text-[#F43F5E] shadow-[0_0_10px_rgba(244,63,94,0.35)]'
+                    }`}
+                    title={
+                      signalQuality === 'stable'
+                        ? 'Internet Signal: Stable'
+                        : 'Internet Signal: Weak / Unstable'
+                    }
+                    aria-label={
+                      signalQuality === 'stable'
+                        ? 'Stable internet signal'
+                        : 'Weak internet signal'
+                    }
+                  >
+                    <Wifi size={13} />
+                  </span>
 
                   <button
                     type="button"
                     onClick={onMinimize}
-                    title="Minimize & explore HIRAYA"
+                    title="Minimize & drag mini player"
                     aria-label="Minimize room"
-                    className="w-8 h-8 rounded-full bg-black/50 border border-white/25 text-[#F4D06F] flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-full bg-black/55 border border-white/20 text-[#F4D06F] flex items-center justify-center cursor-pointer"
                   >
-                    <Minimize2 size={14} />
+                    <Minimize2 size={13} />
                   </button>
 
-                  {isHost || isAdmin ? (
+                  <button
+                    type="button"
+                    onClick={isHost ? onMinimize : handleLeaveRoom}
+                    aria-label={isHost ? 'Minimize room' : 'Leave Live Room'}
+                    title={isHost ? 'Minimize Live Room' : 'Leave Live Room'}
+                    className="w-7 h-7 rounded-full bg-black/55 border border-white/20 text-white hover:bg-[#3A0C18] flex items-center justify-center cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </header>
+
+              {/* Row 2: Mode Tag / Ranking Pills + Host-Only Slots +/- */}
+              <div className="px-3 py-0.5 flex items-center justify-between gap-1.5 text-[10px]">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {activeRoom.roomType === 'standard_live' ? (
                     <button
                       type="button"
-                      disabled={endingRoom}
-                      onClick={handleEndRoomForAll}
-                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-[10px] font-bold text-white cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      onClick={() => setActiveSheet('ranking')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-[#F59E0B]/40 text-white font-semibold cursor-pointer"
                     >
-                      <Power size={11} />
-                      <span>{endingRoom ? 'Ending' : 'End'}</span>
+                      <Flame size={11} className="text-[#F59E0B]" />
+                      <span className="truncate">Top 1 in HIRAYA</span>
+                      <ChevronRight size={11} className="text-white/70" />
                     </button>
                   ) : (
                     <button
                       type="button"
-                      onClick={handleLeaveRoom}
-                      aria-label="Leave Room"
-                      className="w-8 h-8 rounded-full bg-black/55 border border-white/25 text-white hover:bg-[#3A0C18] flex items-center justify-center cursor-pointer"
+                      onClick={() => setActiveSheet('more')}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#240B52]/80 border border-[#C084FC]/55 text-[#F5D0FE] font-bold cursor-pointer"
                     >
-                      <LogOut size={13} />
+                      {activeRoom.roomType === 'voice' ? (
+                        <AudioLines size={11} className="text-[#E879F9]" />
+                      ) : activeRoom.roomType === 'game_live' ? (
+                        <Gamepad2 size={11} className="text-[#E879F9]" />
+                      ) : (
+                        <Users size={11} className="text-[#E879F9]" />
+                      )}
+                      <span>
+                        {activeRoom.roomType === 'voice'
+                          ? 'Voice Room LIVE'
+                          : activeRoom.roomType === 'game_live'
+                          ? 'Gaming LIVE'
+                          : 'Multi-Guest LIVE'}
+                      </span>
+                      <ChevronRight size={11} className="text-[#C4B5FD]" />
                     </button>
                   )}
-                </div>
-              </header>
 
-              {/* Compact Sub-header Strip (Status + Host Slots +/-) */}
-              <div className="px-3 py-1 flex items-center justify-between gap-2 text-[10px]">
-                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                  <span
-                    className={`px-2 py-0.5 rounded-full bg-black/45 font-semibold ${
-                      connState === ConnectionState.Connected
-                        ? 'text-[#34D399]'
-                        : 'text-[#F4D06F]'
-                    }`}
-                  >
-                    {connState === ConnectionState.Connected
-                      ? '● Live'
-                      : connState === ConnectionState.Reconnecting
-                      ? 'Reconnecting...'
-                      : 'Connecting...'}
-                  </span>
-                  {activeRoom.activeEventTitle && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#7C3AED]/90 text-white font-bold">
-                      <Sparkles size={9} />
-                      {activeRoom.activeEventTitle}
-                    </span>
-                  )}
-                  {activeRoom.isRestricted && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/55 text-[#F4D06F] font-semibold">
-                      <Lock size={9} /> Leadership
+                  {activeRoom.roomType === 'standard_live' && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#10B981]/90 text-white font-extrabold text-[9.5px]">
+                      <span>LIVE</span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                      <span>{formatCompactCount(participantCount)}</span>
                     </span>
                   )}
                 </div>
 
-                {(isHost || isAdmin) && (
-                  <div
-                    className="inline-flex items-center gap-1 bg-black/50 rounded-full px-1.5 py-0.5 shrink-0"
-                    title="Adjust Guest Seat Slots"
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {isHost && (
+                    <div
+                      className="inline-flex items-center gap-1 bg-black/55 border border-[#C084FC]/45 rounded-full px-1.5 py-0.5"
+                      title="Host Only: Adjust Guest Seat Slots"
+                    >
+                      <span className="text-[9px] font-semibold text-[#F4D06F] px-0.5">
+                        Slots
+                      </span>
+                      <button
+                        type="button"
+                        disabled={
+                          updatingSeatCount ||
+                          activeRoom.maxSeats <=
+                            (activeRoom.roomType === 'standard_live' ||
+                            activeRoom.roomType === 'game_live'
+                              ? 0
+                              : 1)
+                        }
+                        onClick={() => handleAdjustSeatCount(activeRoom.maxSeats - 1)}
+                        aria-label="Decrease guest seats"
+                        className="w-4 h-4 rounded-full bg-white/15 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                      >
+                        <Minus size={9} />
+                      </button>
+                      <span className="min-w-[12px] text-center font-bold text-white tabular-nums">
+                        {activeRoom.maxSeats}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={
+                          updatingSeatCount ||
+                          activeRoom.maxSeats >=
+                            (MODE_META[activeRoom.roomType]?.maxAllowed ?? MAX_SEATS_LIMIT)
+                        }
+                        onClick={() => handleAdjustSeatCount(activeRoom.maxSeats + 1)}
+                        aria-label="Increase guest seats"
+                        className="w-4 h-4 rounded-full bg-white/15 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                      >
+                        <Plus size={9} />
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveSheet('ranking')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-[#F59E0B]/45 text-[#FFF7D6] font-semibold cursor-pointer"
                   >
-                    <span className="text-[9px] font-semibold text-[#F4D06F] px-1">
-                      Slots
+                    <Flame size={11} className="text-[#F59E0B]" />
+                    <span>
+                      {activeRoom.roomType === 'standard_live'
+                        ? 'Hourly Ranking'
+                        : 'Top 1 in HIRAYA'}
                     </span>
-                    <button
-                      type="button"
-                      disabled={
-                        updatingSeatCount ||
-                        activeRoom.maxSeats <=
-                          (activeRoom.roomType === 'standard_live' ||
-                          activeRoom.roomType === 'game_live'
-                            ? 0
-                            : 1)
-                      }
-                      onClick={() => handleAdjustSeatCount(activeRoom.maxSeats - 1)}
-                      aria-label="Decrease guest seats"
-                      className="w-4 h-4 rounded-full bg-white/15 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
-                    >
-                      <Minus size={9} />
-                    </button>
-                    <span className="min-w-[14px] text-center font-bold text-white tabular-nums">
-                      {activeRoom.maxSeats}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={
-                        updatingSeatCount ||
-                        activeRoom.maxSeats >=
-                          (MODE_META[activeRoom.roomType]?.maxAllowed ?? MAX_SEATS_LIMIT)
-                      }
-                      onClick={() => handleAdjustSeatCount(activeRoom.maxSeats + 1)}
-                      aria-label="Increase guest seats"
-                      className="w-4 h-4 rounded-full bg-white/15 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
-                    >
-                      <Plus size={9} />
-                    </button>
-                  </div>
-                )}
+                    <ChevronRight size={11} className="text-white/70" />
+                  </button>
+                </div>
               </div>
-
-              {/* Floating Virtual Gift Banner */}
-              {floatingGiftBanner && (
-                <div className="mx-3 mt-1 rounded-2xl bg-gradient-to-r from-[#5B21B6]/95 via-[#7C3AED]/95 to-[#D97706]/90 border border-[#FFF7D6]/60 px-3 py-1.5 flex items-center justify-between gap-2 shadow-[0_8px_24px_rgba(124,58,237,0.55)]">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-lg shrink-0">{floatingGiftBanner.giftIcon}</span>
-                    <p className="text-xs font-bold text-white truncate">
-                      {floatingGiftBanner.sender} sent {floatingGiftBanner.giftName} to{' '}
-                      <span className="text-[#FFF7D6]">{floatingGiftBanner.receiver}</span>
-                    </p>
-                  </div>
-                  <span className="text-xs font-extrabold text-[#FFF7D6] shrink-0 tabular-nums">
-                    +{floatingGiftBanner.diamonds} 💎
-                  </span>
-                </div>
-              )}
 
               {/* Active or Pending PK Battle Scoreboard */}
               {activePkBattle && (
-                <div className="mx-3 mt-1 rounded-2xl bg-[#160836]/90 border border-[#F4D06F]/55 p-2 space-y-1.5 backdrop-blur-sm">
+                <div className="mx-3 mt-1 rounded-2xl bg-[#160836]/95 border border-[#F4D06F]/55 p-2 space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="font-extrabold text-[#FFF7D6] flex items-center gap-1">
                       <Swords size={12} className="text-[#F4D06F]" />
@@ -3356,124 +4248,122 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               )}
             </div>
 
-            {/* 3. CENTER BORDERLESS MODE STAGE (1:1 PARITY WITH LIVE SETUP) */}
-            <div className="relative z-20 flex-1 min-h-0 flex flex-col justify-center">
-              {/* MODE 1: MULTI-GUEST / VIDEO LIVE (Left Borderless Host Cam + Right Guest Grid) */}
+            {/* 3. CENTER STAGE BY MODE */}
+            <div className="relative z-20 flex-1 min-h-0 flex flex-col justify-start pt-1.5">
+              {/* MODE 1: MULTI-GUEST / VIDEO LIVE (2-Col Neon-Bordered Video Tile Grid matching Image 4) */}
               {(activeRoom.roomType === 'multi_guest' ||
                 activeRoom.roomType === 'video' ||
                 activeRoom.roomType === 'camera') && (
-                <div className="w-full h-full px-1.5 py-1 grid grid-cols-12 gap-1.5">
-                  {/* Left Large Host Camera Tile */}
-                  <div
-                    className={`${
-                      activeRoom.maxSeats > 0 ? 'col-span-6' : 'col-span-12'
-                    } relative rounded-2xl overflow-hidden bg-black/35 ${
-                      isHostSpeaking ? 'ring-2 ring-[#34D399]' : ''
-                    }`}
-                  >
-                    {hostVideoTrack ? (
-                      <LiveSeatVideo
-                        track={hostVideoTrack}
-                        isLocal={isHost}
-                        mirror={isHost && cameraFacingMode === 'user'}
-                        filterCss={studioSettings.filterCss}
-                      />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center">
-                        <img
-                          src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                          alt={activeRoom.hostName}
-                          className={`w-20 h-20 rounded-full object-cover border-2 transition-all duration-150 ${
-                            isHostSpeaking
-                              ? 'border-[#34D399] tno-voice-ring'
-                              : 'border-[#E879F9] shadow-[0_0_24px_rgba(168,85,247,0.65)]'
-                          }`}
-                        />
-                        <span className="mt-2 text-[11px] font-semibold text-[#F5D0FE]">
-                          {activeRoom.hostName}
+                <div className="w-full flex-1 min-h-0 px-2.5 py-1 overflow-y-auto no-scrollbar">
+                  <div className="grid grid-cols-2 gap-2 auto-rows-[minmax(132px,1fr)]">
+                    {/* Tile 0: Host Tile */}
+                    <div
+                      className={`relative rounded-2xl overflow-hidden bg-[#170636]/80 min-h-[136px] flex flex-col justify-between ${
+                        isHostSpeaking
+                          ? 'ring-2 ring-[#34D399] shadow-[0_0_22px_rgba(52,211,153,0.5)]'
+                          : 'border border-[#C084FC]/70 shadow-[0_0_20px_rgba(168,85,247,0.38)]'
+                      }`}
+                    >
+                      {hostVideoTrack ? (
+                        <div className="absolute inset-0 z-0">
+                          <LiveSeatVideo
+                            track={hostVideoTrack}
+                            isLocal={isHost}
+                            mirror={isHost && cameraFacingMode === 'user'}
+                            filterCss={studioSettings.filterCss}
+                          />
+                          <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
+                        </div>
+                      ) : (
+                        <div className="absolute inset-0 z-0 flex flex-col items-center justify-center p-2">
+                          <img
+                            src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                            alt={activeRoom.hostName}
+                            className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border-2 ${
+                              isHostSpeaking
+                                ? 'border-[#34D399] tno-voice-ring'
+                                : 'border-[#E879F9] shadow-[0_0_20px_rgba(168,85,247,0.65)]'
+                            }`}
+                          />
+                        </div>
+                      )}
+
+                      <div className="relative z-10 px-2 pt-2 flex items-center justify-between gap-1">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED]/90 to-[#A855F7]/90 border border-white/25 text-[10px] font-extrabold text-white shadow">
+                          <Crown size={10} className="text-[#F4D06F]" />
+                          <span>Host</span>
+                        </span>
+
+                        {isHost && isCameraEnabled && (
+                          <button
+                            type="button"
+                            disabled={flippingCamera}
+                            onClick={handleFlipCamera}
+                            aria-label="Switch Camera"
+                            className="w-6 h-6 rounded-full bg-black/55 border border-white/30 text-white flex items-center justify-center cursor-pointer"
+                          >
+                            <SwitchCamera size={11} />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="relative z-10 px-2 pb-2 pt-1 flex items-center justify-between gap-1 bg-gradient-to-t from-black/75 to-transparent">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 text-[10px] font-bold text-white truncate">
+                          {isHostMicOn ? (
+                            <Mic size={10} className="text-[#E879F9] shrink-0" />
+                          ) : (
+                            <MicOff size={10} className="text-[#FDA4AF] shrink-0" />
+                          )}
+                          <span className="truncate">
+                            {activeRoom.hostName}
+                            {isHost ? ' (You)' : ''}
+                          </span>
+                          <span>💜</span>
                         </span>
                       </div>
-                    )}
-
-                    {/* Top-Left Switch Camera Button for Host */}
-                    {isHost && isCameraEnabled && (
-                      <button
-                        type="button"
-                        disabled={flippingCamera}
-                        onClick={handleFlipCamera}
-                        aria-label="Switch Camera"
-                        className="absolute top-2.5 left-2.5 z-20 w-8 h-8 rounded-full bg-black/55 border border-white/35 text-white hover:border-[#F4D06F] flex items-center justify-center cursor-pointer"
-                      >
-                        <SwitchCamera size={14} />
-                      </button>
-                    )}
-
-                    {/* Bottom Host Nameplate */}
-                    <div className="absolute bottom-2 left-2 right-2 z-20 px-2.5 py-1 rounded-full bg-black/55 flex items-center justify-between gap-1.5">
-                      <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-white truncate">
-                        <Crown size={10} className="text-[#F4D06F] shrink-0" />
-                        <span className="truncate">
-                          {activeRoom.hostName}
-                          {isHost ? ' (You)' : ''}
-                        </span>
-                      </span>
-                      <span
-                        className={`shrink-0 w-4 h-4 rounded-full flex items-center justify-center ${
-                          isHostMicOn
-                            ? 'bg-[#082418] text-[#34D399]'
-                            : 'bg-[#311026] text-[#FDA4AF]'
-                        }`}
-                      >
-                        {isHostMicOn ? <Mic size={9} /> : <MicOff size={9} />}
-                      </span>
                     </div>
+
+                    {/* Guest Slots */}
+                    {Array.from({ length: activeRoom.maxSeats }, (_, idx) => {
+                      const seat = seatByIndex.get(idx);
+                      const videoTrack = seat ? videoTracksByUid[seat.uid] : undefined;
+                      const voiceLevel: VoiceLevel = seat
+                        ? speakingLevels[seat.uid] ?? 0
+                        : 0;
+                      const canKick =
+                        Boolean(seat) &&
+                        seat?.uid !== myAccount.uid &&
+                        isHost;
+
+                      return (
+                        <LiveSeatTile
+                          key={idx}
+                          seatIndex={idx}
+                          seat={seat}
+                          roomType={activeRoom.roomType}
+                          myUid={myAccount.uid}
+                          isLocalCameraOn={isCameraEnabled}
+                          localFacingMode={cameraFacingMode}
+                          videoTrack={videoTrack}
+                          voiceLevel={voiceLevel}
+                          canKick={canKick}
+                          canTakeEmptySeat={
+                            !isHost && !(myAccount.isMuted && !isAdmin)
+                          }
+                          isLocked={lockedSeatsSet.has(idx)}
+                          canToggleLock={isHost}
+                          variant="multi_card"
+                          onTakeSeat={handleTakeSeat}
+                          onKickSeat={handleKickSeat}
+                          onToggleLock={handleToggleLockSeat}
+                        />
+                      );
+                    })}
                   </div>
-
-                  {/* Right Frosted Borderless Guest Slot Grid */}
-                  {activeRoom.maxSeats > 0 && (
-                    <div
-                      className={`col-span-6 grid grid-cols-2 ${
-                        activeRoom.maxSeats <= 4 ? 'grid-rows-2' : 'auto-rows-fr overflow-y-auto no-scrollbar'
-                      } gap-1.5`}
-                    >
-                      {Array.from({ length: activeRoom.maxSeats }, (_, idx) => {
-                        const seat = seatByIndex.get(idx);
-                        const videoTrack = seat ? videoTracksByUid[seat.uid] : undefined;
-                        const voiceLevel: VoiceLevel = seat
-                          ? speakingLevels[seat.uid] ?? 0
-                          : 0;
-                        const canKick =
-                          Boolean(seat) &&
-                          seat?.uid !== myAccount.uid &&
-                          (isAdmin || isHost);
-
-                        return (
-                          <LiveSeatTile
-                            key={idx}
-                            seatIndex={idx}
-                            seat={seat}
-                            roomType={activeRoom.roomType}
-                            myUid={myAccount.uid}
-                            isLocalCameraOn={isCameraEnabled}
-                            localFacingMode={cameraFacingMode}
-                            videoTrack={videoTrack}
-                            voiceLevel={voiceLevel}
-                            canKick={canKick}
-                            canTakeEmptySeat={
-                              !isHost && !(myAccount.isMuted && !isAdmin)
-                            }
-                            variant="borderless"
-                            onTakeSeat={handleTakeSeat}
-                            onKickSeat={handleKickSeat}
-                          />
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
               )}
 
-              {/* MODE 2: STANDARD LIVE (Full-Screen Borderless + Floating Optional Guest Column) */}
+              {/* MODE 2: STANDARD LIVE (Full-Screen Video + Optional Right Mini Guest Column) */}
               {activeRoom.roomType === 'standard_live' && (
                 <div className="relative w-full h-full">
                   {activeRoom.maxSeats > 0 && (
@@ -3487,7 +4377,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         const canKick =
                           Boolean(seat) &&
                           seat?.uid !== myAccount.uid &&
-                          (isAdmin || isHost);
+                          isHost;
 
                         return (
                           <LiveSeatTile
@@ -3504,9 +4394,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             canTakeEmptySeat={
                               !isHost && !(myAccount.isMuted && !isAdmin)
                             }
+                            isLocked={lockedSeatsSet.has(idx)}
+                            canToggleLock={isHost}
                             variant="mini"
                             onTakeSeat={handleTakeSeat}
                             onKickSeat={handleKickSeat}
+                            onToggleLock={handleToggleLockSeat}
                           />
                         );
                       })}
@@ -3515,262 +4408,240 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 </div>
               )}
 
-              {/* MODE 3: VOICE ROOM LIVE (Glowing Host Center + Surrounding Circular Guest Nodes) */}
+              {/* MODE 3: VOICE ROOM LIVE (Glowing Host Center + 4-Col Circular Guest Grid matching Image 2) */}
               {activeRoom.roomType === 'voice' && (
-                <div className="relative w-full h-full flex flex-col items-center justify-center px-3 py-1">
-                  {activeRoom.maxSeats <= 4 ? (
-                    <div className="relative z-10 w-full flex items-center justify-between gap-2 max-w-[360px]">
-                      {/* Left 2 Guest Circles */}
-                      <div className="flex flex-col gap-5 sm:gap-6">
-                        {Array.from(
-                          { length: Math.min(2, activeRoom.maxSeats) },
-                          (_, idx) => {
-                            const seat = seatByIndex.get(idx);
-                            const voiceLevel: VoiceLevel = seat
-                              ? speakingLevels[seat.uid] ?? 0
-                              : 0;
-                            const canKick =
-                              Boolean(seat) &&
-                              seat?.uid !== myAccount.uid &&
-                              (isAdmin || isHost);
-                            return (
-                              <LiveSeatTile
-                                key={idx}
-                                seatIndex={idx}
-                                seat={seat}
-                                roomType={activeRoom.roomType}
-                                myUid={myAccount.uid}
-                                isLocalCameraOn={false}
-                                localFacingMode={cameraFacingMode}
-                                voiceLevel={voiceLevel}
-                                canKick={canKick}
-                                canTakeEmptySeat={
-                                  !isHost && !(myAccount.isMuted && !isAdmin)
-                                }
-                                variant="voice_circle"
-                                onTakeSeat={handleTakeSeat}
-                                onKickSeat={handleKickSeat}
-                              />
-                            );
-                          }
-                        )}
-                      </div>
-
-                      {/* Center Large Glowing Host Avatar + Overlapping "🎤 Host" Pill */}
-                      <div className="relative flex flex-col items-center justify-center">
-                        <div
-                          className={`relative p-1 rounded-full transition-all duration-150 ${
-                            isHostSpeaking
-                              ? 'bg-gradient-to-b from-[#6EE7B7] via-[#34D399] to-[#059669] shadow-[0_0_38px_rgba(52,211,153,0.85)]'
-                              : 'bg-gradient-to-b from-[#F5D0FE] via-[#C084FC] to-[#7C3AED] shadow-[0_0_36px_rgba(217,70,239,0.8)]'
-                          }`}
-                        >
-                          <img
-                            src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                            alt={activeRoom.hostName}
-                            className="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover border-2 border-[#160535] bg-[#12042B]"
-                          />
-                        </div>
-                        <span className="-mt-3.5 relative z-20 inline-flex items-center gap-1 px-4 py-1 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] border border-[#F5D0FE]/85 shadow-[0_0_16px_rgba(168,85,247,0.8)] text-xs font-bold text-white">
-                          {isHostMicOn ? <Mic size={12} /> : <MicOff size={12} />}
-                          <span>Host</span>
-                        </span>
-                        <span className="mt-1.5 text-[11px] font-bold text-[#F5D0FE] drop-shadow">
-                          {activeRoom.hostName}
-                          {isHost ? ' (You)' : ''}
-                        </span>
-                      </div>
-
-                      {/* Right 2 Guest Circles */}
-                      <div className="flex flex-col gap-5 sm:gap-6">
-                        {Array.from(
-                          { length: Math.max(0, activeRoom.maxSeats - 2) },
-                          (_, i) => {
-                            const idx = i + 2;
-                            const seat = seatByIndex.get(idx);
-                            const voiceLevel: VoiceLevel = seat
-                              ? speakingLevels[seat.uid] ?? 0
-                              : 0;
-                            const canKick =
-                              Boolean(seat) &&
-                              seat?.uid !== myAccount.uid &&
-                              (isAdmin || isHost);
-                            return (
-                              <LiveSeatTile
-                                key={idx}
-                                seatIndex={idx}
-                                seat={seat}
-                                roomType={activeRoom.roomType}
-                                myUid={myAccount.uid}
-                                isLocalCameraOn={false}
-                                localFacingMode={cameraFacingMode}
-                                voiceLevel={voiceLevel}
-                                canKick={canKick}
-                                canTakeEmptySeat={
-                                  !isHost && !(myAccount.isMuted && !isAdmin)
-                                }
-                                variant="voice_circle"
-                                onTakeSeat={handleTakeSeat}
-                                onKickSeat={handleKickSeat}
-                              />
-                            );
-                          }
-                        )}
-                      </div>
+                <div className="relative w-full flex-1 min-h-0 flex flex-col items-center justify-start px-3 pt-1 overflow-y-auto no-scrollbar">
+                  <div className="relative flex flex-col items-center justify-center shrink-0 mb-3">
+                    <div
+                      className={`relative p-1 rounded-full transition-all duration-150 ${
+                        isHostSpeaking
+                          ? 'bg-gradient-to-b from-[#6EE7B7] via-[#34D399] to-[#059669] shadow-[0_0_38px_rgba(52,211,153,0.85)]'
+                          : 'bg-gradient-to-b from-[#F5D0FE] via-[#C084FC] to-[#7C3AED] shadow-[0_0_36px_rgba(217,70,239,0.85)]'
+                      }`}
+                    >
+                      <img
+                        src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                        alt={activeRoom.hostName}
+                        className="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover border-2 border-[#160535] bg-[#12042B]"
+                      />
                     </div>
-                  ) : (
-                    /* Voice Room >4 Guest Seats: Glowing Host Spotlight + 4-Col Circular Guest Grid */
-                    <div className="relative z-10 w-full flex flex-col items-center gap-3 overflow-y-auto no-scrollbar py-1">
-                      <div className="relative flex flex-col items-center justify-center shrink-0">
-                        <div
-                          className={`relative p-1 rounded-full transition-all duration-150 ${
-                            isHostSpeaking
-                              ? 'bg-gradient-to-b from-[#6EE7B7] via-[#34D399] to-[#059669] shadow-[0_0_36px_rgba(52,211,153,0.85)]'
-                              : 'bg-gradient-to-b from-[#F5D0FE] via-[#C084FC] to-[#7C3AED] shadow-[0_0_32px_rgba(217,70,239,0.75)]'
-                          }`}
-                        >
-                          <img
-                            src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                            alt={activeRoom.hostName}
-                            className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover border-2 border-[#160535] bg-[#12042B]"
-                          />
-                        </div>
-                        <span className="-mt-3 relative z-20 inline-flex items-center gap-1 px-3.5 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] border border-[#F5D0FE]/85 text-[11px] font-bold text-white">
-                          {isHostMicOn ? <Mic size={11} /> : <MicOff size={11} />}
-                          <span>Host</span>
-                        </span>
-                      </div>
+                    <span className="-mt-3.5 relative z-20 inline-flex items-center gap-1 px-4 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] border border-[#F5D0FE]/85 shadow-[0_0_16px_rgba(168,85,247,0.8)] text-[11px] font-extrabold text-white">
+                      {isHostMicOn ? <Mic size={11} /> : <MicOff size={11} />}
+                      <span>Host</span>
+                    </span>
+                    <span className="mt-1 inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-[#190739]/90 border border-[#C084FC]/50 text-[11px] font-bold text-[#F5D0FE] drop-shadow">
+                      <span>{activeRoom.hostName}</span>
+                      <Crown size={11} className="text-[#F4D06F]" />
+                    </span>
+                  </div>
 
-                      <div className="w-full grid grid-cols-4 gap-2 px-1">
+                  <div className="w-full grid grid-cols-4 gap-y-3 gap-x-2 px-1">
+                    {Array.from({ length: activeRoom.maxSeats }, (_, idx) => {
+                      const seat = seatByIndex.get(idx);
+                      const voiceLevel: VoiceLevel = seat
+                        ? speakingLevels[seat.uid] ?? 0
+                        : 0;
+                      const canKick =
+                        Boolean(seat) &&
+                        seat?.uid !== myAccount.uid &&
+                        isHost;
+                      return (
+                        <LiveSeatTile
+                          key={idx}
+                          seatIndex={idx}
+                          seat={seat}
+                          roomType={activeRoom.roomType}
+                          myUid={myAccount.uid}
+                          isLocalCameraOn={false}
+                          localFacingMode={cameraFacingMode}
+                          voiceLevel={voiceLevel}
+                          canKick={canKick}
+                          canTakeEmptySeat={
+                            !isHost && !(myAccount.isMuted && !isAdmin)
+                          }
+                          isLocked={lockedSeatsSet.has(idx)}
+                          canToggleLock={isHost}
+                          variant="voice_circle"
+                          onTakeSeat={handleTakeSeat}
+                          onKickSeat={handleKickSeat}
+                          onToggleLock={handleToggleLockSeat}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* MODE 4: GAMING LIVE (Framed Upper Widescreen Game Screen + Host PiP + Lower Cosmic Chat Stage matching Image 3) */}
+              {activeRoom.roomType === 'game_live' && (
+                <div className="w-full px-2.5 pt-1 flex flex-col gap-2">
+                  <div className="relative w-full aspect-[16/10] sm:aspect-video rounded-2xl overflow-hidden border border-[#C084FC]/70 shadow-[0_0_28px_rgba(168,85,247,0.48)] bg-[#0A051D]">
+                    {hostScreenTrack ? (
+                      <LiveSeatVideo
+                        track={hostScreenTrack}
+                        isLocal={isHost}
+                        mirror={false}
+                        fit="contain"
+                      />
+                    ) : activeRoom.coverUrl ? (
+                      <img
+                        src={activeRoom.coverUrl}
+                        alt={activeRoom.title}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-[radial-gradient(circle_at_55%_40%,rgba(56,189,248,0.25),transparent_60%),radial-gradient(circle_at_30%_75%,rgba(168,85,247,0.38),transparent_62%),linear-gradient(155deg,#0B102E_0%,#140836_55%,#09031C_100%)] flex flex-col items-center justify-center p-4 text-center">
+                        <div className="w-12 h-12 rounded-2xl bg-[#1C1042]/90 border border-[#C084FC]/45 flex items-center justify-center mb-2">
+                          <Monitor size={22} className="text-[#E879F9]" />
+                        </div>
+                        <p className="text-xs font-bold text-white">
+                          {isHost ? 'Game Screen Ready' : `${activeRoom.hostName}'s Game Stage`}
+                        </p>
+                        {isHost && (
+                          <button
+                            type="button"
+                            onClick={handleToggleScreenShare}
+                            className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C3AED] text-[10.5px] font-bold text-white cursor-pointer shadow-[0_0_16px_rgba(124,58,237,0.6)]"
+                          >
+                            <Monitor size={12} />
+                            <span>Share Game Screen</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Top-Left LIVE + Eye Count Badge inside Game Frame */}
+                    <div className="absolute top-2 left-2 z-20 inline-flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E11D48] text-[9.5px] font-extrabold text-white shadow">
+                        <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                        LIVE
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/60 text-[10px] font-bold text-white tabular-nums">
+                        <Eye size={10} />
+                        {formatCompactCount(participantCount)}
+                      </span>
+                    </div>
+
+                    {/* Squad Guest Pills (Top-Right inside Game Frame) */}
+                    {activeRoom.maxSeats > 0 && (
+                      <div className="absolute top-2 right-2 z-20 flex flex-wrap justify-end gap-1 max-w-[56%]">
                         {Array.from({ length: activeRoom.maxSeats }, (_, idx) => {
                           const seat = seatByIndex.get(idx);
                           const voiceLevel: VoiceLevel = seat
                             ? speakingLevels[seat.uid] ?? 0
                             : 0;
-                          const canKick =
-                            Boolean(seat) &&
-                            seat?.uid !== myAccount.uid &&
-                            (isAdmin || isHost);
-                          return (
-                            <LiveSeatTile
+                          const isSpeaking = voiceLevel > 0 && Boolean(seat?.isMicOn);
+                          const isMe = seat?.uid === myAccount.uid;
+                          const isLocked = lockedSeatsSet.has(idx);
+                          return seat ? (
+                            <span
                               key={idx}
-                              seatIndex={idx}
-                              seat={seat}
-                              roomType={activeRoom.roomType}
-                              myUid={myAccount.uid}
-                              isLocalCameraOn={false}
-                              localFacingMode={cameraFacingMode}
-                              voiceLevel={voiceLevel}
-                              canKick={canKick}
-                              canTakeEmptySeat={
-                                !isHost && !(myAccount.isMuted && !isAdmin)
-                              }
-                              variant="voice_circle"
-                              onTakeSeat={handleTakeSeat}
-                              onKickSeat={handleKickSeat}
-                            />
-                          );
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/70 text-[9.5px] font-semibold text-white border ${
+                                isSpeaking ? 'border-[#34D399]' : 'border-white/25'
+                              }`}
+                            >
+                              <img
+                                src={seat.avatarUrl || '/hiraya-emblem.svg'}
+                                alt={seat.displayName}
+                                className="w-3.5 h-3.5 rounded-full object-cover"
+                              />
+                              <span className="truncate max-w-[48px]">
+                                {seat.displayName.split(' ')[0]}
+                                {isMe ? ' (You)' : ''}
+                              </span>
+                              {seat.isMicOn ? (
+                                <Mic size={8} className="text-[#34D399]" />
+                              ) : (
+                                <MicOff size={8} className="text-[#FDA4AF]" />
+                              )}
+                              {isHost && seat.uid !== myAccount.uid && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleKickSeat(idx)}
+                                  aria-label={`Remove ${seat.displayName}`}
+                                  className="text-[#FDA4AF] hover:text-white cursor-pointer"
+                                >
+                                  <X size={9} />
+                                </button>
+                              )}
+                            </span>
+                          ) : isHost ? (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => void handleToggleLockSeat(idx)}
+                              title={isLocked ? `Unlock Squad ${idx + 1}` : `Lock Squad ${idx + 1}`}
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold border cursor-pointer ${
+                                isLocked
+                                  ? 'bg-[#3A0C18]/85 border-[#F43F5E]/60 text-[#FDA4AF]'
+                                  : 'bg-black/60 border-white/25 text-[#E9D5FF]'
+                              }`}
+                            >
+                              {isLocked ? <Lock size={8} /> : <Unlock size={8} />}
+                              <span>S{idx + 1}</span>
+                            </button>
+                          ) : !isLocked ? (
+                            <button
+                              key={idx}
+                              type="button"
+                              disabled={myAccount.isMuted && !isAdmin}
+                              onClick={() => handleTakeSeat(idx)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/65 border border-[#A855F7]/65 text-[9.5px] font-semibold text-[#E9D5FF] hover:border-[#F4D06F] cursor-pointer disabled:opacity-40"
+                            >
+                              <Plus size={9} />
+                              <span>Squad {idx + 1}</span>
+                            </button>
+                          ) : null;
                         })}
                       </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* MODE 4: GAMING LIVE (Full-Bleed Game Canvas + Floating Bottom-Left PiP Host Cam + Optional Co-Player Pills) */}
-              {activeRoom.roomType === 'game_live' && (
-                <div className="relative w-full h-full">
-                  <div className="absolute top-2 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 text-[10.5px] font-bold text-[#FFF7D6]">
-                    <Gamepad2 size={12} className="text-[#F4D06F]" />
-                    <span className="truncate max-w-[140px]">
-                      {activeRoom.title}
-                    </span>
-                  </div>
-
-                  {activeRoom.maxSeats > 0 && (
-                    <div className="absolute top-2 left-3 z-20 flex flex-wrap gap-1.5 max-w-[55%]">
-                      {Array.from({ length: activeRoom.maxSeats }, (_, idx) => {
-                        const seat = seatByIndex.get(idx);
-                        const voiceLevel: VoiceLevel = seat
-                          ? speakingLevels[seat.uid] ?? 0
-                          : 0;
-                        const isSpeaking = voiceLevel > 0 && Boolean(seat?.isMicOn);
-                        const isMe = seat?.uid === myAccount.uid;
-                        return seat ? (
-                          <span
-                            key={idx}
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/65 text-[10px] font-semibold text-white border ${
-                              isSpeaking ? 'border-[#34D399]' : 'border-white/20'
-                            }`}
-                          >
-                            <img
-                              src={seat.avatarUrl || '/hiraya-emblem.svg'}
-                              alt={seat.displayName}
-                              className="w-4 h-4 rounded-full object-cover"
-                            />
-                            <span className="truncate max-w-[60px]">
-                              {seat.displayName.split(' ')[0]}
-                              {isMe ? ' (You)' : ''}
-                            </span>
-                            {seat.isMicOn ? (
-                              <Mic size={9} className="text-[#34D399]" />
-                            ) : (
-                              <MicOff size={9} className="text-[#FDA4AF]" />
-                            )}
-                          </span>
-                        ) : !isHost ? (
-                          <button
-                            key={idx}
-                            type="button"
-                            disabled={myAccount.isMuted && !isAdmin}
-                            onClick={() => handleTakeSeat(idx)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/55 border border-[#A855F7]/55 text-[10px] font-semibold text-[#E9D5FF] hover:border-[#F4D06F] cursor-pointer disabled:opacity-40"
-                          >
-                            <Plus size={10} />
-                            <span>Squad {idx + 1}</span>
-                          </button>
-                        ) : null;
-                      })}
-                    </div>
-                  )}
-
-                  {/* Floating Bottom-Left PiP Host Webcam Window */}
-                  <div
-                    className={`absolute bottom-2 left-3 z-20 w-26 h-20 sm:w-32 sm:h-24 rounded-xl overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.88)] bg-[#14072C] ${
-                      isHostSpeaking ? 'ring-2 ring-[#34D399]' : ''
-                    }`}
-                  >
-                    {hostVideoTrack ? (
-                      <LiveSeatVideo
-                        track={hostVideoTrack}
-                        isLocal={isHost}
-                        mirror={isHost && cameraFacingMode === 'user'}
-                        filterCss={studioSettings.filterCss}
-                      />
-                    ) : (
-                      <img
-                        src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                        alt={activeRoom.hostName}
-                        className="w-full h-full object-cover"
-                      />
                     )}
-                    {isHost && isCameraEnabled && (
-                      <button
-                        type="button"
-                        disabled={flippingCamera}
-                        onClick={handleFlipCamera}
-                        aria-label="Flip PiP Camera"
-                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/65 text-white flex items-center justify-center cursor-pointer"
-                      >
-                        <SwitchCamera size={10} />
-                      </button>
-                    )}
+
+                    {/* Floating Bottom-Left Host Webcam PiP with Crown Nameplate */}
+                    <div
+                      className={`absolute bottom-2 left-2 z-20 w-24 h-20 sm:w-28 sm:h-24 rounded-xl overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.88)] bg-[#14072C] ${
+                        isHostSpeaking
+                          ? 'ring-2 ring-[#34D399]'
+                          : 'border border-[#C084FC]/75'
+                      }`}
+                    >
+                      {hostVideoTrack ? (
+                        <LiveSeatVideo
+                          track={hostVideoTrack}
+                          isLocal={isHost}
+                          mirror={isHost && cameraFacingMode === 'user'}
+                          filterCss={studioSettings.filterCss}
+                        />
+                      ) : (
+                        <img
+                          src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                          alt={activeRoom.hostName}
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                      {isHost && isCameraEnabled && (
+                        <button
+                          type="button"
+                          disabled={flippingCamera}
+                          onClick={handleFlipCamera}
+                          aria-label="Flip PiP Camera"
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/65 text-white flex items-center justify-center cursor-pointer"
+                        >
+                          <SwitchCamera size={10} />
+                        </button>
+                      )}
+                      <div className="absolute bottom-1 left-1 right-1 px-1.5 py-0.5 rounded-full bg-black/75 flex items-center gap-1">
+                        <Crown size={9} className="text-[#F4D06F] shrink-0" />
+                        <span className="text-[9px] font-bold text-white truncate">
+                          {activeRoom.hostName}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* 4. EXPANDABLE HOST / GIFT DRAWERS OVER STAGE */}
+            {/* 4. EXPANDABLE ACTION DRAWERS */}
             {pkModalOpen && isHost && (
               <div className="relative z-30 mx-3 mb-2 rounded-2xl bg-[#13072B]/96 border border-[#F4D06F]/55 p-3 space-y-2 max-h-[38vh] overflow-y-auto shadow-[0_0_28px_rgba(124,58,237,0.55)]">
                 <div className="flex items-center justify-between">
@@ -3894,6 +4765,400 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               </div>
             )}
 
+            {activeSheet === 'music' && (
+              <div className="relative z-30 mx-3 mb-2 rounded-2xl bg-[#13072B]/96 border border-[#C084FC]/60 p-3 space-y-2 shadow-[0_0_28px_rgba(124,58,237,0.55)]">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-[#FFF7D6] flex items-center gap-1.5">
+                    <Music size={13} className="text-[#E879F9]" />
+                    <span>Room Ambient Music</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSheet(null)}
+                    className="text-[#C4B5FD] hover:text-white cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {LIVE_AMBIENT_TRACKS.map((track) => {
+                    const playing = activeMusicId === track.id;
+                    return (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() => handleToggleAmbientTrack(track.id)}
+                        className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border cursor-pointer ${
+                          playing
+                            ? 'bg-gradient-to-r from-[#7C3AED] to-[#A855F7] border-[#F5D0FE] text-white'
+                            : 'bg-[#0B0419] border-[#7C3AED]/45 text-[#DDD6FE] hover:border-[#F4D06F]'
+                        }`}
+                      >
+                        {playing ? '❚❚ ' : '▶ '}
+                        {track.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {activeSheet === 'effects' && (
+              <div className="relative z-30 mx-3 mb-2 rounded-2xl bg-[#13072B]/96 border border-[#C084FC]/60 p-3 space-y-2.5 max-h-[38vh] overflow-y-auto shadow-[0_0_28px_rgba(124,58,237,0.55)]">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-[#FFF7D6] flex items-center gap-1.5">
+                    <Wand2 size={13} className="text-[#E879F9]" />
+                    <span>Stage Filters &amp; Effects</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSheet(null)}
+                    className="text-[#C4B5FD] hover:text-white cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {VIDEO_FILTERS.map((flt) => (
+                    <button
+                      key={flt.id}
+                      type="button"
+                      onClick={() =>
+                        setStudioSettings((prev) => ({
+                          ...prev,
+                          filterId: flt.id,
+                          filterCss: flt.css,
+                        }))
+                      }
+                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                        studioSettings.filterId === flt.id
+                          ? 'bg-[#7C3AED] border-[#F5D0FE] text-white'
+                          : 'bg-[#0B0419] border-[#7C3AED]/45 text-[#DDD6FE]'
+                      }`}
+                    >
+                      {flt.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {STAGE_EFFECTS.map((ef) => (
+                    <button
+                      key={ef.id}
+                      type="button"
+                      onClick={() =>
+                        setStudioSettings((prev) => ({ ...prev, effectId: ef.id }))
+                      }
+                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                        studioSettings.effectId === ef.id
+                          ? 'bg-[#EC4899] border-white/50 text-white'
+                          : 'bg-[#0B0419] border-[#7C3AED]/45 text-[#DDD6FE]'
+                      }`}
+                    >
+                      {ef.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {STAGE_STICKERS.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() =>
+                        setStudioSettings((prev) => ({ ...prev, stickerBadge: st.badge }))
+                      }
+                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                        studioSettings.stickerBadge === st.badge
+                          ? 'bg-[#F4D06F] border-white text-[#12042B]'
+                          : 'bg-[#0B0419] border-[#7C3AED]/45 text-[#DDD6FE]'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {activeSheet === 'guests' && (
+              <div className="relative z-30 mx-3 mb-2 rounded-2xl bg-[#13072B]/96 border border-[#C084FC]/60 p-3 space-y-2.5 max-h-[42vh] overflow-y-auto shadow-[0_0_28px_rgba(124,58,237,0.55)]">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-[#FFF7D6] flex items-center gap-1.5">
+                    <Users size={13} className="text-[#E879F9]" />
+                    <span>Stage Slots ({seats.length}/{activeRoom.maxSeats} occupied)</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSheet(null)}
+                    className="text-[#C4B5FD] hover:text-white cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                {isHost && (
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#0B0419] border border-[#7C3AED]/40">
+                    <span className="text-[11px] font-semibold text-[#E9D5FF]">
+                      Guest Slot Capacity
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={
+                          updatingSeatCount ||
+                          activeRoom.maxSeats <=
+                            (activeRoom.roomType === 'standard_live' ||
+                            activeRoom.roomType === 'game_live'
+                              ? 0
+                              : 1)
+                        }
+                        onClick={() => handleAdjustSeatCount(activeRoom.maxSeats - 1)}
+                        className="w-6 h-6 rounded-full bg-white/15 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                      >
+                        <Minus size={11} />
+                      </button>
+                      <span className="text-xs font-extrabold text-[#F4D06F] tabular-nums">
+                        {activeRoom.maxSeats}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={
+                          updatingSeatCount ||
+                          activeRoom.maxSeats >=
+                            (MODE_META[activeRoom.roomType]?.maxAllowed ?? MAX_SEATS_LIMIT)
+                        }
+                        onClick={() => handleAdjustSeatCount(activeRoom.maxSeats + 1)}
+                        className="w-6 h-6 rounded-full bg-[#7C3AED] text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                      >
+                        <Plus size={11} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {Array.from({ length: activeRoom.maxSeats }, (_, idx) => {
+                    const seat = seatByIndex.get(idx);
+                    const locked = lockedSeatsSet.has(idx);
+                    return (
+                      <div
+                        key={idx}
+                        className="px-2.5 py-2 rounded-xl bg-[#0B0419] border border-[#7C3AED]/40 flex items-center justify-between gap-1.5"
+                      >
+                        <span className="text-[11px] font-semibold text-white truncate">
+                          {seat
+                            ? `${idx + 1}. ${seat.displayName}`
+                            : locked
+                            ? `${idx + 1}. Locked`
+                            : `${idx + 1}. Open`}
+                        </span>
+                        {isHost ? (
+                          seat ? (
+                            <button
+                              type="button"
+                              onClick={() => handleKickSeat(idx)}
+                              className="text-[10px] font-bold text-[#FDA4AF] cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={updatingLock}
+                              onClick={() => void handleToggleLockSeat(idx)}
+                              className={`text-[10px] font-bold cursor-pointer ${
+                                locked ? 'text-[#34D399]' : 'text-[#F4D06F]'
+                              }`}
+                            >
+                              {locked ? 'Unlock' : 'Lock'}
+                            </button>
+                          )
+                        ) : !seat && !locked ? (
+                          <button
+                            type="button"
+                            disabled={myAccount.isMuted && !isAdmin}
+                            onClick={() => {
+                              setActiveSheet(null);
+                              void handleTakeSeat(idx);
+                            }}
+                            className="text-[10px] font-bold text-[#34D399] cursor-pointer"
+                          >
+                            Join
+                          </button>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {activeSheet === 'more' && (
+              <div className="relative z-30 mx-3 mb-2 rounded-2xl bg-[#13072B]/96 border border-[#C084FC]/60 p-3 space-y-2.5 shadow-[0_0_28px_rgba(124,58,237,0.55)]">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-[#FFF7D6]">
+                    Live Tools &amp; Controls
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSheet(null)}
+                    className="text-[#C4B5FD] hover:text-white cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-[11px]">
+                  {(isHost || mySeat) && isCameraCapableRoom(activeRoom.roomType) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleToggleCamera}
+                        className="p-2 rounded-xl bg-[#0B0419] border border-[#7C3AED]/45 text-white font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                      >
+                        {isCameraEnabled ? <Video size={15} className="text-[#34D399]" /> : <VideoOff size={15} className="text-[#FDA4AF]" />}
+                        <span>{isCameraEnabled ? 'Cam On' : 'Cam Off'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={flippingCamera}
+                        onClick={handleFlipCamera}
+                        className="p-2 rounded-xl bg-[#0B0419] border border-[#7C3AED]/45 text-white font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                      >
+                        <SwitchCamera size={15} className="text-[#F4D06F]" />
+                        <span>Flip Cam</span>
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveSheet('effects')}
+                    className="p-2 rounded-xl bg-[#0B0419] border border-[#7C3AED]/45 text-white font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Wand2 size={15} className="text-[#E879F9]" />
+                    <span>Effects</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveSheet('music')}
+                    className="p-2 rounded-xl bg-[#0B0419] border border-[#7C3AED]/45 text-white font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Music size={15} className="text-[#E879F9]" />
+                    <span>Music</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveSheet('guests')}
+                    className="p-2 rounded-xl bg-[#0B0419] border border-[#7C3AED]/45 text-white font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Users size={15} className="text-[#C084FC]" />
+                    <span>Guests</span>
+                  </button>
+
+                  {isHost && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveSheet(null);
+                          setInviteModalOpen(true);
+                        }}
+                        className="p-2 rounded-xl bg-[#0B0419] border border-[#7C3AED]/45 text-white font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                      >
+                        <UserPlus size={15} className="text-[#34D399]" />
+                        <span>Invite</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveSheet(null);
+                          setPkModalOpen(true);
+                        }}
+                        className="p-2 rounded-xl bg-[#0B0419] border border-[#7C3AED]/45 text-white font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                      >
+                        <Swords size={15} className="text-[#F4D06F]" />
+                        <span>PK Battle</span>
+                      </button>
+                    </>
+                  )}
+
+                  {activeRoom.roomType === 'game_live' && isHost && (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleScreenShare()}
+                      className="p-2 rounded-xl bg-[#0B0419] border border-[#7C3AED]/45 text-white font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                    >
+                      {isScreenSharing ? <MonitorOff size={15} className="text-[#FDA4AF]" /> : <Monitor size={15} className="text-[#34D399]" />}
+                      <span>{isScreenSharing ? 'Stop Share' : 'Share Screen'}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSheet(null);
+                      onMinimize();
+                    }}
+                    className="p-2 rounded-xl bg-[#0B0419] border border-[#7C3AED]/45 text-white font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Minimize2 size={15} className="text-[#F4D06F]" />
+                    <span>Minimize</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeSheet === 'ranking' && (
+              <div className="relative z-30 mx-3 mb-2 rounded-2xl bg-[#13072B]/96 border border-[#F4D06F]/60 p-3 space-y-2 max-h-[38vh] overflow-y-auto shadow-[0_0_28px_rgba(124,58,237,0.55)]">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-[#FFF7D6] flex items-center gap-1.5">
+                    <Flame size={13} className="text-[#F59E0B]" />
+                    <span>HIRAYA Hourly Ranking</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSheet(null)}
+                    className="text-[#C4B5FD] hover:text-white cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {[...rooms]
+                    .sort((a, b) => (b.diamondScore ?? 0) - (a.diamondScore ?? 0))
+                    .slice(0, 5)
+                    .map((r, rankIdx) => (
+                      <div
+                        key={r.id}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border ${
+                          r.id === activeRoom.id
+                            ? 'bg-[#2A0E5C] border-[#F4D06F]/65'
+                            : 'bg-[#0B0419] border-[#7C3AED]/35'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[11px] font-extrabold text-[#F4D06F] w-4">
+                            #{rankIdx + 1}
+                          </span>
+                          <img
+                            src={r.hostAvatar || '/hiraya-emblem.svg'}
+                            alt={r.hostName}
+                            className="w-6 h-6 rounded-full object-cover"
+                          />
+                          <span className="text-xs font-semibold text-white truncate">
+                            {r.hostName}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-bold text-[#F4D06F] tabular-nums">
+                          {(r.diamondScore ?? 0).toLocaleString()} 💎
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
             {giftDrawerOpen && (
               <div className="relative z-30 mx-3 mb-2 rounded-2xl bg-[#13072B]/96 border border-[#F4D06F]/55 p-3 space-y-2.5 max-h-[42vh] overflow-y-auto shadow-[0_0_28px_rgba(124,58,237,0.55)]">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -3972,282 +5237,598 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               </div>
             )}
 
-            {/* 5. BOTTOM TRANSLUCENT CHAT, REACTIONS & MEDIA CONTROLS */}
-            <div className="relative z-20 shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 bg-gradient-to-t from-[#080217]/95 via-[#080217]/75 to-transparent space-y-2">
+            {/* 5. LOWER OVERLAY: GIFT TOASTS + CHAT + RIGHT FLOATING RAIL + BOTTOM CIRCULAR BAR */}
+            <div className="relative z-20 shrink-0 px-3 pb-[max(0.7rem,env(safe-area-inset-bottom))] pt-1.5 space-y-2">
+              {/* Right Floating Vertical Action Rail (Gift, Heart + Rising Hearts, Share, More on Standard Live) */}
+              <div className="relative flex items-end justify-between gap-2">
+                {/* Left Column: Gift Toasts + Chat Feed */}
+                <div className="min-w-0 flex-1 max-w-[78%] space-y-1.5">
+                  {recentGiftToasts.length > 0 && (
+                    <div className="space-y-1">
+                      {recentGiftToasts.map((toast) => (
+                        <div
+                          key={toast.key}
+                          className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#2D0B59]/90 via-[#4C1D95]/85 to-[#6D28D9]/45 border border-[#C084FC]/45 shadow-[0_6px_18px_rgba(0,0,0,0.45)] max-w-full"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[10.5px] font-extrabold text-white truncate">
+                              {toast.sender}
+                            </p>
+                            <p className="text-[9.5px] text-[#E9D5FF] truncate">
+                              Send {toast.giftName}
+                            </p>
+                          </div>
+                          <span className="text-lg leading-none shrink-0">
+                            {toast.giftIcon}
+                          </span>
+                          <span className="text-xs font-extrabold italic text-[#F4D06F] shrink-0">
+                            x{toast.count}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {floatingGiftBanner && recentGiftToasts.length === 0 && (
+                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#5B21B6]/90 to-[#D97706]/85 border border-[#FFF7D6]/45 text-[10.5px] font-bold text-white max-w-full">
+                      <span>{floatingGiftBanner.giftIcon}</span>
+                      <span className="truncate">
+                        {floatingGiftBanner.sender} → {floatingGiftBanner.receiver} (+{floatingGiftBanner.diamonds}💎)
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Translucent Chat Feed */}
+                  <div
+                    className={`${
+                      activeRoom.roomType === 'game_live'
+                        ? 'max-h-36 sm:max-h-44'
+                        : 'max-h-28 sm:max-h-36'
+                    } overflow-y-auto space-y-1 pr-1 no-scrollbar`}
+                  >
+                    {mergedMessages.length === 0 ? (
+                      <div className="px-2.5 py-1 rounded-2xl bg-black/45 text-[11px] text-[#E9D5FF] inline-block">
+                        Welcome to <strong className="text-[#F4D06F]">{activeRoom.title}</strong>!
+                      </div>
+                    ) : (
+                      mergedMessages.map((msg) => (
+                        <div
+                          key={msg.id}
+                          className="flex items-start gap-1.5 text-[11px] leading-snug"
+                        >
+                          <div
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl max-w-full ${
+                              msg.type === 'gift'
+                                ? 'bg-[#3B0764]/85 border border-[#F4D06F]/60'
+                                : 'bg-black/45 backdrop-blur-xs'
+                            }`}
+                          >
+                            {msg.avatar && (
+                              <img
+                                src={msg.avatar}
+                                alt={msg.name}
+                                className="w-4 h-4 rounded-full object-cover shrink-0"
+                              />
+                            )}
+                            <span className="font-bold text-[#F4D06F] shrink-0">
+                              {msg.name}
+                              {msg.uid === activeRoom.hostUid ? ' 👑' : ''}:
+                            </span>
+                            <span
+                              className={
+                                msg.type === 'reaction'
+                                  ? 'text-base leading-none'
+                                  : msg.type === 'join'
+                                  ? 'text-[#34D399]'
+                                  : msg.type === 'gift'
+                                  ? 'text-[#FFF7D6] font-bold'
+                                  : 'text-[#F7F2FF] break-words'
+                              }
+                            >
+                              {msg.text}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                    <div ref={roomChatEndRef} />
+                  </div>
+                </div>
+
+                {/* Right Vertical Floating Action Rail */}
+                <div className="relative flex flex-col items-center gap-2 shrink-0 pb-1">
+                  {/* Rising Floating Hearts Layer */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-14 h-28 overflow-visible"
+                  >
+                    {floatingHearts.map((fh) => (
+                      <span
+                        key={fh.id}
+                        style={
+                          {
+                            '--heart-drift': `${fh.drift}px`,
+                          } as Record<string, string>
+                        }
+                        className="hiraya-float-heart absolute bottom-0 left-1/2 -translate-x-1/2 text-[#C084FC] drop-shadow-[0_0_8px_rgba(192,132,252,0.85)]"
+                      >
+                        <Heart
+                          size={fh.size}
+                          className="fill-[#A855F7] text-[#F5D0FE]"
+                        />
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Gift Box Button */}
+                  <button
+                    type="button"
+                    onClick={() => setGiftDrawerOpen((v) => !v)}
+                    className="flex flex-col items-center cursor-pointer group active:scale-95 transition-transform"
+                    title="Send Gift"
+                  >
+                    <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#EC4899] via-[#A855F7] to-[#F59E0B] border border-[#FFF7D6]/60 shadow-[0_0_18px_rgba(236,72,153,0.65)] flex items-center justify-center text-white">
+                      <Gift size={18} />
+                    </span>
+                    <span className="text-[10px] font-extrabold text-white drop-shadow mt-0.5 tabular-nums">
+                      {giftCountBadge > 0 ? `x${giftCountBadge}` : 'Gift'}
+                    </span>
+                  </button>
+
+                  {/* Heart / Like Tap Button */}
+                  <button
+                    type="button"
+                    onClick={handleSendHeartTap}
+                    className="flex flex-col items-center cursor-pointer active:scale-90 transition-transform"
+                    title="Send Like / Heart"
+                  >
+                    <span className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-[#C084FC]/55 shadow-[0_0_16px_rgba(168,85,247,0.55)] flex items-center justify-center">
+                      <Heart size={18} className="fill-[#A855F7] text-[#F5D0FE]" />
+                    </span>
+                    <span className="text-[10px] font-bold text-white drop-shadow mt-0.5 tabular-nums">
+                      {formatCompactCount(heartTapCount)}
+                    </span>
+                  </button>
+
+                  {activeRoom.roomType === 'standard_live' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handleShareRoom()}
+                        aria-label="Share Live Room"
+                        className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white hover:border-[#F4D06F] flex items-center justify-center cursor-pointer"
+                      >
+                        <Share2 size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveSheet((s) => (s === 'more' ? null : 'more'))
+                        }
+                        aria-label="More Options"
+                        className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white hover:border-[#F4D06F] flex items-center justify-center cursor-pointer"
+                      >
+                        <MoreHorizontal size={16} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Quick Emoji Picker Strip */}
+              {emojiPickerOpen && (
+                <div className="flex items-center gap-1.5 bg-black/70 border border-[#C084FC]/45 rounded-full px-3 py-1.5 w-fit">
+                  {QUICK_REACTIONS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => {
+                        setRoomChatInput((prev) => `${prev}${emoji}`);
+                        void publishRoomPacket('reaction', emoji);
+                      }}
+                      className="w-7 h-7 rounded-full hover:bg-white/15 text-base flex items-center justify-center cursor-pointer"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Viewer Seat Join/Step-Down Quick Pill + Status Caption */}
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#F4D06F]">
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#E9D5FF]">
                   <Radio size={10} className="text-[#EC4899]" />
                   <span>
                     {isHost
-                      ? `Hosting LIVE · ${activeRoom.maxSeats} guest slots`
+                      ? `Hosting ${MODE_META[activeRoom.roomType]?.shortLabel || 'LIVE'} · ${activeRoom.maxSeats} slots`
                       : `Host: ${activeRoom.hostName}${
                           activeRoom.maxSeats > 0 ? ' · Tap + to join' : ''
                         }`}
                   </span>
                 </span>
 
-                {floatingReaction && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#7C3AED]/55 border border-[#F4D06F]/50 text-sm">
-                    {floatingReaction}
-                  </span>
-                )}
-              </div>
-
-              {/* Translucent Room Chat Feed */}
-              <div className="max-h-28 sm:max-h-36 overflow-y-auto space-y-1 pr-1 no-scrollbar">
-                {mergedMessages.length === 0 ? (
-                  <div className="px-2.5 py-1 rounded-xl bg-black/40 text-[11px] text-[#E9D5FF] inline-block">
-                    Welcome to{' '}
-                    <strong className="text-[#F4D06F]">{activeRoom.title}</strong>!
-                  </div>
-                ) : (
-                  mergedMessages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className="flex items-start gap-1.5 text-[11px] leading-snug"
-                    >
-                      <div
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl max-w-[94%] ${
-                          msg.type === 'gift'
-                            ? 'bg-[#3B0764]/85 border border-[#F4D06F]/60'
-                            : 'bg-black/45'
-                        }`}
-                      >
-                        {msg.avatar && (
-                          <img
-                            src={msg.avatar}
-                            alt={msg.name}
-                            className="w-4 h-4 rounded-full object-cover shrink-0"
-                          />
-                        )}
-                        <span className="font-semibold text-[#F4D06F] shrink-0">
-                          {msg.name}:
-                        </span>
-                        <span
-                          className={
-                            msg.type === 'reaction'
-                              ? 'text-base leading-none'
-                              : msg.type === 'join'
-                              ? 'text-[#34D399]'
-                              : msg.type === 'gift'
-                              ? 'text-[#FFF7D6] font-bold'
-                              : 'text-[#F7F2FF] break-words'
-                          }
-                        >
-                          {msg.text}
-                        </span>
-                      </div>
-                    </div>
-                  ))
-                )}
-                <div ref={roomChatEndRef} />
-              </div>
-
-              {/* Composer + Quick Reactions + Gift */}
-              <div className="flex items-center gap-1.5">
-                <form
-                  onSubmit={handleSendRoomChat}
-                  className="flex-1 min-w-0 flex items-center gap-1 bg-black/55 border border-white/15 rounded-full pl-3 pr-1 py-1"
-                >
-                  <input
-                    type="text"
-                    value={roomChatInput}
-                    onChange={(e) => setRoomChatInput(e.target.value)}
-                    maxLength={160}
-                    placeholder="Say something..."
-                    className="flex-1 bg-transparent text-xs text-[#F7F2FF] placeholder-[#9D8CC7] focus:outline-none min-w-0"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!roomChatInput.trim()}
-                    aria-label="Send room message"
-                    className="w-7 h-7 rounded-full tno-nav-active text-white flex items-center justify-center disabled:opacity-40 cursor-pointer shrink-0"
-                  >
-                    <Send size={12} />
-                  </button>
-                </form>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  {QUICK_REACTIONS.slice(0, 3).map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => publishRoomPacket('reaction', emoji)}
-                      className="w-8 h-8 rounded-full bg-black/55 border border-white/15 hover:border-[#F4D06F]/60 text-sm flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setGiftDrawerOpen((v) => !v)}
-                  className="hiraya-btn-gold inline-flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-extrabold cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Gift size={13} />
-                  <span>Gift</span>
-                </button>
-              </div>
-
-              {/* Bottom Media / Seat Controls Row */}
-              <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                {isHost ? (
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={handleToggleMic}
-                      className={`inline-flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
-                        isMicEnabled
-                          ? 'bg-[#082418]/90 border border-[#34D399]/60 text-[#34D399]'
-                          : 'bg-[#2C0B10]/90 border border-[#EF4444]/60 text-[#FCA5A5]'
-                      }`}
-                    >
-                      {isMicEnabled ? <Mic size={13} /> : <MicOff size={13} />}
-                      <span>{isMicEnabled ? 'Mic On' : 'Muted'}</span>
-                    </button>
-
-                    {isCameraCapableRoom(activeRoom.roomType) && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={handleToggleCamera}
-                          className={`inline-flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
-                            isCameraEnabled
-                              ? 'tno-nav-active text-white'
-                              : 'bg-[#1B0C3A] border border-[#F4D06F]/45 text-[#F4D06F]'
-                          }`}
-                        >
-                          {isCameraEnabled ? (
-                            <Video size={13} />
-                          ) : (
-                            <VideoOff size={13} />
-                          )}
-                          <span>{isCameraEnabled ? 'Cam On' : 'Cam Off'}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={flippingCamera}
-                          onClick={handleFlipCamera}
-                          title={`Switch Camera (Currently ${
-                            cameraFacingMode === 'user' ? 'Front' : 'Back'
-                          })`}
-                          className="inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-[#1B0C3A] border border-[#F4D06F]/45 text-[11px] font-semibold text-[#FFF7D6] hover:border-[#F4D06F] disabled:opacity-50 cursor-pointer whitespace-nowrap"
-                        >
-                          <SwitchCamera size={13} className="text-[#F4D06F]" />
-                          <span>
-                            {cameraFacingMode === 'user' ? 'Front' : 'Back'}
-                          </span>
-                        </button>
-                      </>
-                    )}
-
-                    {activeRoom.roomType === 'game_live' && (
+                {!isHost && (
+                  <div className="flex items-center gap-1.5">
+                    {mySeat ? (
                       <button
                         type="button"
-                        onClick={handleToggleScreenShare}
-                        className={`inline-flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
-                          isScreenSharing
-                            ? 'hiraya-btn-gold font-bold'
-                            : 'bg-[#1B0C3A] border border-[#8B5CF6]/55 text-[#DDD6FE]'
-                        }`}
+                        onClick={handleStepDownSeat}
+                        className="px-2.5 py-0.5 rounded-full bg-black/60 border border-white/25 text-[10px] font-bold text-[#FDA4AF] cursor-pointer"
                       >
-                        {isScreenSharing ? (
-                          <MonitorOff size={13} />
-                        ) : (
-                          <Monitor size={13} />
-                        )}
-                        <span>{isScreenSharing ? 'Stop Share' : 'Screen'}</span>
+                        Step Down
                       </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {mySeat ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={handleToggleMic}
-                          className={`inline-flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
-                            isMicEnabled
-                              ? 'bg-[#082418]/90 border border-[#34D399]/60 text-[#34D399]'
-                              : 'bg-[#2C0B10]/90 border border-[#EF4444]/60 text-[#FCA5A5]'
-                          }`}
-                        >
-                          {isMicEnabled ? <Mic size={13} /> : <MicOff size={13} />}
-                          <span>{isMicEnabled ? 'Mic On' : 'Muted'}</span>
-                        </button>
-
-                        {isCameraCapableRoom(activeRoom.roomType) && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={handleToggleCamera}
-                              className={`inline-flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
-                                isCameraEnabled
-                                  ? 'tno-nav-active text-white'
-                                  : 'bg-[#1B0C3A] border border-[#F4D06F]/45 text-[#F4D06F]'
-                              }`}
-                            >
-                              {isCameraEnabled ? (
-                                <Video size={13} />
-                              ) : (
-                                <VideoOff size={13} />
-                              )}
-                              <span>{isCameraEnabled ? 'Cam On' : 'Cam Off'}</span>
-                            </button>
-
-                            {myRoomCanFlipCam && (
-                              <button
-                                type="button"
-                                disabled={flippingCamera}
-                                onClick={handleFlipCamera}
-                                title="Flip Front / Back Camera"
-                                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-[#1B0C3A] border border-[#F4D06F]/45 text-[11px] font-semibold text-[#FFF7D6] cursor-pointer whitespace-nowrap"
-                              >
-                                <SwitchCamera size={13} className="text-[#F4D06F]" />
-                                <span>
-                                  {cameraFacingMode === 'user' ? 'Front' : 'Back'}
-                                </span>
-                              </button>
-                            )}
-                          </>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={handleStepDownSeat}
-                          className="px-3 h-8 rounded-full bg-black/55 border border-white/20 text-[11px] font-medium text-[#DDD6FE] hover:text-[#F4D06F] cursor-pointer whitespace-nowrap"
-                        >
-                          Step Down
-                        </button>
-                      </>
                     ) : (
-                      <>
-                        {activeRoom.maxSeats > 0 && (
+                      activeRoom.maxSeats > 0 && (
+                        <>
                           <button
                             type="button"
                             disabled={myAccount.isMuted && !isAdmin}
                             onClick={handleQuickTakeSeat}
-                            className="tno-nav-active inline-flex items-center gap-1 px-3 h-8 rounded-full text-[11px] font-semibold text-white disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                            className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-[10px] font-bold text-white disabled:opacity-40 cursor-pointer"
                           >
-                            <Mic size={13} />
-                            <span>Take Seat</span>
+                            Take Seat
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={requestingSeat || (myAccount.isMuted && !isAdmin)}
-                          onClick={handleRequestSeat}
-                          className="inline-flex items-center gap-1 px-3 h-8 rounded-full bg-[#1B0C3A] border border-[#F4D06F]/45 text-[11px] font-semibold text-[#F4D06F] disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                        >
-                          <Hand size={13} />
-                          <span>{requestingSeat ? 'Sent' : 'Request'}</span>
-                        </button>
-                      </>
+                          <button
+                            type="button"
+                            disabled={requestingSeat || (myAccount.isMuted && !isAdmin)}
+                            onClick={handleRequestSeat}
+                            className="px-2.5 py-0.5 rounded-full bg-[#1B0C3A] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F] disabled:opacity-40 cursor-pointer"
+                          >
+                            {requestingSeat ? 'Sent' : 'Request'}
+                          </button>
+                        </>
+                      )
+                    )}
+                    {floatingReaction && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#7C3AED]/60 text-xs">
+                        {floatingReaction}
+                      </span>
                     )}
                   </div>
+                )}
+              </div>
+
+              {/* Composer Row: "Say something..." pill with Smiley inside */}
+              <form
+                onSubmit={handleSendRoomChat}
+                className="flex items-center gap-1.5 bg-black/55 backdrop-blur-md border border-white/20 rounded-full pl-3.5 pr-1.5 py-1.5"
+              >
+                <input
+                  type="text"
+                  value={roomChatInput}
+                  onChange={(e) => setRoomChatInput(e.target.value)}
+                  maxLength={160}
+                  placeholder="Say something..."
+                  className="flex-1 bg-transparent text-xs text-[#F7F2FF] placeholder-[#C4B5FD]/80 focus:outline-none min-w-0"
+                />
+                <button
+                  type="button"
+                  onClick={() => setEmojiPickerOpen((v) => !v)}
+                  aria-label="Emoji reactions"
+                  className="w-7 h-7 rounded-full text-[#E9D5FF] hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <Smile size={16} />
+                </button>
+                {roomChatInput.trim() && (
+                  <button
+                    type="submit"
+                    aria-label="Send room message"
+                    className="w-7 h-7 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <Send size={12} />
+                  </button>
+                )}
+              </form>
+
+              {/* Bottom Circular Action Icon Bar matching Mockups + Strictly Host-Only End Live */}
+              <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                {/* 1. Mute Mic */}
+                <button
+                  type="button"
+                  disabled={!isHost && !mySeat}
+                  onClick={handleToggleMic}
+                  className="flex flex-col items-center gap-0.5 cursor-pointer disabled:opacity-40"
+                >
+                  <span
+                    className={`w-10 h-10 rounded-full flex items-center justify-center border transition-colors ${
+                      isMicEnabled && (isHost || mySeat)
+                        ? 'bg-[#082418]/90 border-[#34D399]/70 text-[#34D399]'
+                        : 'bg-black/55 border-white/25 text-white'
+                    }`}
+                  >
+                    {isMicEnabled ? <Mic size={16} /> : <MicOff size={16} />}
+                  </span>
+                  <span className="text-[10px] font-medium text-[#E9D5FF]">
+                    {isMicEnabled ? 'Mic' : 'Mute'}
+                  </span>
+                </button>
+
+                {/* 2. Speaker Mute / Unmute */}
+                <button
+                  type="button"
+                  onClick={() => setIsSpeakerMuted((m) => !m)}
+                  className="flex flex-col items-center gap-0.5 cursor-pointer"
+                >
+                  <span
+                    className={`w-10 h-10 rounded-full flex items-center justify-center border transition-colors ${
+                      isSpeakerMuted
+                        ? 'bg-[#311026]/90 border-[#F43F5E]/65 text-[#FDA4AF]'
+                        : 'bg-black/55 border-white/25 text-white'
+                    }`}
+                  >
+                    {isSpeakerMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                  </span>
+                  <span className="text-[10px] font-medium text-[#E9D5FF]">
+                    Speaker
+                  </span>
+                </button>
+
+                {/* 3. Mode-Specific Middle Icons */}
+                {activeRoom.roomType === 'standard_live' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setGiftDrawerOpen((v) => !v)}
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-full bg-black/55 border border-[#EC4899]/55 text-[#F472B6] flex items-center justify-center">
+                        <Gift size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        Gift
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveSheet((s) => (s === 'more' ? null : 'more'))
+                      }
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
+                        <Sparkles size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        More
+                      </span>
+                    </button>
+                  </>
+                )}
+
+                {activeRoom.roomType === 'voice' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveSheet((s) => (s === 'music' ? null : 'music'))
+                      }
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span
+                        className={`w-10 h-10 rounded-full border flex items-center justify-center ${
+                          activeMusicId
+                            ? 'bg-[#7C3AED]/85 border-[#F5D0FE] text-white'
+                            : 'bg-black/55 border-white/25 text-white'
+                        }`}
+                      >
+                        <Music size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        Music
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveSheet((s) => (s === 'effects' ? null : 'effects'))
+                      }
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
+                        <Wand2 size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        Effects
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleShareRoom()}
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
+                        <Share2 size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        Share
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveSheet((s) => (s === 'more' ? null : 'more'))
+                      }
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
+                        <MoreHorizontal size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        More
+                      </span>
+                    </button>
+                  </>
+                )}
+
+                {activeRoom.roomType === 'game_live' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveSheet((s) => (s === 'music' ? null : 'music'))
+                      }
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span
+                        className={`w-10 h-10 rounded-full border flex items-center justify-center ${
+                          activeMusicId
+                            ? 'bg-[#7C3AED]/85 border-[#F5D0FE] text-white'
+                            : 'bg-black/55 border-white/25 text-white'
+                        }`}
+                      >
+                        <Music size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        Music
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveSheet((s) => (s === 'effects' ? null : 'effects'))
+                      }
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
+                        <Wand2 size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        Effects
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleShareRoom()}
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
+                        <Share2 size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        Share
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveSheet((s) => (s === 'more' ? null : 'more'))
+                      }
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
+                        <MoreHorizontal size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        More
+                      </span>
+                    </button>
+                  </>
+                )}
+
+                {(activeRoom.roomType === 'multi_guest' ||
+                  activeRoom.roomType === 'video' ||
+                  activeRoom.roomType === 'camera') && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!isHost && !mySeat}
+                      onClick={() =>
+                        isCameraEnabled ? handleFlipCamera() : handleToggleCamera()
+                      }
+                      className="flex flex-col items-center gap-0.5 cursor-pointer disabled:opacity-40"
+                    >
+                      <span
+                        className={`w-10 h-10 rounded-full border flex items-center justify-center ${
+                          isCameraEnabled
+                            ? 'bg-[#7C3AED]/80 border-[#F5D0FE]/70 text-white'
+                            : 'bg-black/55 border-white/25 text-white'
+                        }`}
+                      >
+                        {isCameraEnabled ? <SwitchCamera size={16} /> : <Video size={16} />}
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        Switch
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveSheet((s) => (s === 'guests' ? null : 'guests'))
+                      }
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
+                        <Users size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        Guests
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setGiftDrawerOpen((v) => !v)}
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-full bg-black/55 border border-[#EC4899]/55 text-[#F472B6] flex items-center justify-center">
+                        <Gift size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        Gift
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleShareRoom()}
+                      className="flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="w-10 h-10 rounded-full bg-black/55 border border-white/25 text-white flex items-center justify-center">
+                        <Share2 size={16} />
+                      </span>
+                      <span className="text-[10px] font-medium text-[#E9D5FF]">
+                        Share
+                      </span>
+                    </button>
+                  </>
+                )}
+
+                {/* 4. Rightmost Glowing Button: STRICTLY HOST sees End Live; Non-host sees Leave */}
+                {isHost ? (
+                  <button
+                    type="button"
+                    disabled={endingRoom}
+                    onClick={handleEndRoomForAll}
+                    className="flex flex-col items-center gap-0.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <span className="w-12 h-10 rounded-2xl bg-gradient-to-br from-[#F43F5E] via-[#D946EF] to-[#9333EA] border border-white/35 shadow-[0_0_20px_rgba(236,72,153,0.75)] flex items-center justify-center text-white">
+                      <LogOut size={16} />
+                    </span>
+                    <span className="text-[10px] font-bold text-white">
+                      {endingRoom ? 'Ending...' : 'End Live'}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleLeaveRoom}
+                    className="flex flex-col items-center gap-0.5 cursor-pointer"
+                  >
+                    <span className="w-12 h-10 rounded-2xl bg-black/65 border border-white/25 text-[#FDA4AF] hover:bg-[#3A0C18] flex items-center justify-center">
+                      <LogOut size={16} />
+                    </span>
+                    <span className="text-[10px] font-bold text-[#E9D5FF]">
+                      Leave
+                    </span>
+                  </button>
                 )}
               </div>
             </div>

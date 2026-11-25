@@ -58,6 +58,7 @@ export const DEFAULT_VIRTUAL_GIFTS: VirtualGiftItem[] = [
   { id: 'gift_perfume', name: 'Manila Glam', icon: '✨', diamonds: 300, creatorShare: 210, tier: 'premium', animationType: 'burst' },
   { id: 'gift_crown', name: 'HIRAYA Crown', icon: '👑', diamonds: 700, creatorShare: 500, tier: 'royal', animationType: 'crown' },
   { id: 'gift_castle', name: 'Emerald Palace', icon: '🏰', diamonds: 1500, creatorShare: 1050, tier: 'royal', animationType: 'crown' },
+  { id: 'gift_supercar', name: 'Super Car', icon: '🏎️', diamonds: 2500, creatorShare: 1750, tier: 'royal', animationType: 'crown' },
 ];
 
 export const DEFAULT_MISSIONS: MissionItem[] = [

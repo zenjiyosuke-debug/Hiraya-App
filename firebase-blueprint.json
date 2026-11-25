@@ -470,6 +470,11 @@
         "hostAvatar": { "type": "string", "maxLength": 65536 },
         "hostBigoId": { "type": "string", "maxLength": 64 },
         "maxSeats": { "type": "integer" },
+        "lockedSeats": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "maxItems": 12
+        },
         "isRestricted": { "type": "boolean" },
         "isActive": { "type": "boolean" },
         "coverUrl": { "type": "string", "maxLength": 131072 },

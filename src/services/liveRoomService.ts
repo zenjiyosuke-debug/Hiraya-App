@@ -78,6 +78,15 @@ export function subscribeLiveRooms(
             hostAvatar: String(data.hostAvatar || ''),
             hostBigoId: String(data.hostBigoId || ''),
             maxSeats: Math.max(0, Math.min(12, Number(data.maxSeats ?? 8))),
+            lockedSeats: Array.isArray(data.lockedSeats)
+              ? Array.from(
+                  new Set(
+                    data.lockedSeats
+                      .map((n: unknown) => Number(n))
+                      .filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 11)
+                  )
+                )
+              : [],
             isRestricted: Boolean(data.isRestricted),
             isActive: Boolean(data.isActive),
             coverUrl: typeof data.coverUrl === 'string' ? data.coverUrl : '',
@@ -315,15 +324,31 @@ export async function respondLiveSeatRequest(params: {
     targetSeat = open;
   }
 
+  const rawAvatar = (params.request.avatarUrl || '').trim();
+  const safeAvatar =
+    rawAvatar.startsWith('https://') || rawAvatar.startsWith('data:image/')
+      ? rawAvatar.slice(0, 65536)
+      : '';
+  const safeUsername =
+    (params.request.username || '').trim().slice(0, 32).length >= 2
+      ? (params.request.username || '').trim().slice(0, 32)
+      : 'member';
+  const safeDisplayName =
+    (params.request.displayName || '').trim().slice(0, 60) || safeUsername;
+  const safeRole =
+    (params.request.familyRole || '').trim().slice(0, 32).length >= 2
+      ? (params.request.familyRole || '').trim().slice(0, 32)
+      : 'Member';
+
   await setDoc(doc(db, 'liveRooms', params.roomId, 'seats', String(targetSeat)), {
     roomId: params.roomId,
     seatIndex: targetSeat,
     uid: params.request.uid,
-    username: params.request.username,
-    displayName: params.request.displayName,
-    avatarUrl: params.request.avatarUrl,
-    bigoId: params.request.bigoId,
-    familyRole: params.request.familyRole,
+    username: safeUsername,
+    displayName: safeDisplayName,
+    avatarUrl: safeAvatar,
+    bigoId: (params.request.bigoId || '').slice(0, 64),
+    familyRole: safeRole,
     isCameraOn: Boolean(params.enableCamera),
     isMicOn: true,
     joinedAt: serverTimestamp(),
@@ -358,6 +383,20 @@ export async function createLiveRoom(
     .toString(36)
     .slice(2, 7)}`;
 
+  const rawHostAvatar = (hostAccount.profilePicture || '').trim();
+  const safeHostAvatar =
+    rawHostAvatar.startsWith('https://') || rawHostAvatar.startsWith('data:image/')
+      ? rawHostAvatar.slice(0, 65536)
+      : '';
+  const rawCover = (options?.coverUrl || rawHostAvatar).trim();
+  const safeCover =
+    rawCover.startsWith('https://') || rawCover.startsWith('data:image/')
+      ? rawCover.slice(0, 131072)
+      : '';
+  const safeHostName =
+    (hostAccount.displayName || hostAccount.username || 'Host').trim().slice(0, 60) ||
+    'Host';
+
   const path = `liveRooms/${roomId}`;
   try {
     await setDoc(doc(db, 'liveRooms', roomId), {
@@ -365,13 +404,14 @@ export async function createLiveRoom(
       title: cleanTitle,
       roomType,
       hostUid: hostAccount.uid,
-      hostName: hostAccount.displayName.slice(0, 60),
-      hostAvatar: (hostAccount.profilePicture || '').slice(0, 65536),
+      hostName: safeHostName,
+      hostAvatar: safeHostAvatar,
       hostBigoId: (hostAccount.bigoId || '').slice(0, 64),
       maxSeats: clampedSeats,
+      lockedSeats: [],
       isRestricted: Boolean(isRestricted),
       isActive: true,
-      coverUrl: (options?.coverUrl || hostAccount.profilePicture || '').slice(0, 131072),
+      coverUrl: safeCover,
       category: (options?.category || 'Just Chatting').slice(0, 64),
       activeEventTitle: (options?.activeEventTitle || '').slice(0, 120),
       pkBattleId: '',
@@ -390,7 +430,7 @@ export async function updateLiveRoomMaxSeats(
   roomId: string,
   nextMaxSeats: number
 ): Promise<void> {
-  const clampedSeats = Math.max(1, Math.min(12, Math.round(nextMaxSeats)));
+  const clampedSeats = Math.max(0, Math.min(12, Math.round(nextMaxSeats)));
   const path = `liveRooms/${roomId}`;
   try {
     await updateDoc(doc(db, 'liveRooms', roomId), {
@@ -411,6 +451,47 @@ export async function updateLiveRoomMaxSeats(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export async function updateLiveRoomLockedSeats(
+  roomId: string,
+  lockedSeats: number[]
+): Promise<void> {
+  const cleaned = Array.from(
+    new Set(
+      lockedSeats
+        .map((n) => Math.round(Number(n)))
+        .filter((n) => Number.isInteger(n) && n >= 0 && n <= 11)
+    )
+  ).slice(0, 12);
+  const path = `liveRooms/${roomId}`;
+  try {
+    await updateDoc(doc(db, 'liveRooms', roomId), {
+      lockedSeats: cleaned,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fetchLiveRoomOccupiedSeats(
+  roomId: string
+): Promise<Set<number>> {
+  const occupied = new Set<number>();
+  if (!isFirebaseClientConfigured() || !roomId) return occupied;
+  try {
+    const snap = await getDocs(collection(db, 'liveRooms', roomId, 'seats'));
+    snap.forEach((d) => {
+      const idx = Number(d.data().seatIndex ?? Number(d.id));
+      if (Number.isInteger(idx) && idx >= 0 && idx <= 11) {
+        occupied.add(idx);
+      }
+    });
+  } catch {
+    // Return currently collected indices if transient error occurs
+  }
+  return occupied;
 }
 
 export async function endLiveRoom(roomId: string): Promise<void> {
@@ -463,16 +544,32 @@ export async function claimLiveRoomSeat(
     return;
   }
 
+  const rawAvatar = (account.profilePicture || '').trim();
+  const safeAvatar =
+    rawAvatar.startsWith('https://') || rawAvatar.startsWith('data:image/')
+      ? rawAvatar.slice(0, 65536)
+      : '';
+  const safeUsername =
+    (account.username || '').trim().slice(0, 32).length >= 2
+      ? (account.username || '').trim().slice(0, 32)
+      : 'member';
+  const safeDisplayName =
+    (account.displayName || '').trim().slice(0, 60) || safeUsername;
+  const safeRole =
+    (account.familyRole || '').trim().slice(0, 32).length >= 2
+      ? (account.familyRole || '').trim().slice(0, 32)
+      : 'Member';
+
   try {
     await setDoc(seatRef, {
       roomId,
       seatIndex,
       uid: account.uid,
-      username: account.username.slice(0, 32),
-      displayName: account.displayName.slice(0, 60),
-      avatarUrl: (account.profilePicture || '').slice(0, 65536),
+      username: safeUsername,
+      displayName: safeDisplayName,
+      avatarUrl: safeAvatar,
       bigoId: (account.bigoId || '').slice(0, 64),
-      familyRole: account.familyRole,
+      familyRole: safeRole,
       isCameraOn,
       isMicOn,
       joinedAt: serverTimestamp(),

@@ -1885,6 +1885,7 @@ export default function App() {
             events={events}
             pkBattles={pkBattles}
             members={communityMembers}
+            follows={follows}
             notifications={notifications}
             onNavigateWallet={() => switchSection('wallet')}
             onNavigateProfile={() => switchSection('profile')}

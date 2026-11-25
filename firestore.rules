@@ -88,25 +88,30 @@ service cloud.firestore {
         );
     }
 
+    function isAdminUserDoc() {
+      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return userData.get('accountStatus', '') == 'approved'
+        && userData.get('familyRole', '') in ['Owner', 'Head Founder', 'Founder', 'Manager'];
+    }
+
     function isAdmin() {
       return isBootstrappedAdmin() || (
         isSignedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'approved'
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.familyRole in ['Owner', 'Head Founder', 'Founder', 'Manager']
+        && isAdminUserDoc()
       );
     }
 
     function isApprovedMember() {
       return isSignedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'approved';
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accountStatus', '') == 'approved';
     }
 
     function isNotMuted() {
       return isSignedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isMuted == false;
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isMuted', false) == false;
     }
 
     // -------------------------------------------------------------------------
@@ -1008,7 +1013,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'title', 'roomType', 'hostUid', 'hostName',
-          'hostAvatar', 'hostBigoId', 'maxSeats', 'isRestricted',
+          'hostAvatar', 'hostBigoId', 'maxSeats', 'lockedSeats', 'isRestricted',
           'isActive', 'coverUrl', 'category', 'activeEventTitle',
           'pkBattleId', 'diamondScore', 'createdAt', 'updatedAt'
         ])
@@ -1020,6 +1025,7 @@ service cloud.firestore {
         && isValidImageString(data.hostAvatar, 65536)
         && data.hostBigoId is string && data.hostBigoId.size() <= 64
         && data.maxSeats is int && data.maxSeats >= 0 && data.maxSeats <= 12
+        && (!('lockedSeats' in data) || (data.lockedSeats is list && data.lockedSeats.size() <= 12))
         && data.isRestricted is bool
         && data.isActive is bool
         && (!('coverUrl' in data) || isValidImageString(data.coverUrl, 131072))
@@ -1057,6 +1063,23 @@ service cloud.firestore {
         && data.isMicOn is bool;
     }
 
+    function checkSeatRoomJoin(roomId, seatData) {
+      let roomData = get(/databases/$(database)/documents/liveRooms/$(roomId)).data;
+      return roomData.isActive == true
+        && seatData.seatIndex < roomData.maxSeats
+        && (!('lockedSeats' in roomData) || !(seatData.seatIndex in roomData.lockedSeats))
+        && seatData.uid != roomData.hostUid
+        && (
+          seatData.uid == request.auth.uid
+          || roomData.hostUid == request.auth.uid
+        );
+    }
+
+    function isValidSeatRoomJoin(roomId, seatData) {
+      return exists(/databases/$(database)/documents/liveRooms/$(roomId))
+        && checkSeatRoomJoin(roomId, seatData);
+    }
+
     match /liveRooms/{roomId} {
       allow get, list: if isApprovedMember() || isAdmin();
       allow create: if isValidId(roomId)
@@ -1074,8 +1097,13 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (
-            (isAdmin() || (isApprovedMember() && existing().hostUid == request.auth.uid))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'maxSeats', 'isActive', 'isRestricted', 'coverUrl', 'category', 'pkBattleId', 'diamondScore', 'updatedAt'])
+            isApprovedMember()
+            && existing().hostUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'maxSeats', 'lockedSeats', 'isActive', 'isRestricted', 'coverUrl', 'category', 'pkBattleId', 'diamondScore', 'updatedAt'])
+          )
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'isRestricted', 'updatedAt'])
           )
           || (
             isApprovedMember()
@@ -1095,14 +1123,7 @@ service cloud.firestore {
           && isValidLiveRoomSeat(incoming(), roomId, seatId)
           && incoming().joinedAt == request.time
           && incoming().updatedAt == request.time
-          && exists(/databases/$(database)/documents/liveRooms/$(roomId))
-          && get(/databases/$(database)/documents/liveRooms/$(roomId)).data.isActive == true
-          && incoming().seatIndex < get(/databases/$(database)/documents/liveRooms/$(roomId)).data.maxSeats
-          && incoming().uid != get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid
-          && (
-            incoming().uid == request.auth.uid
-            || get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
-          );
+          && isValidSeatRoomJoin(roomId, incoming());
         allow update: if isValidId(roomId)
           && isValidSeatId(seatId)
           && (isApprovedMember() || isAdmin())
