@@ -3,6 +3,7 @@ import {
   BeautyWebGLRenderer,
   acquireFaceLandmarker,
   extractFaceAnchors,
+  hasActiveFaceFeatures,
   type BeforeAfterMode,
   type FaceAnchors,
 } from '../beautyEngine';
@@ -67,7 +68,10 @@ export class LiveStreamMediaProcessor {
   private rafId = 0;
   private lastTs = 0;
   private lastDetectMs = 0;
-  private lastVideoTime = -1;
+  private lastDetectVideoTime = -1;
+  private lastDrawnVideoTime = -1;
+  private dirtySettings = true;
+  private landmarkerTimer: number | null = null;
   private disposed = false;
   private facingMode: 'user' | 'environment' = 'user';
   private settings: ProcessorVisualSettings;
@@ -78,6 +82,7 @@ export class LiveStreamMediaProcessor {
 
   updateSettings(next: ProcessorVisualSettings): void {
     this.settings = next;
+    this.dirtySettings = true;
     if (this.shouldUseFaceTracking() && !this.landmarkerRequested && !this.disposed) {
       this.requestLandmarker();
     }
@@ -91,9 +96,17 @@ export class LiveStreamMediaProcessor {
     return this.facingMode;
   }
 
+  private hasActiveOverlay(): boolean {
+    const { effectConfig, stickerConfig } = this.settings;
+    return (
+      (effectConfig.enabled && effectConfig.id !== 'none') ||
+      (stickerConfig.enabled && Boolean(stickerConfig.id))
+    );
+  }
+
   private shouldUseFaceTracking(): boolean {
     const { beautyFilter, effectConfig, stickerConfig } = this.settings;
-    if (beautyFilter.enabled) return true;
+    if (hasActiveFaceFeatures(beautyFilter)) return true;
     if (
       effectConfig.enabled &&
       (effectConfig.id === 'bunny_effects' ||
@@ -113,6 +126,7 @@ export class LiveStreamMediaProcessor {
       if (this.disposed) return;
       if (res.landmarker) {
         this.landmarker = res.landmarker;
+        this.dirtySettings = true;
       }
     });
   }
@@ -222,8 +236,14 @@ export class LiveStreamMediaProcessor {
       }
     }
 
-    if (this.shouldUseFaceTracking()) {
-      this.requestLandmarker();
+    if (this.shouldUseFaceTracking() && !this.landmarkerRequested) {
+      if (this.landmarkerTimer !== null) {
+        window.clearTimeout(this.landmarkerTimer);
+      }
+      this.landmarkerTimer = window.setTimeout(() => {
+        this.landmarkerTimer = null;
+        this.requestLandmarker();
+      }, 350);
     }
 
     if (!this.outputStream) {
@@ -306,22 +326,31 @@ export class LiveStreamMediaProcessor {
       }
     }
 
-    // Throttle MediaPipe landmark inference to ~18fps to save battery on Android
+    // Throttle MediaPipe landmark inference to ~14fps to save CPU/GPU on mobile
     if (
       this.landmarker &&
       this.shouldUseFaceTracking() &&
-      now - this.lastDetectMs >= 55 &&
-      video.currentTime !== this.lastVideoTime
+      now - this.lastDetectMs >= 75 &&
+      video.currentTime !== this.lastDetectVideoTime
     ) {
       this.lastDetectMs = now;
-      this.lastVideoTime = video.currentTime;
+      this.lastDetectVideoTime = video.currentTime;
       try {
         const res = this.landmarker.detectForVideo(video, now);
         this.anchors = extractFaceAnchors(res.faceLandmarks?.[0], this.anchors);
+        this.dirtySettings = true;
       } catch {
         // Keep last smoothed anchors silently
       }
     }
+
+    const hasOverlay = this.hasActiveOverlay();
+    const hasNewVideoFrame = video.currentTime !== this.lastDrawnVideoTime;
+    if (!hasNewVideoFrame && !this.dirtySettings && !hasOverlay) {
+      return;
+    }
+    this.lastDrawnVideoTime = video.currentTime;
+    this.dirtySettings = false;
 
     const { beautyFilter, effectConfig, stickerConfig, filterCss, beforeAfterMode, splitPosition } =
       this.settings;
@@ -375,29 +404,35 @@ export class LiveStreamMediaProcessor {
       ctx.restore();
     }
 
-    // 2. Canvas Effects + Face-Tracked Stickers baked into the broadcast track
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    drawEffectsAndStickerFrame({
-      ctx,
-      width: w,
-      height: h,
-      dt,
-      timeSec: tSec,
-      effectConfig,
-      stickerConfig,
-      anchors: this.anchors,
-      videoAspect,
-      mirror: false,
-      particles: this.particles,
-      reduceMotion: false,
-    });
-    ctx.restore();
+    // 2. Canvas Effects + Face-Tracked Stickers baked into the broadcast track (only when active)
+    if (hasOverlay) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      drawEffectsAndStickerFrame({
+        ctx,
+        width: w,
+        height: h,
+        dt,
+        timeSec: tSec,
+        effectConfig,
+        stickerConfig,
+        anchors: this.anchors,
+        videoAspect,
+        mirror: false,
+        particles: this.particles,
+        reduceMotion: false,
+      });
+      ctx.restore();
+    }
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.landmarkerTimer !== null) {
+      window.clearTimeout(this.landmarkerTimer);
+      this.landmarkerTimer = null;
+    }
     if (this.rafId) {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = 0;

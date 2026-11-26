@@ -66,11 +66,14 @@ export default defineConfig(() => {
             'apple-touch-icon.png',
             'assets/optimized/*.webp',
           ],
+          globIgnores: ['mediapipe/**'],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [
             /^\/api\//,
             /^\/__/,
+            /^\/mediapipe\//,
+            /\.(?:wasm|task)$/i,
             /^\/offline\.html$/,
             /^\/version\.json$/,
           ],
@@ -128,6 +131,39 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      {
+        name: 'ensure-mediapipe-wasm-assets',
+        buildStart() {
+          const srcDir = path.resolve(
+            import.meta.dirname,
+            'node_modules/@mediapipe/tasks-vision/wasm'
+          );
+          const destDir = path.resolve(import.meta.dirname, 'public/mediapipe/wasm');
+          if (!fs.existsSync(srcDir)) {
+            return;
+          }
+          fs.mkdirSync(destDir, { recursive: true });
+          for (const file of fs.readdirSync(srcDir)) {
+            const srcFile = path.join(srcDir, file);
+            const destFile = path.join(destDir, file);
+            if (
+              fs.statSync(srcFile).isFile() &&
+              (!fs.existsSync(destFile) ||
+                fs.statSync(destFile).size !== fs.statSync(srcFile).size)
+            ) {
+              fs.copyFileSync(srcFile, destFile);
+            }
+          }
+        },
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url && req.url.split('?')[0].endsWith('.wasm')) {
+              res.setHeader('Content-Type', 'application/wasm');
+            }
+            next();
+          });
+        },
+      },
       {
         name: 'serve-project-zip-in-dev',
         configureServer(server) {

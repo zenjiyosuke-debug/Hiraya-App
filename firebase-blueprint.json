@@ -72,6 +72,24 @@
         "notificationPrefs": { "type": "object" },
         "fcmTokens": { "type": "array" },
         "blockedUids": { "type": "array" },
+        "vipLevel": { "type": "integer" },
+        "userLevel": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "isVerifiedBadge": { "type": "boolean" },
+        "isCreatorBadge": { "type": "boolean" },
+        "country": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "familyName": { "type": "string", "maxLength": 40 },
+        "gender": { "type": "string", "maxLength": 32 },
+        "age": { "type": "integer" },
+        "height": { "type": "string", "maxLength": 32 },
+        "weight": { "type": "string", "maxLength": 32 },
+        "hobbies": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 40 },
+          "maxItems": 12
+        },
+        "privacyPrefs": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "lastActive": { "type": "string", "format": "date-time" }
@@ -117,6 +135,23 @@
         "isMuted": { "type": "boolean" },
         "socialLinks": { "type": "object" },
         "isOnline": { "type": "boolean" },
+        "vipLevel": { "type": "integer" },
+        "userLevel": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "isVerifiedBadge": { "type": "boolean" },
+        "isCreatorBadge": { "type": "boolean" },
+        "country": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "familyName": { "type": "string", "maxLength": 40 },
+        "gender": { "type": "string", "maxLength": 32 },
+        "age": { "type": "integer" },
+        "height": { "type": "string", "maxLength": 32 },
+        "weight": { "type": "string", "maxLength": 32 },
+        "hobbies": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 40 },
+          "maxItems": 12
+        },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "lastActive": { "type": "string", "format": "date-time" }
@@ -485,6 +520,12 @@
         "diamondScore": { "type": "integer" },
         "heartCount": { "type": "integer" },
         "peakViewers": { "type": "integer" },
+        "adminIds": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 128 },
+          "maxItems": 20
+        },
+        "hostNetworkStatus": { "type": "string", "enum": ["stable", "weak", "connecting"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -516,6 +557,7 @@
         "familyRole": { "type": "string", "maxLength": 32 },
         "isCameraOn": { "type": "boolean" },
         "isMicOn": { "type": "boolean" },
+        "networkStatus": { "type": "string", "enum": ["stable", "weak", "connecting"] },
         "joinedAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -543,6 +585,7 @@
         "avatarUrl": { "type": "string", "maxLength": 65536 },
         "bigoId": { "type": "string", "maxLength": 64 },
         "familyRole": { "type": "string", "maxLength": 32 },
+        "familyName": { "type": "string", "maxLength": 40 },
         "userLevel": { "type": "integer" },
         "vipLevel": { "type": "integer" },
         "isVerifiedBadge": { "type": "boolean" },

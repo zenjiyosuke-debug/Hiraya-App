@@ -116,6 +116,14 @@ export function mapUserDocToAccount(
     isCreatorBadge: Boolean(data.isCreatorBadge),
     country: typeof data.country === 'string' ? data.country : 'Philippines',
     city: typeof data.city === 'string' ? data.city : '',
+    familyName: typeof data.familyName === 'string' ? data.familyName : '',
+    gender: typeof data.gender === 'string' ? data.gender : '',
+    age: typeof data.age === 'number' ? data.age : undefined,
+    height: typeof data.height === 'string' ? data.height : '',
+    weight: typeof data.weight === 'string' ? data.weight : '',
+    hobbies: Array.isArray(data.hobbies)
+      ? data.hobbies.filter((h): h is string => typeof h === 'string')
+      : [],
     privacyPrefs: {
       showOnlineStatus: privRaw.showOnlineStatus !== false,
       allowDmsFromEveryone: privRaw.allowDmsFromEveryone !== false,

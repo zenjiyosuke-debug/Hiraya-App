@@ -226,19 +226,47 @@ export function subscribeWebsiteVisits(
   onUpdate: (count: number) => void,
   onError?: (err: Error) => void
 ): () => void {
-  if (!isFirebaseClientConfigured()) {
+  if (!isFirebaseClientConfigured() || typeof window === 'undefined') {
     onUpdate(0);
     return () => {};
   }
 
-  return onSnapshot(
-    doc(db, 'siteStats', STATS_DOC_ID),
-    (snap) => {
-      const total = snap.exists() ? snap.data().totalVisits : 0;
-      onUpdate(typeof total === 'number' ? total : 0);
-    },
-    (err) => {
-      if (onError) onError(err);
+  let disposed = false;
+  let unsubSnapshot: (() => void) | null = null;
+  let onlineListenerAdded = false;
+
+  const attach = () => {
+    if (disposed || unsubSnapshot) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    unsubSnapshot = onSnapshot(
+      doc(db, 'siteStats', STATS_DOC_ID),
+      (snap) => {
+        const total = snap.exists() ? snap.data().totalVisits : 0;
+        onUpdate(typeof total === 'number' ? total : 0);
+      },
+      (err) => {
+        if (onError) onError(err);
+      }
+    );
+  };
+
+  const onOnline = () => {
+    attach();
+  };
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    window.addEventListener('online', onOnline);
+    onlineListenerAdded = true;
+  } else {
+    attach();
+  }
+
+  return () => {
+    disposed = true;
+    if (onlineListenerAdded) {
+      window.removeEventListener('online', onOnline);
     }
-  );
+    unsubSnapshot?.();
+    unsubSnapshot = null;
+  };
 }

@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -46,6 +47,7 @@ import {
   acquireFaceLandmarker,
   BeautyWebGLRenderer,
   extractFaceAnchors,
+  hasActiveFaceFeatures,
   type BeforeAfterMode,
   type FaceAnchors,
   type LandmarkerStatus,
@@ -166,7 +168,7 @@ interface LiveSetupStudioProps {
   onNavigateNotification?: (section: string, targetId?: string) => void;
 }
 
-export function LiveSetupStudio({
+export const LiveSetupStudio = memo(function LiveSetupStudio({
   myAccount,
   wallet,
   events,
@@ -302,9 +304,29 @@ export function LiveSetupStudio({
   beforeAfterRef.current = beforeAfterMode;
   const facingModeRef = useRef(previewFacingMode);
   facingModeRef.current = previewFacingMode;
+  const dirtyRenderRef = useRef(true);
+  const needsFaceTracking = useMemo(() => {
+    if (hasActiveFaceFeatures(effectiveBeauty)) return true;
+    if (
+      effectConfig.enabled &&
+      (effectConfig.id === 'bunny_effects' ||
+        effectConfig.id === 'cat_effects' ||
+        effectConfig.id === 'fantasy_effects')
+    ) {
+      return true;
+    }
+    if (stickerConfig.enabled && Boolean(stickerConfig.id)) return true;
+    return false;
+  }, [effectiveBeauty, effectConfig, stickerConfig]);
+  const needsFaceTrackingRef = useRef(needsFaceTracking);
+  needsFaceTrackingRef.current = needsFaceTracking;
 
   const normalizedTabType: LiveRoomType =
     roomType === 'video' || roomType === 'camera' ? 'multi_guest' : roomType;
+
+  useEffect(() => {
+    dirtyRenderRef.current = true;
+  }, [effectiveBeauty, beforeAfterMode, previewFacingMode, normalizedTabType]);
 
   const activeMeta =
     STUDIO_TABS.find((t) => t.id === normalizedTabType) ?? STUDIO_TABS[0];
@@ -409,17 +431,36 @@ export function LiveSetupStudio({
     let landmarkerRef: Awaited<
       ReturnType<typeof acquireFaceLandmarker>
     >['landmarker'] = null;
+    let landmarkerRequested = false;
+    let deferTimer: number | null = null;
     let lastDetectTs = 0;
-    let lastVideoTime = -1;
+    let lastDetectVideoTime = -1;
+    let lastDrawnVideoTime = -1;
+    let cachedWidth = 0;
+    let cachedHeight = 0;
+    let resizeObserver: ResizeObserver | null = null;
 
-    setLandmarkerStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
-    acquireFaceLandmarker().then((res) => {
-      if (cancelled) return;
-      landmarkerRef = res.landmarker;
-      setLandmarkerStatus(res.status);
-    });
+    const triggerLandmarkerLoad = () => {
+      if (landmarkerRequested || cancelled) return;
+      landmarkerRequested = true;
+      setLandmarkerStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
+      acquireFaceLandmarker().then((res) => {
+        if (cancelled) return;
+        landmarkerRef = res.landmarker;
+        setLandmarkerStatus(res.status);
+        dirtyRenderRef.current = true;
+      });
+    };
+
+    if (needsFaceTrackingRef.current) {
+      deferTimer = window.setTimeout(triggerLandmarkerLoad, 350);
+    }
 
     const webglCanvas = beautyCanvasRef.current;
+    const activeCanvas = webglCanvas && !webglUnavailable
+      ? webglCanvas
+      : fallback2dCanvasRef.current;
+
     if (webglCanvas && !webglUnavailable) {
       try {
         renderer = new BeautyWebGLRenderer(webglCanvas);
@@ -427,6 +468,36 @@ export function LiveSetupStudio({
         setWebglUnavailable(true);
       }
     }
+
+    if (activeCanvas) {
+      cachedWidth = activeCanvas.clientWidth;
+      cachedHeight = activeCanvas.clientHeight;
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          cachedWidth = entry.contentRect.width;
+          cachedHeight = entry.contentRect.height;
+          dirtyRenderRef.current = true;
+        });
+        resizeObserver.observe(activeCanvas);
+      }
+    }
+
+    const computeBackingSize = (cssW: number, cssH: number): [number, number] => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
+      let w = Math.max(2, Math.round(cssW * dpr));
+      let h = Math.max(2, Math.round(cssH * dpr));
+      const maxDim = Math.max(w, h);
+      if (maxDim > 720) {
+        const scale = 720 / maxDim;
+        w = Math.max(2, Math.round(w * scale));
+        h = Math.max(2, Math.round(h * scale));
+      }
+      return [w, h];
+    };
+
+    dirtyRenderRef.current = true;
 
     const renderFrame = (now: number) => {
       if (cancelled) return;
@@ -439,84 +510,102 @@ export function LiveSetupStudio({
           setVideoAspect(nextAspect);
         }
 
-        // Run MediaPipe FaceLandmarker at ~24fps on new video frames
+        if (needsFaceTrackingRef.current && !landmarkerRequested) {
+          triggerLandmarkerLoad();
+        }
+
+        // Run MediaPipe FaceLandmarker at ~14fps on new video frames only when needed
         if (
           landmarkerRef &&
-          now - lastDetectTs > 42 &&
-          video.currentTime !== lastVideoTime
+          needsFaceTrackingRef.current &&
+          now - lastDetectTs >= 75 &&
+          video.currentTime !== lastDetectVideoTime
         ) {
           lastDetectTs = now;
-          lastVideoTime = video.currentTime;
+          lastDetectVideoTime = video.currentTime;
           try {
             const result = landmarkerRef.detectForVideo(video, now);
             anchorsRef.current = extractFaceAnchors(
               result.faceLandmarks?.[0],
               anchorsRef.current
             );
+            dirtyRenderRef.current = true;
           } catch {
             // keep previous anchors gracefully
           }
         }
 
-        const mirror = facingModeRef.current === 'user';
+        const hasNewVideoFrame = video.currentTime !== lastDrawnVideoTime;
+        if (hasNewVideoFrame || dirtyRenderRef.current) {
+          lastDrawnVideoTime = video.currentTime;
+          dirtyRenderRef.current = false;
+          const mirror = facingModeRef.current === 'user';
 
-        if (renderer && beautyCanvasRef.current) {
-          const canvas = beautyCanvasRef.current;
-          const rect = canvas.getBoundingClientRect();
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          const targetW = Math.max(2, Math.round(rect.width * dpr));
-          const targetH = Math.max(2, Math.round(rect.height * dpr));
-          if (canvas.width !== targetW || canvas.height !== targetH) {
-            canvas.width = targetW;
-            canvas.height = targetH;
-          }
-          renderer.render(
-            video,
-            targetW,
-            targetH,
-            mirror,
-            liveBeautyRef.current,
-            anchorsRef.current,
-            beforeAfterRef.current,
-            0.5
-          );
-        } else if (fallback2dCanvasRef.current) {
-          const c2d = fallback2dCanvasRef.current;
-          const ctx2d = c2d.getContext('2d');
-          const rect = c2d.getBoundingClientRect();
-          const targetW = Math.max(2, Math.round(rect.width));
-          const targetH = Math.max(2, Math.round(rect.height));
-          if (c2d.width !== targetW || c2d.height !== targetH) {
-            c2d.width = targetW;
-            c2d.height = targetH;
-          }
-          if (ctx2d) {
-            ctx2d.save();
-            const cssFilter =
-              beforeAfterRef.current === 'original'
-                ? 'none'
-                : buildLegacyFilterCss(liveBeautyRef.current);
-            ctx2d.filter = cssFilter;
-            if (mirror) {
-              ctx2d.translate(targetW, 0);
-              ctx2d.scale(-1, 1);
+          if (renderer && beautyCanvasRef.current) {
+            const canvas = beautyCanvasRef.current;
+            if (cachedWidth <= 0 || cachedHeight <= 0) {
+              const rect = canvas.getBoundingClientRect();
+              cachedWidth = rect.width;
+              cachedHeight = rect.height;
             }
-            // Cover crop
-            const vAsp = video.videoWidth / video.videoHeight;
-            const cAsp = targetW / targetH;
-            let dw = targetW;
-            let dh = targetH;
-            let dx = 0;
-            let dy = 0;
-            if (cAsp > vAsp) {
-              dh = targetW / vAsp;
-              dy = (targetH - dh) * 0.5;
-            } else {
-              dw = targetH * vAsp;
-              dx = (targetW - dw) * 0.5;
+            const [targetW, targetH] = computeBackingSize(cachedWidth, cachedHeight);
+            if (canvas.width !== targetW || canvas.height !== targetH) {
+              canvas.width = targetW;
+              canvas.height = targetH;
             }
-            ctx2d.drawImage(video, dx, dy, dw, dh);
-            ctx2d.restore();
+            renderer.render(
+              video,
+              targetW,
+              targetH,
+              mirror,
+              liveBeautyRef.current,
+              anchorsRef.current,
+              beforeAfterRef.current,
+              0.5
+            );
+          } else if (fallback2dCanvasRef.current) {
+            const c2d = fallback2dCanvasRef.current;
+            const ctx2d = c2d.getContext('2d');
+            if (cachedWidth <= 0 || cachedHeight <= 0) {
+              const rect = c2d.getBoundingClientRect();
+              cachedWidth = rect.width;
+              cachedHeight = rect.height;
+            }
+            const targetW = Math.max(2, Math.round(cachedWidth));
+            const targetH = Math.max(2, Math.round(cachedHeight));
+            if (c2d.width !== targetW || c2d.height !== targetH) {
+              c2d.width = targetW;
+              c2d.height = targetH;
+            }
+            if (ctx2d) {
+              ctx2d.save();
+              const cssFilter =
+                beforeAfterRef.current === 'original'
+                  ? 'none'
+                  : buildLegacyFilterCss(liveBeautyRef.current);
+              if (cssFilter !== 'none') {
+                ctx2d.filter = cssFilter;
+              }
+              if (mirror) {
+                ctx2d.translate(targetW, 0);
+                ctx2d.scale(-1, 1);
+              }
+              const vAsp = video.videoWidth / video.videoHeight;
+              const cAsp = targetW / targetH;
+              let dw = targetW;
+              let dh = targetH;
+              let dx = 0;
+              let dy = 0;
+              if (cAsp > vAsp) {
+                dh = targetW / vAsp;
+                dy = (targetH - dh) * 0.5;
+              } else {
+                dw = targetH * vAsp;
+                dx = (targetW - dw) * 0.5;
+              }
+              ctx2d.drawImage(video, dx, dy, dw, dh);
+              ctx2d.restore();
+            }
           }
         }
       }
@@ -528,7 +617,9 @@ export function LiveSetupStudio({
 
     return () => {
       cancelled = true;
+      if (deferTimer !== null) window.clearTimeout(deferTimer);
       if (rafId) window.cancelAnimationFrame(rafId);
+      if (resizeObserver) resizeObserver.disconnect();
       if (renderer) renderer.dispose();
     };
   }, [needsCameraCanvas, normalizedTabType, previewVideoRef, webglUnavailable]);
@@ -1628,4 +1719,4 @@ export function LiveSetupStudio({
       </div>
     </div>
   );
-}
+});

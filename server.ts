@@ -148,8 +148,25 @@ async function startServer() {
       }
       next();
     });
-    app.use(express.static(distDir, { maxAge: '1y', index: false }));
-    app.get('*', (_req, res) => {
+    app.use(
+      express.static(distDir, {
+        maxAge: '1y',
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.wasm')) {
+            res.setHeader('Content-Type', 'application/wasm');
+          }
+        },
+      })
+    );
+    app.get('*', (req, res) => {
+      if (
+        req.path.startsWith('/mediapipe/') ||
+        /\.(?:wasm|task|js|css|map|png|jpe?g|webp|svg|ico|woff2?)$/i.test(req.path)
+      ) {
+        res.status(404).end();
+        return;
+      }
       const indexHtml = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtml)) {
         res.setHeader('Cache-Control', 'no-cache');

@@ -26,8 +26,10 @@ import {
   Minimize2,
   Music,
   RotateCcw,
+  Search,
   Settings,
   Share2,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Sticker,
@@ -48,7 +50,9 @@ import {
 import type {
   LiveRoom,
   LiveRoomSeat,
+  LiveRoomViewer,
   LiveSeatRequest,
+  MemberDirectoryProfile,
   UserAccount,
 } from '../../../types/community';
 import type { BeforeAfterMode } from '../beautyEngine';
@@ -81,6 +85,7 @@ import { LIVE_AMBIENT_TRACKS, type LiveAmbientTrack } from '../../../utils/liveS
 export type ThreeLineMenuTab =
   | 'hub'
   | 'guests'
+  | 'make_admin'
   | 'background'
   | 'filter'
   | 'effects'
@@ -106,6 +111,9 @@ interface ThreeLineMenuSheetProps {
   audioPlaybackBlocked: boolean;
   seats: LiveRoomSeat[];
   seatRequests: LiveSeatRequest[];
+  viewers?: LiveRoomViewer[];
+  members?: MemberDirectoryProfile[];
+  togglingAdminUid?: string | null;
   lockedSeatsSet: Set<number>;
   updatingSeatCount: boolean;
   updatingLock: boolean;
@@ -134,6 +142,7 @@ interface ThreeLineMenuSheetProps {
   onToggleLockSeat: (seatIndex: number) => void;
   onTakeEmptySeat: (seatIndex: number) => void;
   onRequestPrivateSeat: () => void;
+  onToggleRoomAdmin?: (targetUid: string) => void | Promise<void>;
   onUpdateRoomDetails: (updates: {
     title?: string;
     category?: string;
@@ -161,6 +170,9 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   audioPlaybackBlocked,
   seats,
   seatRequests,
+  viewers = [],
+  members = [],
+  togglingAdminUid = null,
   lockedSeatsSet,
   updatingSeatCount,
   updatingLock,
@@ -187,6 +199,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   onToggleLockSeat,
   onTakeEmptySeat,
   onRequestPrivateSeat,
+  onToggleRoomAdmin,
   onUpdateRoomDetails,
   onToggleAmbientTrack,
   onOpenInviteModal,
@@ -194,6 +207,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   onMinimize,
 }: ThreeLineMenuSheetProps) {
   const [tab, setTab] = useState<ThreeLineMenuTab>(initialTab);
+  const [adminSearch, setAdminSearch] = useState('');
   const [bgCategory, setBgCategory] = useState<BackgroundCategoryId>('default');
   const [beautyCategory, setBeautyCategory] =
     useState<BeautyCategoryId>('presets');
@@ -220,6 +234,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   useEffect(() => {
     if (open) {
       setTab(initialTab);
+      setAdminSearch('');
       setPendingShrinkPreset(null);
       setDraftTitle(room.title);
       setDraftCategory(room.category || 'Just Chatting');
@@ -227,6 +242,67 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
       setSettingsMsg(null);
     }
   }, [open, initialTab, room.title, room.category, room.accessMode]);
+
+  const adminCandidates = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        uid: string;
+        displayName: string;
+        username: string;
+        avatarUrl: string;
+        isInRoom: boolean;
+      }
+    >();
+
+    for (const v of viewers) {
+      if (v.uid === room.hostUid) continue;
+      map.set(v.uid, {
+        uid: v.uid,
+        displayName: v.displayName,
+        username: v.username,
+        avatarUrl: v.avatarUrl,
+        isInRoom: true,
+      });
+    }
+    for (const s of seats) {
+      if (s.uid === room.hostUid) continue;
+      map.set(s.uid, {
+        uid: s.uid,
+        displayName: s.displayName,
+        username: s.username,
+        avatarUrl: s.avatarUrl,
+        isInRoom: true,
+      });
+    }
+    for (const m of members) {
+      if (m.uid === room.hostUid || map.has(m.uid)) continue;
+      map.set(m.uid, {
+        uid: m.uid,
+        displayName: m.displayName,
+        username: m.username,
+        avatarUrl: m.profilePicture,
+        isInRoom: false,
+      });
+    }
+
+    const adminSet = new Set(room.adminIds ?? []);
+    const q = adminSearch.trim().toLowerCase();
+    return Array.from(map.values())
+      .filter((c) =>
+        q
+          ? c.displayName.toLowerCase().includes(q) ||
+            c.username.toLowerCase().includes(q)
+          : true
+      )
+      .sort((a, b) => {
+        const aAdm = adminSet.has(a.uid) ? 1 : 0;
+        const bAdm = adminSet.has(b.uid) ? 1 : 0;
+        if (aAdm !== bAdm) return bAdm - aAdm;
+        if (a.isInRoom !== b.isInRoom) return a.isInRoom ? -1 : 1;
+        return a.displayName.localeCompare(b.displayName);
+      });
+  }, [viewers, seats, members, room.hostUid, room.adminIds, adminSearch]);
 
   const seatByIndex = useMemo(() => {
     const map = new Map<number, LiveRoomSeat>();
@@ -409,6 +485,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   const titleByTab: Record<ThreeLineMenuTab, string> = {
     hub: 'Live Menu & Controls',
     guests: `Guests & Requests (${seats.length}/${room.maxSeats})`,
+    make_admin: `Make Admin (${(room.adminIds ?? []).length})`,
     background: 'Stage Background',
     filter: 'Beauty & Filter',
     effects: 'Visual Effects',
@@ -697,6 +774,132 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   </button>
                 ) : (
                   <div />
+                )}
+              </div>
+
+              {/* Row 5 (Host Only): Make Admin + Minimize */}
+              {isHost && (
+                <div className="grid grid-cols-4 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTab('make_admin')}
+                    className="relative py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#F4D06F]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    {(room.adminIds?.length ?? 0) > 0 && (
+                      <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-[#F4D06F] flex items-center justify-center">
+                        {room.adminIds?.length}
+                      </span>
+                    )}
+                    <ShieldCheck size={16} className="text-[#F4D06F]" />
+                    <span className="text-[10px] font-bold">Make Admin</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onMinimize();
+                    }}
+                    className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Minimize2 size={16} className="text-[#F4D06F]" />
+                    <span className="text-[10px] font-bold">Minimize</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SUB-PANEL: MAKE ADMIN (HOST ONLY) */}
+          {tab === 'make_admin' && (
+            <div className="space-y-3">
+              <div className="rounded-2xl bg-[#1B0841] border border-[#F4D06F]/45 p-3 space-y-1">
+                <p className="text-xs font-extrabold text-[#FFF7D6] flex items-center gap-1.5">
+                  <ShieldCheck size={14} className="text-[#F4D06F]" />
+                  <span>Livestream Room Admins</span>
+                </p>
+                <p className="text-[11px] text-[#DDD6FE]">
+                  Appointed admins get an Admin badge in your livestream chat and can lock seats or manage guests.
+                </p>
+              </div>
+
+              <div className="relative">
+                <Search
+                  size={13}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#C4B5FD]"
+                />
+                <input
+                  type="search"
+                  value={adminSearch}
+                  onChange={(e) => setAdminSearch(e.target.value)}
+                  placeholder="Search viewers or members..."
+                  className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#0B0419] border border-[#7C3AED]/45 text-xs text-white placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
+                />
+              </div>
+
+              <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                {adminCandidates.length === 0 ? (
+                  <p className="text-center text-xs text-[#C4B5FD] py-6">
+                    No users matched your search.
+                  </p>
+                ) : (
+                  adminCandidates.map((cand) => {
+                    const isRoomAdmin = (room.adminIds ?? []).includes(cand.uid);
+                    const busy = togglingAdminUid === cand.uid;
+                    return (
+                      <div
+                        key={cand.uid}
+                        className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#0D0420] border border-white/10"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <img
+                            src={cand.avatarUrl || '/hiraya-emblem.svg'}
+                            alt={cand.displayName}
+                            className="w-8 h-8 rounded-full object-cover border border-[#C084FC]/50 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1">
+                              <span className="text-xs font-bold text-white truncate">
+                                {cand.displayName}
+                              </span>
+                              {isRoomAdmin && (
+                                <span className="px-1.5 py-0 rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-[#FFF7D6]">
+                                  Admin
+                                </span>
+                              )}
+                              {cand.isInRoom && (
+                                <span className="px-1.5 py-0 rounded-full bg-[#10B981]/20 text-[8.5px] font-bold text-[#6EE7B7]">
+                                  Live
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] text-[#C4B5FD] truncate">
+                              @{cand.username}
+                            </p>
+                          </div>
+                        </div>
+
+                        {onToggleRoomAdmin && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void onToggleRoomAdmin(cand.uid)}
+                            className={`px-2.5 h-7 rounded-full text-[10px] font-extrabold cursor-pointer shrink-0 disabled:opacity-50 ${
+                              isRoomAdmin
+                                ? 'bg-[#3A0C18] border border-[#F43F5E]/45 text-[#FDA4AF]'
+                                : 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white'
+                            }`}
+                          >
+                            {busy
+                              ? 'Saving...'
+                              : isRoomAdmin
+                                ? 'Remove Admin'
+                                : 'Make Admin'}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })
                 )}
               </div>
             </div>

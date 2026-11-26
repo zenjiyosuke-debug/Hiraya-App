@@ -121,6 +121,14 @@ function mapDirectoryDoc(
     isCreatorBadge: Boolean(data.isCreatorBadge),
     country: typeof data.country === 'string' ? data.country : 'Philippines',
     city: typeof data.city === 'string' ? data.city : '',
+    familyName: typeof data.familyName === 'string' ? data.familyName : '',
+    gender: typeof data.gender === 'string' ? data.gender : '',
+    age: typeof data.age === 'number' ? data.age : undefined,
+    height: typeof data.height === 'string' ? data.height : '',
+    weight: typeof data.weight === 'string' ? data.weight : '',
+    hobbies: Array.isArray(data.hobbies)
+      ? data.hobbies.filter((h): h is string => typeof h === 'string')
+      : [],
     createdAt: toTs(data.createdAt),
     updatedAt: toTs(data.updatedAt),
     lastActive: toTs(data.lastActive),
@@ -257,6 +265,12 @@ export interface OwnProfileUpdateInput {
   notificationPrefs: NotificationPrefs;
   country?: string;
   city?: string;
+  familyName?: string;
+  gender?: string;
+  age?: number | null;
+  height?: string;
+  weight?: string;
+  hobbies?: string[];
   privacyPrefs?: {
     showOnlineStatus: boolean;
     allowDmsFromEveryone: boolean;
@@ -324,6 +338,24 @@ export async function updateOwnMemberProfile(
   const coverPhoto = input.coverPhoto.slice(0, 204800);
   const country = (input.country ?? 'Philippines').trim().slice(0, 80);
   const city = (input.city ?? '').trim().slice(0, 80);
+  const familyName = (input.familyName ?? '').trim().slice(0, 40);
+  const gender = (input.gender ?? '').trim().slice(0, 32);
+  const rawAge = input.age;
+  const age =
+    typeof rawAge === 'number' && Number.isFinite(rawAge)
+      ? Math.max(0, Math.min(120, Math.round(rawAge)))
+      : 0;
+  const height = (input.height ?? '').trim().slice(0, 32);
+  const weight = (input.weight ?? '').trim().slice(0, 32);
+  const hobbies = Array.isArray(input.hobbies)
+    ? Array.from(
+        new Set(
+          input.hobbies
+            .map((h) => h.trim().slice(0, 40))
+            .filter((h) => h.length > 0)
+        )
+      ).slice(0, 12)
+    : [];
 
   const userPayload: Record<string, unknown> = {
     displayName,
@@ -335,6 +367,12 @@ export async function updateOwnMemberProfile(
     socialLinks: cleanSocials,
     country,
     city,
+    familyName,
+    gender,
+    age,
+    height,
+    weight,
+    hobbies,
     notificationPrefs: {
       groupChat: Boolean(input.notificationPrefs.groupChat),
       directMessages: Boolean(input.notificationPrefs.directMessages),
@@ -364,6 +402,12 @@ export async function updateOwnMemberProfile(
     socialLinks: cleanSocials,
     country,
     city,
+    familyName,
+    gender,
+    age,
+    height,
+    weight,
+    hobbies,
     updatedAt: serverTimestamp(),
   });
 

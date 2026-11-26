@@ -5,6 +5,46 @@ import {
 } from '@mediapipe/tasks-vision';
 import type { BeautyFilterConfig } from './liveSetupTypes';
 
+export function isBeautyFilterNeutral(beauty?: BeautyFilterConfig): boolean {
+  if (!beauty || !beauty.enabled) return true;
+  const v = beauty.values;
+  return (
+    v.skinSmoothing <= 0.5 &&
+    v.skinBrightness <= 0.5 &&
+    Math.abs(v.skinTone - 50) <= 0.5 &&
+    v.blemishRemoval <= 0.5 &&
+    v.softGlow <= 0.5 &&
+    !hasActiveFaceFeatures(beauty)
+  );
+}
+
+export function hasActiveFaceFeatures(beauty?: BeautyFilterConfig): boolean {
+  if (!beauty || !beauty.enabled) return false;
+  const v = beauty.values;
+  return (
+    v.faceSlimming > 0.5 ||
+    Math.abs(v.faceWidth - 50) > 0.5 ||
+    v.jawline > 0.5 ||
+    Math.abs(v.chinShape - 50) > 0.5 ||
+    v.cheekAdjustment > 0.5 ||
+    v.eyeEnlargement > 0.5 ||
+    Math.abs(v.eyeShape - 50) > 0.5 ||
+    v.eyeBrightness > 0.5 ||
+    v.eyebrowEnhancement > 0.5 ||
+    v.noseSlimming > 0.5 ||
+    Math.abs(v.noseShape - 50) > 0.5 ||
+    Math.abs(v.lipSize - 50) > 0.5 ||
+    Math.abs(v.lipShape - 50) > 0.5 ||
+    v.foundation > 0.5 ||
+    v.blush > 0.5 ||
+    v.eyeliner > 0.5 ||
+    v.eyeshadow > 0.5 ||
+    v.lipstick > 0.5 ||
+    v.naturalMakeup > 0.5 ||
+    v.glamourMakeup > 0.5
+  );
+}
+
 export interface Vec2 {
   x: number;
   y: number;
@@ -507,10 +547,9 @@ float ellipseMask(vec2 uv, vec2 center, vec2 radii, float feather) {
 void main() {
   // Reconstruct screen X in 0..1 regardless of mirror
   float screenX = uMirror > 0.5 ? (1.0 - vRawUv.x) : vRawUv.x;
-  vec3 rawSample = texture(uTex, vRawUv).rgb;
 
   if (uRawMode > 0.5) {
-    outColor = vec4(rawSample, 1.0);
+    outColor = vec4(texture(uTex, vRawUv).rgb, 1.0);
     return;
   }
 
@@ -519,7 +558,7 @@ void main() {
       outColor = vec4(0.96, 0.82, 0.44, 1.0);
       return;
     }
-    outColor = vec4(rawSample, 1.0);
+    outColor = vec4(texture(uTex, vRawUv).rgb, 1.0);
     return;
   }
   if (uSplitX >= 0.0 && abs(screenX - uSplitX) < 0.0035) {
@@ -530,30 +569,41 @@ void main() {
   vec3 center = texture(uTex, vUv).rgb;
   vec3 col = center;
 
-  // 1. Edge-preserving bilateral skin smoothing + blemish reduction
+  // 1. Adaptive edge-preserving bilateral skin smoothing + blemish reduction
   float smoothAmt = clamp(uSkinSmooth * 0.72 + uBlemish * 0.48 + uFoundation * 0.25, 0.0, 1.0);
   if (smoothAmt > 0.01) {
     vec2 stepUv = uTexelSize * (1.8 + smoothAmt * 2.2);
     vec3 sum = center;
     float wSum = 1.0;
-    float sigmaColor = 0.09 + smoothAmt * 0.14;
+    float invSigmaSq = 1.0 / pow(0.09 + smoothAmt * 0.14, 2.0);
 
-    vec2 offsets[8] = vec2[8](
-      vec2(-1.0, -1.0), vec2(0.0, -1.0), vec2(1.0, -1.0),
-      vec2(-1.0,  0.0),                  vec2(1.0,  0.0),
-      vec2(-1.0,  1.0), vec2(0.0,  1.0), vec2(1.0,  1.0)
+    vec2 diagOffsets[4] = vec2[4](
+      vec2(-1.0, -1.0), vec2(1.0, -1.0),
+      vec2(-1.0,  1.0), vec2(1.0,  1.0)
     );
-
-    for (int i = 0; i < 8; i++) {
-      vec3 s = texture(uTex, clamp(vUv + offsets[i] * stepUv, 0.001, 0.999)).rgb;
+    for (int i = 0; i < 4; i++) {
+      vec3 s = texture(uTex, clamp(vUv + diagOffsets[i] * stepUv, 0.001, 0.999)).rgb;
       float diff = dot(abs(s - center), vec3(0.3333));
-      float w = exp(-(diff * diff) / (sigmaColor * sigmaColor));
+      float w = exp(-(diff * diff) * invSigmaSq);
       sum += s * w;
       wSum += w;
     }
 
+    if (smoothAmt > 0.45) {
+      vec2 axisOffsets[4] = vec2[4](
+        vec2(0.0, -1.0), vec2(-1.0, 0.0),
+        vec2(1.0,  0.0), vec2( 0.0, 1.0)
+      );
+      for (int i = 0; i < 4; i++) {
+        vec3 s = texture(uTex, clamp(vUv + axisOffsets[i] * stepUv, 0.001, 0.999)).rgb;
+        float diff = dot(abs(s - center), vec3(0.3333));
+        float w = exp(-(diff * diff) * invSigmaSq);
+        sum += s * w;
+        wSum += w;
+      }
+    }
+
     vec3 blurred = sum / wSum;
-    // Detect skin-ish pixels slightly to prioritize skin over hair/background
     float skinLikelihood = smoothstep(0.02, 0.18, center.r - center.b * 0.55);
     float blendW = smoothAmt * mix(0.45, 0.82, skinLikelihood);
     col = mix(col, blurred, blendW);
@@ -890,7 +940,10 @@ export class BeautyWebGLRenderer {
     gl.uniform2f(u.uCoverScale, scaleX, scaleY);
     gl.uniform1f(u.uMirror, mirror ? 1 : 0);
 
-    const rawOnly = beforeAfter === 'original' || !beauty.enabled ? 1 : 0;
+    const rawOnly =
+      beforeAfter === 'original' || !beauty.enabled || isBeautyFilterNeutral(beauty)
+        ? 1
+        : 0;
     gl.uniform1f(u.uRawMode, rawOnly);
     gl.uniform1f(
       u.uSplitX,

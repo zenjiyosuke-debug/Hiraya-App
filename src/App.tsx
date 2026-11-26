@@ -712,6 +712,7 @@ export default function App() {
 
     let secondaryUnsubs: Array<() => void> = [];
     const deferredTimer = window.setTimeout(() => {
+      void import('./components/LiveRoomsSection');
       secondaryUnsubs = [
         subscribeGroupMessages(groupChatLimit, setGroupMessages, () => {}),
         subscribeLeadershipRoster(setLeadershipDocs, () => {}),
@@ -1897,6 +1898,7 @@ export default function App() {
             pkBattles={pkBattles}
             members={communityMembers}
             follows={follows}
+            giftTransactions={giftTransactions}
             notifications={notifications}
             onNavigateWallet={() => switchSection('wallet')}
             onNavigateProfile={() => switchSection('profile')}

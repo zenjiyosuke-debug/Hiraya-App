@@ -1,19 +1,24 @@
-import { memo, useEffect, useRef, useState, type FormEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDown,
+  Crown,
   Gem,
   Gift,
   Heart,
-  LogOut,
   Menu,
   Send,
+  ShieldCheck,
   Smile,
   Sparkles,
   Trophy,
   Users,
   X,
 } from 'lucide-react';
-import type { LiveRoom } from '../../../types/community';
+import type {
+  LiveRoom,
+  LiveRoomViewer,
+  MemberDirectoryProfile,
+} from '../../../types/community';
 
 export interface ActualLiveChatItem {
   id: string;
@@ -39,12 +44,13 @@ export interface PostLiveSummaryData {
 interface ActualLiveChatAndToolbarProps {
   room: LiveRoom;
   isHost: boolean;
-  isModerator: boolean;
   isSeatedGuest: boolean;
   canQuickJoinPublic: boolean;
   canRequestPrivate: boolean;
   hasPendingSeatRequest: boolean;
   messages: ActualLiveChatItem[];
+  members?: MemberDirectoryProfile[];
+  viewers?: LiveRoomViewer[];
   recentGiftToasts: Array<{
     key: string;
     sender: string;
@@ -60,12 +66,10 @@ interface ActualLiveChatAndToolbarProps {
     diamonds: number;
   } | null;
   floatingHearts: Array<{ id: string; drift: number; size: number }>;
-  heartCount: number;
   giftCountBadge: number;
   chatInput: string;
   emojiPickerOpen: boolean;
   quickReactions: readonly string[];
-  endingRoom: boolean;
   onChangeChatInput: (val: string) => void;
   onToggleEmojiPicker: () => void;
   onPickQuickEmoji: (emoji: string) => void;
@@ -73,19 +77,10 @@ interface ActualLiveChatAndToolbarProps {
   onOpenThreeLineMenu: () => void;
   onOpenGiftDrawer: () => void;
   onTapHeart: () => void;
-  onNavigateWallet?: () => void;
   onQuickJoinPublic: () => void;
   onRequestPrivateSeat: () => void;
   onStepDownSeat: () => void;
-  onRequestEndLive: () => void;
-  onLeaveRoom: () => void;
   onTapChatUser: (uid: string) => void;
-}
-
-function formatCompactCount(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-  return String(Math.max(0, n));
 }
 
 function formatDuration(totalSeconds: number): string {
@@ -100,21 +95,20 @@ function formatDuration(totalSeconds: number): string {
 export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   room,
   isHost,
-  isModerator,
   isSeatedGuest,
   canQuickJoinPublic,
   canRequestPrivate,
   hasPendingSeatRequest,
   messages,
+  members = [],
+  viewers = [],
   recentGiftToasts,
   floatingGiftBanner,
   floatingHearts,
-  heartCount,
   giftCountBadge,
   chatInput,
   emojiPickerOpen,
   quickReactions,
-  endingRoom,
   onChangeChatInput,
   onToggleEmojiPicker,
   onPickQuickEmoji,
@@ -122,12 +116,9 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   onOpenThreeLineMenu,
   onOpenGiftDrawer,
   onTapHeart,
-  onNavigateWallet,
   onQuickJoinPublic,
   onRequestPrivateSeat,
   onStepDownSeat,
-  onRequestEndLive,
-  onLeaveRoom,
   onTapChatUser,
 }: ActualLiveChatAndToolbarProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -135,6 +126,20 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   const [isScrolledUp, setIsScrolledUp] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const prevLenRef = useRef(messages.length);
+
+  const memberByUid = useMemo(() => {
+    const map = new Map<string, MemberDirectoryProfile>();
+    for (const m of members) map.set(m.uid, m);
+    return map;
+  }, [members]);
+
+  const viewerByUid = useMemo(() => {
+    const map = new Map<string, LiveRoomViewer>();
+    for (const v of viewers) map.set(v.uid, v);
+    return map;
+  }, [viewers]);
+
+  const adminUidSet = useMemo(() => new Set(room.adminIds ?? []), [room.adminIds]);
 
   const scrollToLatest = (smooth = true) => {
     endRef.current?.scrollIntoView({
@@ -152,7 +157,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
     if (isScrolledUp) {
       setUnreadCount((c) => c + (messages.length - prevLen));
     } else {
-      endRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
   }, [messages.length, isScrolledUp]);
 
@@ -167,11 +172,9 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
     }
   };
 
-  const canEndLive = isHost || isModerator;
-
   return (
-    <div className="relative z-20 shrink-0 px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 bg-gradient-to-t from-[#080217]/95 via-[#0F0428]/78 to-transparent space-y-1.5">
-      {/* Translucent Rising Comments + Gift Banner Row */}
+    <div className="relative z-20 shrink-0 px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 bg-gradient-to-t from-[#080217]/95 via-[#0F0428]/78 to-transparent space-y-1">
+      {/* Translucent Bottom-Anchored Comments + Right-Side Heart Tap Space */}
       <div className="relative flex items-end justify-between gap-2">
         <div className="min-w-0 flex-1 max-w-[78%] space-y-1 relative">
           {recentGiftToasts.length > 0 && (
@@ -179,7 +182,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               {recentGiftToasts.map((toast) => (
                 <div
                   key={toast.key}
-                  className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-[#1C0842]/75 backdrop-blur-md border border-[#C084FC]/35 max-w-full"
+                  className="hiraya-comment-in inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-[#1C0842]/75 backdrop-blur-md border border-[#C084FC]/35 max-w-full"
                 >
                   <div className="w-5 h-5 rounded-full bg-gradient-to-br from-[#A855F7] to-[#EC4899] flex items-center justify-center text-[9px] font-extrabold text-white shrink-0">
                     {toast.sender.charAt(0).toUpperCase()}
@@ -204,7 +207,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
           )}
 
           {floatingGiftBanner && recentGiftToasts.length === 0 && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/50 backdrop-blur-md border border-[#F4D06F]/30 text-[10px] font-semibold text-white max-w-full">
+            <div className="hiraya-comment-in inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/50 backdrop-blur-md border border-[#F4D06F]/30 text-[10px] font-semibold text-white max-w-full">
               <span>{floatingGiftBanner.giftIcon}</span>
               <span className="truncate">
                 {floatingGiftBanner.sender} → {floatingGiftBanner.receiver} (+
@@ -213,63 +216,109 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             </div>
           )}
 
-          {/* Chat Feed */}
+          {/* Chat Feed pushed flush to bottom; newest always lands at bottom with smooth fade-in */}
           <div
             ref={scrollRef}
             onScroll={handleScroll}
-            className="max-h-24 sm:max-h-28 overflow-y-auto space-y-1 pr-1 no-scrollbar"
+            className="max-h-28 sm:max-h-32 overflow-y-auto flex flex-col justify-end pr-1 no-scrollbar"
           >
-            {messages.length === 0 ? (
-              <div className="px-2.5 py-1 rounded-2xl bg-black/35 backdrop-blur-xs text-[10.5px] text-white/90 inline-block">
-                Welcome to <strong className="text-[#F4D06F]">{room.title}</strong>!
-              </div>
-            ) : (
-              messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className="flex items-start text-[10.5px] leading-tight animate-[fadeIn_160ms_ease-out]"
-                >
-                  <button
-                    type="button"
-                    onClick={() => msg.uid && onTapChatUser(msg.uid)}
-                    className={`inline-flex items-start gap-1.5 px-2 py-1 rounded-2xl max-w-full text-left cursor-pointer ${
-                      msg.type === 'gift'
-                        ? 'bg-[#2E1058]/60 backdrop-blur-xs border border-[#C084FC]/35'
-                        : 'bg-black/38 backdrop-blur-xs border border-white/10'
-                    }`}
-                  >
-                    <img
-                      src={msg.avatar || '/hiraya-emblem.svg'}
-                      alt={msg.name}
-                      className="w-4 h-4 rounded-full object-cover shrink-0 mt-0.5 border border-white/25"
-                    />
-                    <div className="min-w-0">
-                      <span className="font-semibold text-[#F4D06F] mr-1">
-                        {msg.name}
-                        {msg.uid === room.hostUid ? ' 👑 Host' : ''}:
-                      </span>
-                      <span
-                        className={
-                          msg.type === 'reaction'
-                            ? 'text-sm leading-none'
-                            : msg.type === 'join'
-                            ? 'text-[#34D399]'
-                            : msg.type === 'gift'
-                            ? 'text-[#FFF7D6] font-semibold'
-                            : 'text-white/95 break-words'
-                        }
-                      >
-                        {msg.text}
-                      </span>
-                    </div>
-                  </button>
+            <div className="space-y-1">
+              {messages.length === 0 ? (
+                <div className="px-2.5 py-1 rounded-2xl bg-black/35 backdrop-blur-xs text-[10.5px] text-white/90 inline-block">
+                  Welcome to <strong className="text-[#F4D06F]">{room.title}</strong>!
                 </div>
-              ))
-            )}
-            <div ref={endRef} />
+              ) : (
+                messages.map((msg) => {
+                  const member = msg.uid ? memberByUid.get(msg.uid) : undefined;
+                  const viewer = msg.uid ? viewerByUid.get(msg.uid) : undefined;
+                  const isRoomHost = Boolean(msg.uid && msg.uid === room.hostUid);
+                  const isRoomAdmin = Boolean(msg.uid && adminUidSet.has(msg.uid));
+                  const level = member?.userLevel ?? viewer?.userLevel;
+                  const vip = member?.vipLevel ?? viewer?.vipLevel ?? 0;
+                  const famName = (member?.familyName ?? viewer?.familyName ?? '').trim();
+                  const roleLabel = (member?.familyRole ?? viewer?.familyRole ?? msg.role ?? '').trim();
+                  const famBadge =
+                    famName ||
+                    (roleLabel && roleLabel !== 'Member' && roleLabel !== 'Viewer'
+                      ? roleLabel
+                      : '');
+
+                  return (
+                    <div
+                      key={msg.id}
+                      className="hiraya-comment-in flex items-start text-[10.5px] leading-tight"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => msg.uid && onTapChatUser(msg.uid)}
+                        className={`inline-flex items-start gap-1.5 px-2 py-1 rounded-2xl max-w-full text-left cursor-pointer ${
+                          msg.type === 'gift'
+                            ? 'bg-[#2E1058]/60 backdrop-blur-xs border border-[#C084FC]/35'
+                            : 'bg-black/42 backdrop-blur-xs border border-white/10'
+                        }`}
+                      >
+                        <img
+                          src={msg.avatar || '/hiraya-emblem.svg'}
+                          alt={msg.name}
+                          className="w-4 h-4 rounded-full object-cover shrink-0 mt-0.5 border border-white/25"
+                        />
+                        <div className="min-w-0 leading-snug">
+                          {/* Conditional User Badges (Only show badges the user actually owns) */}
+                          <span className="inline-flex items-center flex-wrap gap-1 mr-1 align-middle">
+                            {isRoomHost && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-[8.5px] font-extrabold text-white">
+                                <Crown size={8} className="text-[#F4D06F]" />
+                                Host
+                              </span>
+                            )}
+                            {!isRoomHost && isRoomAdmin && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full bg-[#7C3AED] border border-[#F4D06F]/55 text-[8.5px] font-extrabold text-[#FFF7D6]">
+                                <ShieldCheck size={8} className="text-[#F4D06F]" />
+                                Admin
+                              </span>
+                            )}
+                            {typeof level === 'number' && level > 0 && (
+                              <span className="px-1.5 py-0 rounded-full bg-[#24104A] border border-[#C084FC]/45 text-[8.5px] font-bold text-[#E9D5FF] tabular-nums">
+                                Lv.{level}
+                              </span>
+                            )}
+                            {famBadge && (
+                              <span className="px-1.5 py-0 rounded-full bg-[#1B123A] border border-[#34D399]/50 text-[8.5px] font-bold text-[#6EE7B7]">
+                                {famBadge}
+                              </span>
+                            )}
+                            {vip > 0 && (
+                              <span className="px-1.5 py-0 rounded-full bg-gradient-to-r from-[#F59E0B] to-[#F4D06F] text-[8.5px] font-extrabold text-[#1A0836] tabular-nums">
+                                VIP {vip}
+                              </span>
+                            )}
+                            <span className="font-bold text-[#F4D06F]">
+                              {msg.name}:
+                            </span>
+                          </span>
+                          <span
+                            className={
+                              msg.type === 'reaction'
+                                ? 'text-sm leading-none'
+                                : msg.type === 'join'
+                                  ? 'text-[#34D399]'
+                                  : msg.type === 'gift'
+                                    ? 'text-[#FFF7D6] font-semibold'
+                                    : 'text-white/95 break-words'
+                            }
+                          >
+                            {msg.text}
+                          </span>
+                        </div>
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={endRef} />
+            </div>
           </div>
 
-          {/* New Messages Scroll-to-Latest Pill */}
           {isScrolledUp && unreadCount > 0 && (
             <button
               type="button"
@@ -277,31 +326,33 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               className="absolute bottom-1 left-0 z-10 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-[10px] font-bold text-white shadow-lg cursor-pointer"
             >
               <ArrowDown size={10} />
-              <span>New Messages ({unreadCount})</span>
+              <span>New ({unreadCount})</span>
             </button>
           )}
         </div>
 
-        {/* Floating Hearts Layer anchored above Heart button side */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none relative w-12 h-24 overflow-visible shrink-0"
+        {/* Open Right-Side Tap Area for Heart Likes + Floating Hearts */}
+        <button
+          type="button"
+          onClick={onTapHeart}
+          aria-label="Tap right side to send heart like"
+          className="relative w-16 h-28 shrink-0 flex items-end justify-end cursor-pointer bg-transparent focus:outline-none"
         >
           {floatingHearts.map((fh) => (
             <span
               key={fh.id}
               style={{ '--heart-drift': `${fh.drift}px` } as Record<string, string>}
-              className="hiraya-float-heart absolute bottom-0 left-1/2 -translate-x-1/2 text-[#C084FC] drop-shadow-[0_0_8px_rgba(192,132,252,0.85)]"
+              className="hiraya-float-heart pointer-events-none absolute bottom-1 right-2 text-[#C084FC] drop-shadow-[0_0_8px_rgba(192,132,252,0.85)]"
             >
               <Heart size={fh.size} className="fill-[#A855F7] text-[#F5D0FE]" />
             </span>
           ))}
-        </div>
+        </button>
       </div>
 
       {/* Quick Emoji Strip */}
       {emojiPickerOpen && (
-        <div className="flex items-center gap-1 bg-black/75 border border-[#C084FC]/45 rounded-full px-2.5 py-1 w-fit">
+        <div className="flex items-center gap-1 bg-black/80 border border-[#C084FC]/45 rounded-full px-2.5 py-1 w-fit">
           {quickReactions.map((emoji) => (
             <button
               key={emoji}
@@ -315,28 +366,28 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
         </div>
       )}
 
-      {/* Composer Row + Top Up Shortcut (Strictly zero extra toolbar clutter) */}
+      {/* Single Flush Bottom Bar: [Compact Comment Input] [Emoji Icon] [3-Line Menu Icon] ... [Gift Box Icon Flush Right] */}
       <div className="flex items-center gap-1.5">
         <form
           onSubmit={onSendChat}
-          className="flex-1 min-w-0 flex items-center gap-1.5 bg-black/45 backdrop-blur-md border border-white/18 rounded-full pl-3 pr-1.5 h-9"
+          className="flex-1 max-w-[64%] min-w-0 flex items-center gap-1 bg-black/50 backdrop-blur-md border border-white/18 rounded-full pl-2.5 pr-1 h-8.5"
         >
           <input
             type="text"
             value={chatInput}
             onChange={(e) => onChangeChatInput(e.target.value)}
             maxLength={160}
-            placeholder="Say something..."
-            className="flex-1 bg-transparent text-[11.5px] text-white placeholder-white/65 focus:outline-none min-w-0"
+            placeholder="Comment..."
+            className="flex-1 bg-transparent text-[11px] text-white placeholder-white/60 focus:outline-none min-w-0"
           />
 
           {!isHost && isSeatedGuest && (
             <button
               type="button"
               onClick={onStepDownSeat}
-              className="px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[9.5px] font-bold text-[#FDA4AF] cursor-pointer shrink-0 whitespace-nowrap"
+              className="px-1.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[9px] font-bold text-[#FDA4AF] cursor-pointer shrink-0"
             >
-              Leave Seat
+              Step Down
             </button>
           )}
 
@@ -344,9 +395,9 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             <button
               type="button"
               onClick={onQuickJoinPublic}
-              className="px-2 py-0.5 rounded-full bg-[#7C3AED] text-[9.5px] font-bold text-white cursor-pointer shrink-0 whitespace-nowrap"
+              className="px-1.5 py-0.5 rounded-full bg-[#7C3AED] text-[9px] font-bold text-white cursor-pointer shrink-0"
             >
-              Join Seat
+              Join
             </button>
           )}
 
@@ -355,111 +406,57 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               type="button"
               disabled={hasPendingSeatRequest}
               onClick={onRequestPrivateSeat}
-              className="px-2 py-0.5 rounded-full bg-[#3B147E] text-[9.5px] font-bold text-[#F4D06F] disabled:opacity-65 cursor-pointer shrink-0 whitespace-nowrap"
+              className="px-1.5 py-0.5 rounded-full bg-[#3B147E] text-[9px] font-bold text-[#F4D06F] disabled:opacity-65 cursor-pointer shrink-0"
             >
-              {hasPendingSeatRequest ? 'Pending' : 'Request Seat'}
+              {hasPendingSeatRequest ? 'Pending' : 'Request'}
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={onToggleEmojiPicker}
-            aria-label="Emoji reactions"
-            className="w-6.5 h-6.5 rounded-full text-white/80 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <Smile size={15} />
-          </button>
 
           {chatInput.trim() && (
             <button
               type="submit"
-              aria-label="Send message"
-              className="w-6.5 h-6.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Send comment"
+              className="w-6 h-6 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white flex items-center justify-center cursor-pointer shrink-0"
             >
-              <Send size={11} />
+              <Send size={10} />
             </button>
           )}
         </form>
 
-        {onNavigateWallet && (
-          <button
-            type="button"
-            onClick={onNavigateWallet}
-            title="Top Up Diamonds"
-            className="h-9 px-2.5 rounded-full bg-[#1C0842]/90 border border-[#F4D06F]/45 hover:border-[#F4D06F] text-[10px] font-extrabold text-[#F4D06F] inline-flex items-center gap-1 shrink-0 cursor-pointer"
-          >
-            <Gem size={11} className="text-[#38BDF8]" />
-            <span>Top Up</span>
-          </button>
-        )}
-      </div>
+        {/* Emoji Comment Icon Button */}
+        <button
+          type="button"
+          onClick={onToggleEmojiPicker}
+          aria-label="Emoji comments"
+          className="w-8.5 h-8.5 rounded-full bg-black/50 hover:bg-black/75 border border-white/18 text-white/90 flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
+        >
+          <Smile size={15} />
+        </button>
 
-      {/* BOTTOM BAR WHEN THREE-LINE MENU IS CLOSED:
-          ONLY 1) Three-Line Menu, 2) ONE Gift Button, 3) Heart Interaction, 4) End Live (Host/Mod Only) or Leave */}
-      <div className="flex items-center justify-between gap-2 pt-0.5">
-        {/* 1. Three-Line Menu Button */}
+        {/* 3-Line Menu Icon Button (Icon Only) */}
         <button
           type="button"
           onClick={onOpenThreeLineMenu}
           aria-label="Open live menu"
-          className="h-9 px-3.5 rounded-2xl bg-[#1A083E]/85 hover:bg-[#280D5C] border border-[#C084FC]/45 text-white inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+          className="w-8.5 h-8.5 rounded-full bg-[#1A083E]/85 hover:bg-[#280D5C] border border-[#C084FC]/45 text-white flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
         >
           <Menu size={16} className="text-[#F5D0FE]" />
-          <span className="text-[11px] font-bold">Menu</span>
         </button>
 
-        {/* Right Group: ONE Gift Button + Heart Button + Host/Mod End Live (or Viewer Leave) */}
-        <div className="flex items-center gap-2">
-          {/* 2. ONE Gift Button */}
-          <button
-            type="button"
-            onClick={onOpenGiftDrawer}
-            aria-label="Send Gift"
-            className="h-9 px-3 rounded-2xl bg-gradient-to-r from-[#EC4899] via-[#A855F7] to-[#F59E0B] border border-[#FFF7D6]/45 text-white inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
-          >
-            <Gift size={15} />
-            <span className="text-[11px] font-extrabold tabular-nums">
-              {giftCountBadge > 0 ? `Gift (${giftCountBadge})` : 'Gift'}
+        {/* Gift Box Icon Button Flush Bottom-Right (Icon Only, No Text) */}
+        <button
+          type="button"
+          onClick={onOpenGiftDrawer}
+          aria-label="Send Gift"
+          className="relative ml-auto w-9 h-9 rounded-full bg-gradient-to-br from-[#EC4899] via-[#A855F7] to-[#F59E0B] border border-[#FFF7D6]/60 text-white flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform shadow-[0_4px_14px_rgba(236,72,153,0.45)]"
+        >
+          <Gift size={17} />
+          {giftCountBadge > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-[#14052B] border border-[#F4D06F] text-[8.5px] font-extrabold text-[#F4D06F] flex items-center justify-center tabular-nums">
+              {giftCountBadge}
             </span>
-          </button>
-
-          {/* 3. Heart Interaction Button */}
-          <button
-            type="button"
-            onClick={onTapHeart}
-            aria-label="Send Heart"
-            className="h-9 px-3 rounded-2xl bg-[#1A083E]/85 hover:bg-[#280D5C] border border-[#C084FC]/45 text-white inline-flex items-center gap-1.5 cursor-pointer active:scale-90 transition-transform"
-          >
-            <Heart size={15} className="fill-[#A855F7] text-[#F5D0FE]" />
-            <span className="text-[11px] font-bold tabular-nums">
-              {formatCompactCount(heartCount)}
-            </span>
-          </button>
-
-          {/* 4. End Live (Host & Authorized Moderators ONLY) OR Leave (Viewers) */}
-          {canEndLive ? (
-            <button
-              type="button"
-              disabled={endingRoom}
-              onClick={onRequestEndLive}
-              className="h-9 px-3 rounded-2xl bg-gradient-to-r from-[#BE123C] to-[#7C3AED] border border-white/25 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <LogOut size={14} />
-              <span className="text-[11px] font-extrabold">
-                {endingRoom ? 'Ending...' : 'End Live'}
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onLeaveRoom}
-              className="h-9 px-3 rounded-2xl bg-black/50 hover:bg-[#3A0C18] border border-white/20 text-[#FDA4AF] inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <LogOut size={14} />
-              <span className="text-[11px] font-bold">Leave</span>
-            </button>
           )}
-        </div>
+        </button>
       </div>
     </div>
   );
@@ -496,7 +493,7 @@ export const EndLiveConfirmationDialog = memo(function EndLiveConfirmationDialog
           </button>
         </div>
         <p className="text-xs text-[#E9D5FF] leading-relaxed">
-          Ending this Multi-Guest LIVE will disconnect all guests and viewers immediately and save your session summary.
+          Ending this LIVE will disconnect all guests and viewers immediately and save your session summary.
         </p>
         <div className="flex items-center gap-2">
           <button

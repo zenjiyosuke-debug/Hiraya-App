@@ -4,10 +4,10 @@ import {
   Clock,
   Maximize2,
   Minimize2,
-  Wifi,
   X,
 } from 'lucide-react';
 import type { LiveRoom } from '../../../types/community';
+import { LiveNetworkIndicator } from './LiveNetworkIndicator';
 
 export interface ViewerAvatarStackItem {
   uid: string;
@@ -18,6 +18,7 @@ export interface ViewerAvatarStackItem {
 interface ActualLiveHeaderProps {
   room: LiveRoom;
   isHost: boolean;
+  isModerator?: boolean;
   isHostSpeaking: boolean;
   isHostVerified: boolean;
   isFollowingHost: boolean;
@@ -26,6 +27,7 @@ interface ActualLiveHeaderProps {
   viewerCount: number;
   viewerAvatars: ViewerAvatarStackItem[];
   signalQuality: 'stable' | 'weak';
+  isConnecting?: boolean;
   isFullscreen: boolean;
   onToggleFollowHost: () => void;
   onOpenHostProfile: () => void;
@@ -53,6 +55,7 @@ function formatDuration(totalSeconds: number): string {
 export const ActualLiveHeader = memo(function ActualLiveHeader({
   room,
   isHost,
+  isModerator = false,
   isHostSpeaking,
   isHostVerified,
   isFollowingHost,
@@ -61,6 +64,7 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
   viewerCount,
   viewerAvatars,
   signalQuality,
+  isConnecting = false,
   isFullscreen,
   onToggleFollowHost,
   onOpenHostProfile,
@@ -104,9 +108,13 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
             </div>
             <div className="flex items-center gap-1 text-[9px] text-[#E9D5FF]/85 tabular-nums leading-none mt-0.5">
               <span className="inline-flex items-center gap-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#34D399]" />
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isConnecting ? 'bg-[#FACC15] animate-pulse' : 'bg-[#34D399]'
+                  }`}
+                />
                 <Clock size={8} className="text-[#F4D06F]" />
-                <span>{formatDuration(sessionSeconds)}</span>
+                <span>{isConnecting ? 'Syncing' : formatDuration(sessionSeconds)}</span>
               </span>
             </div>
           </div>
@@ -162,24 +170,11 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
           </span>
         </button>
 
-        {/* Network Connection Status */}
-        <span
-          className={`w-6 h-6 rounded-full bg-black/45 backdrop-blur-md flex items-center justify-center shrink-0 ${
-            signalQuality === 'stable' ? 'text-[#34D399]' : 'text-[#F43F5E]'
-          }`}
-          title={
-            signalQuality === 'stable'
-              ? 'Connection: Stable'
-              : 'Connection: Reconnecting / Weak'
-          }
-          aria-label={
-            signalQuality === 'stable'
-              ? 'Network connection stable'
-              : 'Network connection weak'
-          }
-        >
-          <Wifi size={11} />
-        </span>
+        {/* Animated Network Signal & Clickable Network Info */}
+        <LiveNetworkIndicator
+          signalQuality={signalQuality}
+          isConnecting={isConnecting}
+        />
 
         {/* Fullscreen Control */}
         <button
@@ -203,13 +198,17 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
           —
         </button>
 
-        {/* Close / Exit */}
+        {/* Top X = End Live (Host/Mod) or Leave Live (Viewer) */}
         <button
           type="button"
           onClick={onCloseOrExit}
-          aria-label={isHost ? 'Minimize room' : 'Leave live room'}
-          title={isHost ? 'Minimize room' : 'Leave live room'}
-          className="w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 text-white/90 hover:text-white flex items-center justify-center cursor-pointer"
+          aria-label={isHost || isModerator ? 'End Live' : 'Leave Live'}
+          title={isHost || isModerator ? 'End Live' : 'Leave Live'}
+          className={`w-6 h-6 rounded-full flex items-center justify-center cursor-pointer ${
+            isHost || isModerator
+              ? 'bg-[#BE123C]/80 hover:bg-[#E11D48] text-white'
+              : 'bg-black/45 hover:bg-black/70 text-white/90 hover:text-white'
+          }`}
         >
           <X size={13} />
         </button>

@@ -220,12 +220,20 @@ export const MyProfileSection = memo(function MyProfileSection({
 
                   <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
                     <span className="text-[#DDD4F0]">@{myAccount.username}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#24104A] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F]">
-                      {myAccount.familyRole}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#31135E] border border-[#A855F7]/50 text-[10px] font-bold text-[#E9D5FF] tabular-nums">
-                      VIP {vipLevel}
-                    </span>
+                    {myAccount.familyName?.trim() ? (
+                      <span className="px-2 py-0.5 rounded-full bg-[#24104A] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F]">
+                        {myAccount.familyName.trim()}
+                      </span>
+                    ) : myAccount.familyRole !== 'Member' ? (
+                      <span className="px-2 py-0.5 rounded-full bg-[#24104A] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F]">
+                        {myAccount.familyRole}
+                      </span>
+                    ) : null}
+                    {vipLevel > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#31135E] border border-[#A855F7]/50 text-[10px] font-bold text-[#E9D5FF] tabular-nums">
+                        VIP {vipLevel}
+                      </span>
+                    )}
                     <span className="px-2 py-0.5 rounded-full bg-[#190B36] border border-[#F4D06F]/35 text-[10px] font-bold text-[#FDE68A] tabular-nums">
                       Lv.{userLevel}
                     </span>
@@ -395,6 +403,56 @@ export const MyProfileSection = memo(function MyProfileSection({
                 {myAccount.bio ||
                   'No bio added yet. Open Edit Profile to introduce yourself to the HIRAYA community.'}
               </p>
+
+              {(myAccount.gender ||
+                (typeof myAccount.age === 'number' && myAccount.age > 0) ||
+                myAccount.height ||
+                myAccount.weight ||
+                (myAccount.hobbies && myAccount.hobbies.length > 0)) && (
+                <div className="pt-2.5 border-t border-[#3B1768] space-y-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    {myAccount.gender && (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-[#180A36] border border-[#3B1768]">
+                        <p className="text-[9.5px] uppercase text-[#B8A7D9]">Gender</p>
+                        <p className="font-bold text-[#FFF7D6]">{myAccount.gender}</p>
+                      </div>
+                    )}
+                    {typeof myAccount.age === 'number' && myAccount.age > 0 && (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-[#180A36] border border-[#3B1768]">
+                        <p className="text-[9.5px] uppercase text-[#B8A7D9]">Age</p>
+                        <p className="font-bold text-[#FFF7D6]">{myAccount.age} yrs</p>
+                      </div>
+                    )}
+                    {myAccount.height && (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-[#180A36] border border-[#3B1768]">
+                        <p className="text-[9.5px] uppercase text-[#B8A7D9]">Height</p>
+                        <p className="font-bold text-[#FFF7D6]">{myAccount.height}</p>
+                      </div>
+                    )}
+                    {myAccount.weight && (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-[#180A36] border border-[#3B1768]">
+                        <p className="text-[9.5px] uppercase text-[#B8A7D9]">Weight</p>
+                        <p className="font-bold text-[#FFF7D6]">{myAccount.weight}</p>
+                      </div>
+                    )}
+                  </div>
+                  {myAccount.hobbies && myAccount.hobbies.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase text-[#B8A7D9] mr-1">
+                        Hobbies:
+                      </span>
+                      {myAccount.hobbies.map((hobby) => (
+                        <span
+                          key={hobby}
+                          className="px-2.5 py-0.5 rounded-full bg-[#24104A] border border-[#F4D06F]/35 text-[11px] font-semibold text-[#FDE68A]"
+                        >
+                          {hobby}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -781,12 +839,19 @@ export const MemberProfileModal = memo(function MemberProfileModal({
             </button>
 
             <div className="flex flex-wrap items-center justify-end gap-1.5">
-              <span className="px-2.5 py-1 rounded-full bg-[#24104A] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F] inline-flex items-center gap-1">
-                <Crown size={11} />
-                {member.familyRole}
-              </span>
-              <span className="px-2 py-1 rounded-full bg-[#31135E] border border-[#A855F7]/50 text-[10px] font-bold text-[#E9D5FF] tabular-nums">
-                VIP {member.vipLevel ?? 0} · Lv.{member.userLevel ?? 1}
+              {(member.familyName?.trim() || member.familyRole !== 'Member') && (
+                <span className="px-2.5 py-1 rounded-full bg-[#24104A] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F] inline-flex items-center gap-1">
+                  <Crown size={11} />
+                  {member.familyName?.trim() || member.familyRole}
+                </span>
+              )}
+              {(member.vipLevel ?? 0) > 0 && (
+                <span className="px-2 py-1 rounded-full bg-[#31135E] border border-[#A855F7]/50 text-[10px] font-bold text-[#E9D5FF] tabular-nums">
+                  VIP {member.vipLevel}
+                </span>
+              )}
+              <span className="px-2 py-1 rounded-full bg-[#190B36] border border-[#F4D06F]/35 text-[10px] font-bold text-[#FDE68A] tabular-nums">
+                Lv.{member.userLevel ?? 1}
               </span>
             </div>
           </div>
@@ -895,13 +960,60 @@ export const MemberProfileModal = memo(function MemberProfileModal({
                 </button>
               </div>
 
-              <div className="p-3 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
+              <div className="p-3 rounded-xl bg-[#100626] border border-[#3B1768] space-y-2">
                 <p className="text-[10px] uppercase tracking-wider text-[#B8A7D9] font-bold flex items-center gap-1">
                   <User size={11} /> Personal Introduction
                 </p>
                 <p className="text-xs text-[#DDD4F0] leading-relaxed whitespace-pre-wrap">
                   {member.bio || 'Official creator & member on HIRAYA.'}
                 </p>
+
+                {(member.gender ||
+                  (typeof member.age === 'number' && member.age > 0) ||
+                  member.height ||
+                  member.weight ||
+                  (member.hobbies && member.hobbies.length > 0)) && (
+                  <div className="pt-2 border-t border-[#3B1768] space-y-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+                      {member.gender && (
+                        <div className="px-2 py-1 rounded-lg bg-[#180A36] border border-[#3B1768]">
+                          <p className="text-[9px] uppercase text-[#B8A7D9]">Gender</p>
+                          <p className="font-bold text-[#FFF7D6]">{member.gender}</p>
+                        </div>
+                      )}
+                      {typeof member.age === 'number' && member.age > 0 && (
+                        <div className="px-2 py-1 rounded-lg bg-[#180A36] border border-[#3B1768]">
+                          <p className="text-[9px] uppercase text-[#B8A7D9]">Age</p>
+                          <p className="font-bold text-[#FFF7D6]">{member.age} yrs</p>
+                        </div>
+                      )}
+                      {member.height && (
+                        <div className="px-2 py-1 rounded-lg bg-[#180A36] border border-[#3B1768]">
+                          <p className="text-[9px] uppercase text-[#B8A7D9]">Height</p>
+                          <p className="font-bold text-[#FFF7D6]">{member.height}</p>
+                        </div>
+                      )}
+                      {member.weight && (
+                        <div className="px-2 py-1 rounded-lg bg-[#180A36] border border-[#3B1768]">
+                          <p className="text-[9px] uppercase text-[#B8A7D9]">Weight</p>
+                          <p className="font-bold text-[#FFF7D6]">{member.weight}</p>
+                        </div>
+                      )}
+                    </div>
+                    {member.hobbies && member.hobbies.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {member.hobbies.map((hobby) => (
+                          <span
+                            key={hobby}
+                            className="px-2 py-0.5 rounded-full bg-[#24104A] border border-[#F4D06F]/35 text-[10px] font-semibold text-[#FDE68A]"
+                          >
+                            {hobby}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {member.socialLinks &&

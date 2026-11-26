@@ -61,6 +61,13 @@ export function AccountSettingsSection({
   const [bio, setBio] = useState('');
   const [country, setCountry] = useState('Philippines');
   const [city, setCity] = useState('');
+  const [familyName, setFamilyName] = useState('');
+  const [gender, setGender] = useState('');
+  const [age, setAge] = useState('');
+  const [height, setHeight] = useState('');
+  const [weight, setWeight] = useState('');
+  const [hobbies, setHobbies] = useState<string[]>([]);
+  const [hobbyDraft, setHobbyDraft] = useState('');
   const [profilePicture, setProfilePicture] = useState('');
   const [coverPhoto, setCoverPhoto] = useState('');
   const [facebook, setFacebook] = useState('');
@@ -112,6 +119,16 @@ export function AccountSettingsSection({
     setBio(myAccount.bio);
     setCountry(myAccount.country ?? 'Philippines');
     setCity(myAccount.city ?? '');
+    setFamilyName(myAccount.familyName ?? '');
+    setGender(myAccount.gender ?? '');
+    setAge(
+      typeof myAccount.age === 'number' && myAccount.age > 0
+        ? String(myAccount.age)
+        : ''
+    );
+    setHeight(myAccount.height ?? '');
+    setWeight(myAccount.weight ?? '');
+    setHobbies(Array.isArray(myAccount.hobbies) ? myAccount.hobbies : []);
     setProfilePicture(myAccount.profilePicture);
     setCoverPhoto(myAccount.coverPhoto);
     setFacebook(myAccount.socialLinks?.facebook ?? '');
@@ -156,12 +173,19 @@ export function AccountSettingsSection({
       setStatusMsg(`${successLabel} Click "Save Profile Changes" to apply.`);
       return;
     }
+    const parsedAge = age.trim() ? Number(age.trim()) : 0;
     await updateOwnMemberProfile(myAccount.uid, {
       displayName: (displayName || myAccount.displayName).trim(),
       username: (username || myAccount.username).trim(),
       bio,
       country,
       city,
+      familyName,
+      gender,
+      age: Number.isFinite(parsedAge) ? parsedAge : 0,
+      height,
+      weight,
+      hobbies,
       profilePicture: nextAvatar,
       coverPhoto: nextCover,
       socialLinks: {
@@ -238,12 +262,19 @@ export function AccountSettingsSection({
 
     setSaving(true);
     try {
+      const parsedAge = age.trim() ? Number(age.trim()) : 0;
       await updateOwnMemberProfile(myAccount.uid, {
         displayName,
         username,
         bio,
         country,
         city,
+        familyName,
+        gender,
+        age: Number.isFinite(parsedAge) ? parsedAge : 0,
+        height,
+        weight,
+        hobbies,
         profilePicture,
         coverPhoto,
         socialLinks: {
@@ -547,6 +578,80 @@ export function AccountSettingsSection({
               </div>
 
               <div className="space-y-1">
+                <label className="flex items-center gap-1 text-[11px] font-semibold text-[#DDD4F0]">
+                  <span>Family / Clan Badge (Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={familyName}
+                  onChange={(e) => setFamilyName(e.target.value)}
+                  placeholder="Leave blank if none (e.g. HIRAYA)"
+                  className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl bg-[#0D0520] border border-[#4C1D95] text-[#F7F2FF] focus:outline-none focus:border-[#F4D06F]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="flex items-center gap-1 text-[11px] font-semibold text-[#DDD4F0]">
+                  <span>Gender</span>
+                </label>
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl bg-[#0D0520] border border-[#4C1D95] text-[#F7F2FF] focus:outline-none focus:border-[#F4D06F]"
+                >
+                  <option value="">Prefer not to say / Unset</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Non-binary">Non-binary</option>
+                  <option value="Transgender">Transgender</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 sm:col-span-2">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-[#DDD4F0]">
+                    Age
+                  </label>
+                  <input
+                    type="number"
+                    min={13}
+                    max={120}
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    placeholder="e.g. 23"
+                    className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl bg-[#0D0520] border border-[#4C1D95] text-[#F7F2FF] focus:outline-none focus:border-[#F4D06F]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-[#DDD4F0]">
+                    Height
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={height}
+                    onChange={(e) => setHeight(e.target.value)}
+                    placeholder="e.g. 5'7 / 170cm"
+                    className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl bg-[#0D0520] border border-[#4C1D95] text-[#F7F2FF] focus:outline-none focus:border-[#F4D06F]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-[#DDD4F0]">
+                    Weight
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={weight}
+                    onChange={(e) => setWeight(e.target.value)}
+                    placeholder="e.g. 60 kg"
+                    className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl bg-[#0D0520] border border-[#4C1D95] text-[#F7F2FF] focus:outline-none focus:border-[#F4D06F]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
                 <label className="flex items-center gap-1 text-[11px] font-semibold text-[#B8A7D9]">
                   <Lock size={11} />
                   <span>Official HIRAYA / Bigo ID (Admin-Managed)</span>
@@ -572,6 +677,94 @@ export function AccountSettingsSection({
                   }`}
                   className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl bg-[#090318] border border-[#3B1768] text-[#DDD4F0] cursor-not-allowed"
                 />
+              </div>
+            </div>
+
+            {/* Hobbies Editor */}
+            <div className="relative z-10 space-y-2">
+              <label className="block text-[11px] font-semibold text-[#DDD4F0]">
+                Hobbies &amp; Interests ({hobbies.length}/12)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {hobbies.map((hobby) => (
+                  <span
+                    key={hobby}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#24104A] border border-[#F4D06F]/45 text-[11px] font-semibold text-[#FFF7D6]"
+                  >
+                    <span>{hobby}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setHobbies((prev) => prev.filter((item) => item !== hobby))
+                      }
+                      aria-label={`Remove hobby ${hobby}`}
+                      className="text-[#FDA4AF] hover:text-white cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={hobbyDraft}
+                  onChange={(e) => setHobbyDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const clean = hobbyDraft.trim().slice(0, 40);
+                      if (clean && hobbies.length < 12 && !hobbies.includes(clean)) {
+                        setHobbies((prev) => [...prev, clean]);
+                        setHobbyDraft('');
+                      }
+                    }
+                  }}
+                  placeholder="Add hobby (e.g. Singing, Gaming, Dancing, Travel)"
+                  className="flex-1 px-3.5 py-2 text-xs rounded-xl bg-[#0D0520] border border-[#4C1D95] text-[#F7F2FF] focus:outline-none focus:border-[#F4D06F]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const clean = hobbyDraft.trim().slice(0, 40);
+                    if (clean && hobbies.length < 12 && !hobbies.includes(clean)) {
+                      setHobbies((prev) => [...prev, clean]);
+                      setHobbyDraft('');
+                    }
+                  }}
+                  className="tno-btn-gold-outline px-3.5 py-2 rounded-xl text-xs font-bold text-[#F4D06F] cursor-pointer shrink-0"
+                >
+                  + Add
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {['Singing', 'Gaming', 'Dancing', 'Music', 'Travel', 'Cooking', 'Fitness', 'Anime'].map(
+                  (preset) => {
+                    const selected = hobbies.includes(preset);
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          if (selected) {
+                            setHobbies((prev) => prev.filter((h) => h !== preset));
+                          } else if (hobbies.length < 12) {
+                            setHobbies((prev) => [...prev, preset]);
+                          }
+                        }}
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer ${
+                          selected
+                            ? 'bg-[#7C3AED] border-[#F4D06F] text-white'
+                            : 'bg-[#100626] border-[#3B1768] text-[#B8A7D9] hover:border-[#C084FC]'
+                        }`}
+                      >
+                        {selected ? '✓ ' : '+ '}
+                        {preset}
+                      </button>
+                    );
+                  }
+                )}
               </div>
             </div>
 

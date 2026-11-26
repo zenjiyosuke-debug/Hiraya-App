@@ -7,8 +7,7 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
   type Firestore,
 } from 'firebase/firestore';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
@@ -75,23 +74,13 @@ function createFirestoreInstance(): Firestore {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
+        experimentalAutoDetectLongPolling: true,
+        localCache: memoryLocalCache(),
       },
       dbId
     );
   } catch {
-    try {
-      return initializeFirestore(
-        app,
-        { experimentalForceLongPolling: true },
-        dbId
-      );
-    } catch {
-      return getFirestore(app, dbId);
-    }
+    return getFirestore(app, dbId);
   }
 }
 
@@ -183,6 +172,7 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<void> {
+  if (typeof window === 'undefined') return;
   if (!isFirebaseClientConfigured()) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   try {
@@ -197,9 +187,8 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-void testConnection();
-
 if (typeof window !== 'undefined') {
+  void testConnection();
   window.addEventListener('online', () => {
     void enableNetwork(db).catch(() => {});
   });

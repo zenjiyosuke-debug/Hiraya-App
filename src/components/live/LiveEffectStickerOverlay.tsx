@@ -649,11 +649,21 @@ export function LiveEffectStickerOverlay({
   mirrorRef.current = mirror;
   aspectRef.current = videoAspect;
 
+  const isOverlayActive =
+    (effectConfig.enabled && effectConfig.id !== 'none') ||
+    (stickerConfig.enabled && Boolean(stickerConfig.id));
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    if (!isOverlayActive) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
 
     const reduceMotion =
       typeof window !== 'undefined' &&
@@ -661,6 +671,19 @@ export function LiveEffectStickerOverlay({
 
     if (particlesRef.current.length === 0) {
       particlesRef.current = createEffectParticles(28);
+    }
+
+    let cachedW = canvas.clientWidth;
+    let cachedH = canvas.clientHeight;
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        cachedW = entry.contentRect.width;
+        cachedH = entry.contentRect.height;
+      });
+      resizeObserver.observe(canvas);
     }
 
     let rafId = 0;
@@ -671,17 +694,22 @@ export function LiveEffectStickerOverlay({
       lastTs = now;
       const t = now / 1000;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const rect = canvas.getBoundingClientRect();
-      const targetW = Math.max(1, Math.round(rect.width * dpr));
-      const targetH = Math.max(1, Math.round(rect.height * dpr));
+      if (cachedW <= 0 || cachedH <= 0) {
+        const rect = canvas.getBoundingClientRect();
+        cachedW = rect.width;
+        cachedH = rect.height;
+      }
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const targetW = Math.max(1, Math.round(cachedW * dpr));
+      const targetH = Math.max(1, Math.round(cachedH * dpr));
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
       }
 
-      const w = rect.width;
-      const h = rect.height;
+      const w = cachedW;
+      const h = cachedH;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
@@ -708,8 +736,9 @@ export function LiveEffectStickerOverlay({
     rafId = window.requestAnimationFrame(loop);
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      if (resizeObserver) resizeObserver.disconnect();
     };
-  }, [anchorsRef]);
+  }, [anchorsRef, isOverlayActive]);
 
   return (
     <canvas

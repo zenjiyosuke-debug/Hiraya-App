@@ -19,13 +19,13 @@ import type {
   LiveStickerConfig,
 } from './liveSetupTypes';
 
-interface GridPlacement {
+export interface GridPlacement {
   gridClass: string;
   hostClass: string;
   compactTile: boolean;
 }
 
-function getMultiGuestGridLayout(
+export function getMultiGuestGridLayout(
   guestCount: number,
   isLandscape: boolean
 ): GridPlacement {
@@ -53,26 +53,26 @@ function getMultiGuestGridLayout(
         };
       case 6:
         return {
-          gridClass: 'grid-cols-5 grid-rows-2',
-          hostClass: 'col-span-2 row-span-2',
-          compactTile: false,
+          gridClass: 'grid-cols-4 grid-rows-2 auto-rows-fr',
+          hostClass: 'col-span-1 row-span-1',
+          compactTile: true,
         };
       case 8:
         return {
-          gridClass: 'grid-cols-6 grid-rows-2',
-          hostClass: 'col-span-2 row-span-2',
+          gridClass: 'grid-cols-5 grid-rows-2 auto-rows-fr',
+          hostClass: 'col-span-1 row-span-1',
           compactTile: true,
         };
       case 10:
         return {
-          gridClass: 'grid-cols-7 grid-rows-2',
-          hostClass: 'col-span-2 row-span-2',
+          gridClass: 'grid-cols-4 grid-rows-3 auto-rows-fr',
+          hostClass: 'col-span-1 row-span-1',
           compactTile: true,
         };
       case 12:
         return {
-          gridClass: 'grid-cols-6 grid-rows-3',
-          hostClass: 'col-span-2 row-span-3',
+          gridClass: 'grid-cols-5 grid-rows-3 auto-rows-fr',
+          hostClass: 'col-span-1 row-span-1',
           compactTile: true,
         };
       default: {
@@ -80,12 +80,12 @@ function getMultiGuestGridLayout(
           count <= 3
             ? 'grid-cols-4 auto-rows-fr'
             : count <= 7
-              ? 'grid-cols-5 auto-rows-fr'
-              : 'grid-cols-6 auto-rows-fr';
+              ? 'grid-cols-4 auto-rows-fr'
+              : 'grid-cols-5 auto-rows-fr';
         return {
           gridClass,
-          hostClass: 'col-span-2 row-span-2',
-          compactTile: count >= 7,
+          hostClass: count >= 5 ? 'col-span-1 row-span-1' : 'col-span-2 row-span-2',
+          compactTile: count >= 6,
         };
       }
     }
@@ -113,38 +113,43 @@ function getMultiGuestGridLayout(
       };
     case 6:
       return {
-        gridClass: 'grid-cols-4 grid-rows-3',
-        hostClass: 'col-span-2 row-span-3',
+        gridClass: 'grid-cols-3 grid-rows-3 auto-rows-fr',
+        hostClass: 'col-span-1 row-span-1',
         compactTile: true,
       };
     case 8:
       return {
-        gridClass: 'grid-cols-4 grid-rows-3',
-        hostClass: 'col-span-2 row-span-2',
+        gridClass: 'grid-cols-3 grid-rows-3 auto-rows-fr',
+        hostClass: 'col-span-1 row-span-1',
         compactTile: true,
       };
     case 10:
       return {
-        gridClass: 'grid-cols-3 grid-rows-4',
-        hostClass: 'col-span-1 row-span-2',
+        gridClass: 'grid-cols-3 grid-rows-4 auto-rows-fr',
+        hostClass: 'col-span-1 row-span-1',
         compactTile: true,
       };
     case 12:
       return {
-        gridClass: 'grid-cols-4 grid-rows-4',
-        hostClass: 'col-span-2 row-span-2',
+        gridClass: 'grid-cols-4 grid-rows-4 auto-rows-fr',
+        hostClass: 'col-span-1 row-span-1',
         compactTile: true,
       };
     default: {
       const gridClass =
         count <= 3
           ? 'grid-cols-2 auto-rows-fr'
-          : count <= 7
+          : count <= 8
             ? 'grid-cols-3 auto-rows-fr'
             : 'grid-cols-4 auto-rows-fr';
       return {
         gridClass,
-        hostClass: count <= 3 ? 'col-span-1 row-span-2' : 'col-span-2 row-span-2',
+        hostClass:
+          count >= 5
+            ? 'col-span-1 row-span-1'
+            : count <= 3
+              ? 'col-span-1 row-span-2'
+              : 'col-span-2 row-span-2',
         compactTile: count >= 6,
       };
     }

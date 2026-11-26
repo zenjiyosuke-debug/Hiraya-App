@@ -117,6 +117,17 @@ export function subscribeLiveRooms(
             diamondScore: Number(data.diamondScore ?? 0),
             heartCount: Math.max(0, Math.round(Number(data.heartCount ?? 0))),
             peakViewers: Math.max(0, Math.round(Number(data.peakViewers ?? 0))),
+            adminIds: Array.isArray(data.adminIds)
+              ? Array.from(
+                  new Set(
+                    data.adminIds.filter((id: unknown): id is string => typeof id === 'string')
+                  )
+                ).slice(0, 20)
+              : [],
+            hostNetworkStatus:
+              data.hostNetworkStatus === 'weak' || data.hostNetworkStatus === 'connecting'
+                ? data.hostNetworkStatus
+                : 'stable',
             createdAt: toTs(data.createdAt),
             updatedAt: toTs(data.updatedAt),
           };
@@ -165,6 +176,10 @@ export function subscribeLiveRoomSeats(
           familyRole: String(data.familyRole || 'Member'),
           isCameraOn: Boolean(data.isCameraOn),
           isMicOn: Boolean(data.isMicOn),
+          networkStatus:
+            data.networkStatus === 'weak' || data.networkStatus === 'connecting'
+              ? data.networkStatus
+              : 'stable',
           joinedAt: toTs(data.joinedAt),
           updatedAt: toTs(data.updatedAt),
         };
@@ -422,6 +437,7 @@ export async function respondLiveSeatRequest(params: {
     familyRole: safeRole,
     isCameraOn: shouldEnableCam,
     isMicOn: true,
+    networkStatus: 'stable',
     joinedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -436,6 +452,7 @@ export async function createLiveRoom(
   isRestricted: boolean,
   maxSeats = 8,
   options?: {
+    roomId?: string;
     coverUrl?: string;
     category?: string;
     activeEventTitle?: string;
@@ -452,9 +469,12 @@ export async function createLiveRoom(
       ? Math.max(0, Math.min(4, Math.round(maxSeats)))
       : Math.max(1, Math.min(12, Math.round(maxSeats)));
 
-  const roomId = `hry_${roomType}_${Date.now().toString(36)}_${Math.random()
-    .toString(36)
-    .slice(2, 7)}`;
+  const roomId =
+    options?.roomId && options.roomId.trim().length >= 6
+      ? options.roomId.trim()
+      : `hry_${roomType}_${Date.now().toString(36)}_${Math.random()
+          .toString(36)
+          .slice(2, 7)}`;
 
   const rawHostAvatar = (hostAccount.profilePicture || '').trim();
   const safeHostAvatar =
@@ -498,6 +518,8 @@ export async function createLiveRoom(
       ...baseRoomPayload,
       lockedSeats: [],
       accessMode,
+      adminIds: [],
+      hostNetworkStatus: 'stable',
     });
   } catch (error) {
     if (isPermissionDeniedError(error)) {
@@ -649,6 +671,55 @@ export async function updateLiveRoomLockedSeats(
   }
 }
 
+export async function updateLiveRoomAdmins(
+  roomId: string,
+  adminIds: string[]
+): Promise<void> {
+  const cleaned = Array.from(
+    new Set(adminIds.map((id) => id.trim()).filter(Boolean))
+  ).slice(0, 20);
+  const path = `liveRooms/${roomId}`;
+  try {
+    await updateDoc(doc(db, 'liveRooms', roomId), {
+      adminIds: cleaned,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateLiveRoomHostNetworkStatus(
+  roomId: string,
+  status: 'stable' | 'weak' | 'connecting'
+): Promise<void> {
+  if (!auth.currentUser || !roomId) return;
+  try {
+    await updateDoc(doc(db, 'liveRooms', roomId), {
+      hostNetworkStatus: status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal telemetry update
+  }
+}
+
+export async function updateLiveRoomSeatNetworkStatus(
+  roomId: string,
+  seatIndex: number,
+  status: 'stable' | 'weak' | 'connecting'
+): Promise<void> {
+  if (!auth.currentUser || !roomId) return;
+  try {
+    await updateDoc(doc(db, 'liveRooms', roomId, 'seats', String(seatIndex)), {
+      networkStatus: status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal telemetry update
+  }
+}
+
 export async function fetchLiveRoomOccupiedSeats(
   roomId: string
 ): Promise<Set<number>> {
@@ -768,6 +839,7 @@ export async function claimFirstAvailableSeat(
       familyRole: safeRole,
       isCameraOn: wantCam,
       isMicOn: true,
+      networkStatus: 'stable',
       joinedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -837,6 +909,7 @@ export async function claimLiveRoomSeat(
       familyRole: safeRole,
       isCameraOn,
       isMicOn,
+      networkStatus: 'stable',
       joinedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -879,11 +952,14 @@ export async function leaveLiveRoomSeat(
   }
 }
 
+const confirmedViewerDocs = new Set<string>();
+
 export async function upsertLiveRoomViewer(
   roomId: string,
   account: UserAccount
 ): Promise<void> {
   if (!auth.currentUser || !roomId || account.uid !== auth.currentUser.uid) return;
+  const viewerKey = `${roomId}:${account.uid}`;
   const viewerRef = doc(db, 'liveRooms', roomId, 'viewers', account.uid);
   const rawAvatar = (account.profilePicture || '').trim();
   const safeAvatar =
@@ -901,35 +977,40 @@ export async function upsertLiveRoomViewer(
       ? (account.familyRole || '').trim().slice(0, 32)
       : 'Member';
 
+  const updatePayload = {
+    username: safeUsername,
+    displayName: safeDisplayName,
+    avatarUrl: safeAvatar,
+    bigoId: (account.bigoId || '').slice(0, 64),
+    familyRole: safeRole,
+    familyName: (account.familyName || '').trim().slice(0, 40),
+    userLevel: Math.max(1, Math.min(999, Math.round(account.userLevel ?? 1))),
+    vipLevel: Math.max(0, Math.min(99, Math.round(account.vipLevel ?? 0))),
+    isVerifiedBadge: Boolean(account.isVerifiedBadge),
+    lastSeenAt: serverTimestamp(),
+  };
+
   try {
+    if (confirmedViewerDocs.has(viewerKey)) {
+      try {
+        await updateDoc(viewerRef, updatePayload);
+        return;
+      } catch {
+        confirmedViewerDocs.delete(viewerKey);
+      }
+    }
     const existing = await getDoc(viewerRef).catch(() => null);
     if (existing?.exists()) {
-      await updateDoc(viewerRef, {
-        username: safeUsername,
-        displayName: safeDisplayName,
-        avatarUrl: safeAvatar,
-        bigoId: (account.bigoId || '').slice(0, 64),
-        familyRole: safeRole,
-        userLevel: Math.max(1, Math.min(999, Math.round(account.userLevel ?? 1))),
-        vipLevel: Math.max(0, Math.min(99, Math.round(account.vipLevel ?? 0))),
-        isVerifiedBadge: Boolean(account.isVerifiedBadge),
-        lastSeenAt: serverTimestamp(),
-      });
+      await updateDoc(viewerRef, updatePayload);
+      confirmedViewerDocs.add(viewerKey);
     } else {
       await setDoc(viewerRef, {
         uid: account.uid,
         roomId,
-        username: safeUsername,
-        displayName: safeDisplayName,
-        avatarUrl: safeAvatar,
-        bigoId: (account.bigoId || '').slice(0, 64),
-        familyRole: safeRole,
-        userLevel: Math.max(1, Math.min(999, Math.round(account.userLevel ?? 1))),
-        vipLevel: Math.max(0, Math.min(99, Math.round(account.vipLevel ?? 0))),
-        isVerifiedBadge: Boolean(account.isVerifiedBadge),
+        ...updatePayload,
         joinedAt: serverTimestamp(),
-        lastSeenAt: serverTimestamp(),
       });
+      confirmedViewerDocs.add(viewerKey);
     }
   } catch {
     // Non-fatal presence heartbeat failure
@@ -941,6 +1022,7 @@ export async function removeLiveRoomViewer(
   uid: string
 ): Promise<void> {
   if (!auth.currentUser || !roomId || !uid) return;
+  confirmedViewerDocs.delete(`${roomId}:${uid}`);
   try {
     await deleteDoc(doc(db, 'liveRooms', roomId, 'viewers', uid));
   } catch {
@@ -978,6 +1060,7 @@ export function subscribeLiveRoomViewers(
           avatarUrl: String(data.avatarUrl || ''),
           bigoId: typeof data.bigoId === 'string' ? data.bigoId : '',
           familyRole: String(data.familyRole || 'Member'),
+          familyName: typeof data.familyName === 'string' ? data.familyName : '',
           userLevel:
             typeof data.userLevel === 'number' ? data.userLevel : undefined,
           vipLevel:

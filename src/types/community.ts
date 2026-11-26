@@ -64,6 +64,12 @@ export interface UserAccount {
   isCreatorBadge?: boolean;
   country?: string;
   city?: string;
+  familyName?: string;
+  gender?: string;
+  age?: number;
+  height?: string;
+  weight?: string;
+  hobbies?: string[];
   privacyPrefs?: PrivacyPrefs;
   createdAt: TnoTimestamp | null;
   updatedAt: TnoTimestamp | null;
@@ -92,6 +98,12 @@ export interface MemberDirectoryProfile {
   isCreatorBadge?: boolean;
   country?: string;
   city?: string;
+  familyName?: string;
+  gender?: string;
+  age?: number;
+  height?: string;
+  weight?: string;
+  hobbies?: string[];
   createdAt: TnoTimestamp | null;
   updatedAt: TnoTimestamp | null;
   lastActive: TnoTimestamp | null;
@@ -293,6 +305,8 @@ export interface LiveRoom {
   diamondScore?: number;
   heartCount?: number;
   peakViewers?: number;
+  adminIds?: string[];
+  hostNetworkStatus?: 'stable' | 'weak' | 'connecting';
   createdAt: TnoTimestamp | null;
   updatedAt: TnoTimestamp | null;
 }
@@ -308,6 +322,7 @@ export interface LiveRoomSeat {
   familyRole: string;
   isCameraOn: boolean;
   isMicOn: boolean;
+  networkStatus?: 'stable' | 'weak' | 'connecting';
   joinedAt: TnoTimestamp | null;
   updatedAt: TnoTimestamp | null;
 }
@@ -351,6 +366,7 @@ export interface LiveRoomViewer {
   avatarUrl: string;
   bigoId?: string;
   familyRole: string;
+  familyName?: string;
   userLevel?: number;
   vipLevel?: number;
   isVerifiedBadge?: boolean;
