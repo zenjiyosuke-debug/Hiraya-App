@@ -63,6 +63,7 @@ import {
   GUEST_SLOT_PRESETS,
   LIVE_CATEGORIES,
   LIVE_STICKERS_CATALOG,
+  MULTI_GUEST_STAGE_PRESETS,
   NEUTRAL_BEAUTY_VALUES,
   STAGE_BACKDROPS,
   STAGE_EFFECTS_CATALOG,
@@ -1475,27 +1476,57 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                 </div>
               ) : (
                 <div className="grid grid-cols-3 gap-2">
-                  {GUEST_SLOT_PRESETS.map((preset) => {
-                    const active = room.maxSeats === preset;
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        disabled={updatingSeatCount}
-                        onClick={() => void handleSelectSeatPreset(preset)}
-                        className={`py-3 px-2 rounded-2xl border text-center cursor-pointer transition-all disabled:opacity-50 ${
-                          active
-                            ? 'bg-gradient-to-br from-[#7C3AED] to-[#EC4899] border-[#F4D06F] text-white shadow-[0_6px_18px_rgba(168,85,247,0.45)]'
-                            : 'bg-[#0D0420] border-[#7C3AED]/40 text-[#E9D5FF] hover:border-[#F4D06F]/60'
-                        }`}
-                      >
-                        <p className="text-sm font-extrabold">{preset} Guests</p>
-                        <p className="text-[10px] text-white/80">
-                          1 Host + {preset}
-                        </p>
-                      </button>
-                    );
-                  })}
+                  {room.roomType === 'multi_guest' ||
+                  room.roomType === 'video' ||
+                  room.roomType === 'camera'
+                    ? MULTI_GUEST_STAGE_PRESETS.map((preset) => {
+                        const active = room.maxSeats === preset.guestSeats;
+                        return (
+                          <button
+                            key={preset.boxLabel}
+                            type="button"
+                            disabled={updatingSeatCount}
+                            onClick={() =>
+                              void handleSelectSeatPreset(preset.guestSeats)
+                            }
+                            className={`py-3 px-2 rounded-2xl border text-center cursor-pointer transition-all disabled:opacity-50 ${
+                              active
+                                ? 'bg-gradient-to-br from-[#7C3AED] to-[#EC4899] border-[#F4D06F] text-white shadow-[0_6px_18px_rgba(168,85,247,0.45)]'
+                                : 'bg-[#0D0420] border-[#7C3AED]/40 text-[#E9D5FF] hover:border-[#F4D06F]/60'
+                            }`}
+                          >
+                            <p className="text-sm font-extrabold">
+                              {preset.boxLabel} Seats
+                            </p>
+                            <p className="text-[10px] text-white/80">
+                              {preset.sublabel}
+                            </p>
+                          </button>
+                        );
+                      })
+                    : GUEST_SLOT_PRESETS.map((preset) => {
+                        const active = room.maxSeats === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            disabled={updatingSeatCount}
+                            onClick={() => void handleSelectSeatPreset(preset)}
+                            className={`py-3 px-2 rounded-2xl border text-center cursor-pointer transition-all disabled:opacity-50 ${
+                              active
+                                ? 'bg-gradient-to-br from-[#7C3AED] to-[#EC4899] border-[#F4D06F] text-white shadow-[0_6px_18px_rgba(168,85,247,0.45)]'
+                                : 'bg-[#0D0420] border-[#7C3AED]/40 text-[#E9D5FF] hover:border-[#F4D06F]/60'
+                            }`}
+                          >
+                            <p className="text-sm font-extrabold">
+                              {preset} Guests
+                            </p>
+                            <p className="text-[10px] text-white/80">
+                              1 Host + {preset}
+                            </p>
+                          </button>
+                        );
+                      })}
                 </div>
               )}
             </div>

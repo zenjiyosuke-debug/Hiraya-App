@@ -48,6 +48,7 @@ interface ActualLiveChatAndToolbarProps {
   canRequestPrivate: boolean;
   hasPendingSeatRequest: boolean;
   vvKeyboardInsetPx?: number;
+  vvHeightPx?: number;
   isKeyboardOpen?: boolean;
   messages: ActualLiveChatItem[];
   members?: MemberDirectoryProfile[];
@@ -101,6 +102,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   canRequestPrivate,
   hasPendingSeatRequest,
   vvKeyboardInsetPx = 0,
+  vvHeightPx = 0,
   isKeyboardOpen = false,
   messages,
   members = [],
@@ -127,9 +129,12 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
 }: ActualLiveChatAndToolbarProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const justSentRef = useRef(false);
   const [isScrolledUp, setIsScrolledUp] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const prevLenRef = useRef(messages.length);
+  const prevKeyboardOpenRef = useRef(isKeyboardOpen);
 
   const memberByUid = useMemo(() => {
     const map = new Map<string, MemberDirectoryProfile>();
@@ -145,11 +150,20 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
 
   const adminUidSet = useMemo(() => new Set(room.adminIds ?? []), [room.adminIds]);
 
-  const scrollToLatest = (smooth = true) => {
-    endRef.current?.scrollIntoView({
-      behavior: smooth ? 'smooth' : 'auto',
-      block: 'end',
-    });
+  const scrollToLatest = (smooth = false) => {
+    const el = scrollRef.current;
+    if (el) {
+      if (smooth) {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      } else {
+        el.scrollTop = el.scrollHeight;
+      }
+    } else {
+      endRef.current?.scrollIntoView({
+        behavior: smooth ? 'smooth' : 'auto',
+        block: 'end',
+      });
+    }
     setIsScrolledUp(false);
     setUnreadCount(0);
   };
@@ -158,12 +172,38 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
     const prevLen = prevLenRef.current;
     prevLenRef.current = messages.length;
     if (messages.length <= prevLen) return;
-    if (isScrolledUp) {
-      setUnreadCount((c) => c + (messages.length - prevLen));
-    } else {
-      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (justSentRef.current || !isScrolledUp) {
+      justSentRef.current = false;
+      scrollToLatest(false);
+      const rafId = window.requestAnimationFrame(() => scrollToLatest(false));
+      const t1 = window.setTimeout(() => scrollToLatest(false), 160);
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        window.clearTimeout(t1);
+      };
     }
+    setUnreadCount((c) => c + (messages.length - prevLen));
   }, [messages.length, isScrolledUp]);
+
+  useEffect(() => {
+    const wasOpen = prevKeyboardOpenRef.current;
+    prevKeyboardOpenRef.current = isKeyboardOpen;
+    if (wasOpen === isKeyboardOpen) return;
+    if (justSentRef.current || !isScrolledUp) {
+      scrollToLatest(false);
+      const rafId = window.requestAnimationFrame(() => scrollToLatest(false));
+      const t1 = window.setTimeout(() => scrollToLatest(false), 140);
+      const t2 = window.setTimeout(() => {
+        justSentRef.current = false;
+        scrollToLatest(false);
+      }, 280);
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+      };
+    }
+  }, [isKeyboardOpen, isScrolledUp]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
@@ -176,21 +216,8 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
     }
   };
 
-  const useFloatingInputBar = isKeyboardOpen && vvKeyboardInsetPx > 24;
-
   const toolbarRowNode = (
-    <div
-      style={
-        useFloatingInputBar
-          ? { bottom: `${vvKeyboardInsetPx}px` }
-          : undefined
-      }
-      className={
-        useFloatingInputBar
-          ? 'fixed left-0 right-0 z-[70] mx-auto w-full max-w-[540px] px-2 py-1.5 bg-[#0A031D]/96 backdrop-blur-md border-t border-white/15 space-y-1 shadow-[0_-10px_28px_rgba(0,0,0,0.75)]'
-          : 'space-y-1'
-      }
-    >
+    <div className="space-y-1 shrink-0">
       {/* Quick Emoji Strip */}
       {emojiPickerOpen && (
         <div className="flex items-center gap-1 bg-black/80 border border-[#C084FC]/45 rounded-full px-2.5 py-1 w-fit">
@@ -210,11 +237,23 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
       {/* Single Flush Bottom Bar: [Compact Comment Input] [Emoji Icon] [3-Line Menu Icon] ... [Gift Box Icon Flush Right] */}
       <div className="flex items-center gap-1.5">
         <form
-          onSubmit={onSendChat}
-          className="flex-1 max-w-[66%] min-w-0 flex items-center gap-1 bg-black/50 backdrop-blur-md border border-white/18 rounded-full pl-2.5 pr-1 h-8.5"
+          onSubmit={(e) => {
+            justSentRef.current = true;
+            setIsScrolledUp(false);
+            setUnreadCount(0);
+            onSendChat(e);
+            inputRef.current?.blur();
+            onChatInputBlur?.();
+            window.requestAnimationFrame(() => scrollToLatest(false));
+            window.setTimeout(() => scrollToLatest(false), 160);
+            window.setTimeout(() => scrollToLatest(false), 300);
+          }}
+          className="flex-1 max-w-[66%] min-w-0 flex items-center gap-1 bg-black/55 border border-white/18 rounded-full pl-2.5 pr-1 h-8.5"
         >
           <input
+            ref={inputRef}
             type="text"
+            enterKeyHint="send"
             value={chatInput}
             onChange={(e) => onChangeChatInput(e.target.value)}
             onFocus={onChatInputFocus}
@@ -294,17 +333,59 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
     </div>
   );
 
+  const availableBelowHeaderPx =
+    vvHeightPx > 0 ? Math.max(108, vvHeightPx - 64) : 180;
+  const dockedChatHeightPx =
+    vvHeightPx > 0
+      ? Math.max(
+          64,
+          Math.min(
+            90,
+            Math.round(vvHeightPx * 0.25),
+            availableBelowHeaderPx - 48
+          )
+        )
+      : 78;
+
   return (
-    <div className="relative z-30 flex-1 min-h-0 flex flex-col justify-end px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 bg-gradient-to-t from-[#080217]/95 via-[#0F0428]/78 to-transparent gap-1.5">
-      {/* Spacious BIGO-style Bottom-Anchored Comments + Right-Side Heart Tap Space */}
-      <div className="relative flex-1 min-h-0 flex items-end justify-between gap-2">
-        <div className="min-w-0 flex-1 h-full max-w-[82%] flex flex-col justify-end space-y-1 relative">
-          {recentGiftToasts.length > 0 && (
-            <div className="flex flex-col items-start gap-1">
+    <div
+      style={
+        isKeyboardOpen
+          ? {
+              bottom: `${vvKeyboardInsetPx}px`,
+              maxHeight: `${availableBelowHeaderPx}px`,
+            }
+          : undefined
+      }
+      className={
+        isKeyboardOpen
+          ? 'fixed left-0 right-0 z-[35] mx-auto w-full max-w-[540px] flex flex-col justify-end px-2 pb-1.5 pt-2 rounded-t-3xl bg-gradient-to-t from-[#080217]/95 via-[#09021A]/78 to-transparent gap-1'
+          : 'relative z-30 flex-1 min-h-0 flex flex-col justify-end px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-3 bg-gradient-to-t from-[#080217]/92 via-[#080217]/42 to-transparent gap-1.5'
+      }
+    >
+      {/* Compact 2-3 Line Scrollable Comments During Typing / Spacious Feed When Closed */}
+      <div
+        style={
+          isKeyboardOpen
+            ? {
+                height: `${dockedChatHeightPx}px`,
+                maxHeight: `${dockedChatHeightPx}px`,
+              }
+            : undefined
+        }
+        className={
+          isKeyboardOpen
+            ? 'relative flex-none min-h-0 flex items-end justify-between gap-2 overflow-hidden'
+            : 'relative flex-1 min-h-0 flex items-end justify-between gap-2'
+        }
+      >
+        <div className="min-w-0 flex-1 h-full max-w-[82%] flex flex-col justify-end space-y-1 relative overflow-hidden">
+          {recentGiftToasts.length > 0 && !isKeyboardOpen && (
+            <div className="flex flex-col items-start gap-1 shrink-0">
               {recentGiftToasts.map((toast) => (
                 <div
                   key={toast.key}
-                  className="hiraya-comment-in inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-[#1C0842]/75 backdrop-blur-md border border-[#C084FC]/35 max-w-full"
+                  className="hiraya-comment-in inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-[#1C0842]/85 border border-[#C084FC]/35 max-w-full"
                 >
                   <div className="w-5 h-5 rounded-full bg-gradient-to-br from-[#A855F7] to-[#EC4899] flex items-center justify-center text-[9px] font-extrabold text-white shrink-0">
                     {toast.sender.charAt(0).toUpperCase()}
@@ -328,8 +409,8 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             </div>
           )}
 
-          {floatingGiftBanner && recentGiftToasts.length === 0 && (
-            <div className="hiraya-comment-in inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/50 backdrop-blur-md border border-[#F4D06F]/30 text-[10px] font-semibold text-white max-w-full">
+          {floatingGiftBanner && recentGiftToasts.length === 0 && !isKeyboardOpen && (
+            <div className="hiraya-comment-in inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/60 border border-[#F4D06F]/30 text-[10px] font-semibold text-white max-w-full shrink-0">
               <span>{floatingGiftBanner.giftIcon}</span>
               <span className="truncate">
                 {floatingGiftBanner.sender} → {floatingGiftBanner.receiver} (+
@@ -338,15 +419,29 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             </div>
           )}
 
-          {/* Spacious Scrollable Chat Feed filling the lower half cleanly */}
+          {/* Scrollable Chat Feed with Smooth Top Fade Mask */}
           <div
             ref={scrollRef}
+            data-live-chat-scroll="true"
             onScroll={handleScroll}
-            className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-end pr-1 no-scrollbar"
+            style={{
+              ...(isKeyboardOpen
+                ? { maxHeight: `${dockedChatHeightPx}px` }
+                : undefined),
+              WebkitMaskImage:
+                'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 14%, rgba(0,0,0,0.92) 30%, #000 42%, #000 100%)',
+              maskImage:
+                'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 14%, rgba(0,0,0,0.92) 30%, #000 42%, #000 100%)',
+            }}
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y pr-1 no-scrollbar"
           >
-            <div className="space-y-1">
+            <div
+              className={`min-h-full flex flex-col justify-end gap-1 ${
+                isKeyboardOpen ? 'pt-2' : 'pt-4'
+              }`}
+            >
               {messages.length === 0 ? (
-                <div className="px-2.5 py-1 rounded-2xl bg-black/35 backdrop-blur-xs text-[10.5px] text-white/90 inline-block">
+                <div className="px-2.5 py-1 rounded-2xl bg-black/38 text-[10.5px] text-white/90 inline-block w-fit">
                   Welcome to <strong className="text-[#F4D06F]">{room.title}</strong>!
                 </div>
               ) : (
@@ -368,15 +463,15 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
                   return (
                     <div
                       key={msg.id}
-                      className="hiraya-comment-in flex items-start text-[10.5px] leading-tight"
+                      className="flex items-start text-[10.5px] leading-tight"
                     >
                       <button
                         type="button"
                         onClick={() => msg.uid && onTapChatUser(msg.uid)}
                         className={`inline-flex items-start gap-1.5 px-2 py-1 rounded-2xl max-w-full text-left cursor-pointer ${
                           msg.type === 'gift'
-                            ? 'bg-[#2E1058]/60 backdrop-blur-xs border border-[#C084FC]/35'
-                            : 'bg-black/42 backdrop-blur-xs border border-white/10'
+                            ? 'bg-[#2E1058]/62 border border-[#C084FC]/30'
+                            : 'bg-black/38 border border-white/8'
                         }`}
                       >
                         <img
@@ -458,7 +553,9 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
           type="button"
           onClick={onTapHeart}
           aria-label="Tap right side to send heart like"
-          className="relative w-16 h-28 shrink-0 flex items-end justify-end cursor-pointer bg-transparent focus:outline-none"
+          className={`relative w-16 shrink-0 flex items-end justify-end cursor-pointer bg-transparent focus:outline-none ${
+            isKeyboardOpen ? 'h-16' : 'h-28'
+          }`}
         >
           {floatingHearts.map((fh) => (
             <span
@@ -473,7 +570,6 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
       </div>
 
       {toolbarRowNode}
-      {useFloatingInputBar && <div className="h-10 shrink-0" />}
     </div>
   );
 });
@@ -663,7 +759,7 @@ export const PostLiveSummaryModal = memo(function PostLiveSummaryModal({
           onClick={onDone}
           className="w-full h-11 rounded-2xl bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#EC4899] text-xs font-extrabold text-white cursor-pointer shadow-[0_8px_24px_rgba(168,85,247,0.45)]"
         >
-          Back to Live Studio
+          Back to Home
         </button>
       </div>
     </div>

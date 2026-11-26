@@ -638,3 +638,13 @@
     animation: none;
   }
 }
+
+button,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+.hiraya-feed-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 360px;
+}

@@ -61,6 +61,8 @@ import {
   GUEST_SLOT_PRESETS,
   LIVE_CATEGORIES,
   LIVE_STICKERS_CATALOG,
+  MULTI_GUEST_STAGE_PRESETS,
+  NEUTRAL_BEAUTY_VALUES,
   SEAT_COUNT_PRESETS,
   STAGE_BACKDROPS,
   STAGE_EFFECTS,
@@ -230,9 +232,14 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
       : false
   );
 
-  // Beauty Filter live draft & comparison state
+  // Beauty Filter live draft & comparison state (defaults to lightweight natural camera)
   const committedBeauty: BeautyFilterConfig = useMemo(
-    () => studioSettings.beautyFilter ?? createBeautyConfig('natural'),
+    () =>
+      studioSettings.beautyFilter ?? {
+        enabled: false,
+        activePreset: null,
+        values: { ...NEUTRAL_BEAUTY_VALUES },
+      },
     [studioSettings.beautyFilter]
   );
   const [beautyDraft, setBeautyDraft] =
@@ -434,10 +441,9 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     let landmarkerRequested = false;
     let deferTimer: number | null = null;
     let lastDetectTs = 0;
+    let lastRenderTs = 0;
     let lastDetectVideoTime = -1;
     let lastDrawnVideoTime = -1;
-    let cachedWidth = 0;
-    let cachedHeight = 0;
     let resizeObserver: ResizeObserver | null = null;
 
     const triggerLandmarkerLoad = () => {
@@ -469,32 +475,23 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
       }
     }
 
-    if (activeCanvas) {
-      cachedWidth = activeCanvas.clientWidth;
-      cachedHeight = activeCanvas.clientHeight;
-      if (typeof ResizeObserver !== 'undefined') {
-        resizeObserver = new ResizeObserver((entries) => {
-          const entry = entries[0];
-          if (!entry) return;
-          cachedWidth = entry.contentRect.width;
-          cachedHeight = entry.contentRect.height;
-          dirtyRenderRef.current = true;
-        });
-        resizeObserver.observe(activeCanvas);
-      }
+    if (activeCanvas && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        dirtyRenderRef.current = true;
+      });
+      resizeObserver.observe(activeCanvas);
     }
 
-    const computeBackingSize = (cssW: number, cssH: number): [number, number] => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
-      let w = Math.max(2, Math.round(cssW * dpr));
-      let h = Math.max(2, Math.round(cssH * dpr));
-      const maxDim = Math.max(w, h);
-      if (maxDim > 720) {
-        const scale = 720 / maxDim;
-        w = Math.max(2, Math.round(w * scale));
-        h = Math.max(2, Math.round(h * scale));
-      }
-      return [w, h];
+    // Preserve exact native camera aspect ratio (capped at 640px) so preview has zero zoom/crop
+    const computeNaturalBackingSize = (vw: number, vh: number): [number, number] => {
+      const safeW = Math.max(2, vw);
+      const safeH = Math.max(2, vh);
+      const maxDim = Math.max(safeW, safeH);
+      const scale = maxDim > 640 ? 640 / maxDim : 1;
+      return [
+        Math.max(2, Math.round((safeW * scale) / 2) * 2),
+        Math.max(2, Math.round((safeH * scale) / 2) * 2),
+      ];
     };
 
     dirtyRenderRef.current = true;
@@ -503,7 +500,13 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
       if (cancelled) return;
       const video = previewVideoRef.current;
 
-      if (video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+      if (
+        video &&
+        video.readyState >= 2 &&
+        video.videoWidth > 0 &&
+        video.videoHeight > 0 &&
+        (dirtyRenderRef.current || now - lastRenderTs >= 15)
+      ) {
         const nextAspect = video.videoWidth / video.videoHeight;
         if (Math.abs(nextAspect - videoAspectRef.current) > 0.02) {
           videoAspectRef.current = nextAspect;
@@ -514,11 +517,11 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
           triggerLandmarkerLoad();
         }
 
-        // Run MediaPipe FaceLandmarker at ~14fps on new video frames only when needed
+        // Run MediaPipe FaceLandmarker at ~12fps on new video frames only when needed
         if (
           landmarkerRef &&
           needsFaceTrackingRef.current &&
-          now - lastDetectTs >= 75 &&
+          now - lastDetectTs >= 85 &&
           video.currentTime !== lastDetectVideoTime
         ) {
           lastDetectTs = now;
@@ -538,17 +541,16 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
         const hasNewVideoFrame = video.currentTime !== lastDrawnVideoTime;
         if (hasNewVideoFrame || dirtyRenderRef.current) {
           lastDrawnVideoTime = video.currentTime;
+          lastRenderTs = now;
           dirtyRenderRef.current = false;
           const mirror = facingModeRef.current === 'user';
+          const [targetW, targetH] = computeNaturalBackingSize(
+            video.videoWidth,
+            video.videoHeight
+          );
 
           if (renderer && beautyCanvasRef.current) {
             const canvas = beautyCanvasRef.current;
-            if (cachedWidth <= 0 || cachedHeight <= 0) {
-              const rect = canvas.getBoundingClientRect();
-              cachedWidth = rect.width;
-              cachedHeight = rect.height;
-            }
-            const [targetW, targetH] = computeBackingSize(cachedWidth, cachedHeight);
             if (canvas.width !== targetW || canvas.height !== targetH) {
               canvas.width = targetW;
               canvas.height = targetH;
@@ -566,13 +568,6 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
           } else if (fallback2dCanvasRef.current) {
             const c2d = fallback2dCanvasRef.current;
             const ctx2d = c2d.getContext('2d');
-            if (cachedWidth <= 0 || cachedHeight <= 0) {
-              const rect = c2d.getBoundingClientRect();
-              cachedWidth = rect.width;
-              cachedHeight = rect.height;
-            }
-            const targetW = Math.max(2, Math.round(cachedWidth));
-            const targetH = Math.max(2, Math.round(cachedHeight));
             if (c2d.width !== targetW || c2d.height !== targetH) {
               c2d.width = targetW;
               c2d.height = targetH;
@@ -590,20 +585,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                 ctx2d.translate(targetW, 0);
                 ctx2d.scale(-1, 1);
               }
-              const vAsp = video.videoWidth / video.videoHeight;
-              const cAsp = targetW / targetH;
-              let dw = targetW;
-              let dh = targetH;
-              let dx = 0;
-              let dy = 0;
-              if (cAsp > vAsp) {
-                dh = targetW / vAsp;
-                dy = (targetH - dh) * 0.5;
-              } else {
-                dw = targetH * vAsp;
-                dx = (targetW - dw) * 0.5;
-              }
-              ctx2d.drawImage(video, dx, dy, dw, dh);
+              ctx2d.drawImage(video, 0, 0, targetW, targetH);
               ctx2d.restore();
             }
           }
@@ -792,18 +774,18 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     onStartLive();
   };
 
-  // Shared processed camera canvas element rendered inside Host camera slot
+  // Shared camera canvas element rendered with natural uncropped POV (object-contain)
   const renderedCameraCanvas = (
-    <div className="relative w-full h-full">
+    <div className="relative w-full h-full bg-[#090218]/65">
       {!webglUnavailable ? (
         <canvas
           ref={beautyCanvasRef}
-          className="w-full h-full block object-cover"
+          className="w-full h-full block object-contain"
         />
       ) : (
         <canvas
           ref={fallback2dCanvasRef}
-          className="w-full h-full block object-cover"
+          className="w-full h-full block object-contain"
         />
       )}
 
@@ -985,7 +967,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
 
         {/* COMPACT HIRAYA HEADER & SUBHEADER */}
         <div className="relative z-20 shrink-0">
-          <header className="px-3 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-2 bg-[#080217]/40 backdrop-blur-sm">
+          <header className="px-3 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-2 bg-[#080217]/75">
             <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
@@ -1075,30 +1057,31 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
           {/* Multi-Guest Inline Preset + Public/Private Control Strip */}
           {normalizedTabType === 'multi_guest' && (
             <div className="px-2.5 pb-1 space-y-1">
-              <div className="flex items-center justify-between gap-1.5 rounded-xl bg-[#14062F]/80 backdrop-blur-sm border border-[#A855F7]/35 px-2 py-1">
-                {/* Guest Slots: 2, 4, 6, 8, 10, 12 (Host Excluded) */}
+              <div className="flex items-center justify-between gap-1.5 rounded-xl bg-[#14062F]/88 border border-[#A855F7]/35 px-2 py-1">
+                {/* Multi-Guest Stage Layout Presets: 2, 4, 6, 8, 10, 12 */}
                 <div
                   className="flex items-center gap-1 overflow-x-auto no-scrollbar"
                   role="group"
-                  aria-label="Guest Slot Capacity"
+                  aria-label="Multi-Guest Seat Capacity"
                 >
                   <span className="text-[9.5px] font-bold text-[#F4D06F] whitespace-nowrap mr-0.5">
-                    Guests:
+                    Seats:
                   </span>
-                  {GUEST_SLOT_PRESETS.map((preset) => {
-                    const active = maxSeats === preset;
+                  {MULTI_GUEST_STAGE_PRESETS.map((preset) => {
+                    const active = maxSeats === preset.guestSeats;
                     return (
                       <button
-                        key={preset}
+                        key={preset.boxLabel}
                         type="button"
-                        onClick={() => onChangeMaxSeats(preset)}
+                        onClick={() => onChangeMaxSeats(preset.guestSeats)}
+                        title={preset.sublabel}
                         className={`min-w-[26px] px-1.5 py-0.5 rounded-lg text-[10.5px] font-extrabold tabular-nums transition-colors cursor-pointer shrink-0 ${
                           active
                             ? 'bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-white border border-[#F4D06F]/80'
                             : 'bg-black/35 text-[#DDD6FE] border border-white/10 hover:border-[#A855F7]/60'
                         }`}
                       >
-                        {preset}
+                        {preset.boxLabel}
                       </button>
                     );
                   })}

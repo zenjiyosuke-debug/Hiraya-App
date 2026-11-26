@@ -24,7 +24,7 @@ export const LiveTrackVideoSurface = memo(function LiveTrackVideoSurface({
   isLocal,
   mirror,
   filterCss,
-  fit = 'cover',
+  fit = 'contain',
 }: {
   track: VideoTrack;
   isLocal: boolean;
@@ -53,8 +53,8 @@ export const LiveTrackVideoSurface = memo(function LiveTrackVideoSurface({
       playsInline
       muted={isLocal}
       style={filterCss && filterCss !== 'none' ? { filter: filterCss } : undefined}
-      className={`w-full h-full ${
-        fit === 'contain' ? 'object-contain bg-[#090218]' : 'object-cover'
+      className={`w-full h-full transform-gpu ${
+        fit === 'cover' ? 'object-cover' : 'object-contain bg-transparent'
       } ${mirror ? '-scale-x-100' : ''}`}
     />
   );
@@ -162,14 +162,42 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
     networkStatusByUid[room.hostUid] ?? room.hostNetworkStatus ?? 'stable';
   const hostIsReconnecting =
     hostNetStatus === 'weak' || hostNetStatus === 'connecting';
+  const hostAvatar =
+    room.hostAvatar || room.coverUrl || '/hiraya-emblem.svg';
+  const denseTile = layout.cols >= 5;
 
   return (
-    <div className="w-full flex-1 px-2 py-1 flex flex-col min-h-0">
+    <div
+      style={isLandscape ? { containerType: 'size' } : undefined}
+      className={
+        isLandscape
+          ? 'w-full flex-1 px-0 py-0 flex items-center justify-center min-h-0'
+          : 'w-full px-0 py-0 flex flex-col items-center'
+      }
+    >
       <div
-        className={`relative w-full h-full min-h-0 rounded-2xl overflow-hidden grid ${layout.gridClass} gap-1 transition-all duration-200`}
+        style={
+          isLandscape
+            ? {
+                width: `min(100cqw, calc(100cqh * (${layout.visualRatio})))`,
+                height: `min(100cqh, calc(100cqw / (${layout.visualRatio})))`,
+                gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`,
+              }
+            : {
+                aspectRatio: layout.visualRatio,
+                width: '100%',
+                maxHeight: 'var(--hiraya-grid-h, 48dvh)',
+                maxWidth: `calc(var(--hiraya-grid-h, 48dvh) * (${layout.visualRatio}))`,
+                gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`,
+              }
+        }
+        className="relative overflow-hidden bg-[#09021A] grid gap-0.5 mx-auto"
       >
-        {/* PERMANENT SEPARATE HOST VIDEO BOX (IDENTICAL TO LIVE SETUP) */}
+        {/* PERMANENT SEPARATE HOST VIDEO BOX */}
         <div
+          data-seat-slot-box="true"
           onClick={() => onTapUserTile(room.hostUid)}
           role="button"
           tabIndex={0}
@@ -179,22 +207,21 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               onTapUserTile(room.hostUid);
             }
           }}
-          className={`${layout.hostClass} relative rounded-xl overflow-hidden bg-[#13052E]/85 border transition-all duration-200 min-w-0 min-h-0 cursor-pointer select-none ${
-            isHostSpeaking
-              ? 'border-[#34D399] ring-1 ring-inset ring-[#34D399]'
-              : 'border-[#C084FC]/30'
+          className={`${layout.hostClass} relative rounded-md overflow-hidden bg-[#150633] min-w-0 min-h-0 w-full h-full cursor-pointer select-none ${
+            isHostSpeaking ? 'ring-1 ring-inset ring-[#34D399]/85' : ''
           }`}
         >
-          {/* Backdrop + Cover Fallback Layer */}
-          <div className={`absolute inset-0 ${backdropGradient}`}>
-            {room.coverUrl && (
+          {/* Faded Self-Avatar Background When Host Camera Is Off */}
+          {(!hostHasVideo || !hostVideoTrack) && (
+            <div className={`absolute inset-0 ${backdropGradient}`}>
               <img
-                src={room.coverUrl}
-                alt={room.title}
-                className="absolute inset-0 w-full h-full object-cover opacity-35"
+                src={hostAvatar}
+                alt=""
+                className="absolute inset-0 w-full h-full object-cover opacity-25 scale-105 pointer-events-none"
               />
-            )}
-          </div>
+              <div className="absolute inset-0 bg-[#0D0322]/45 pointer-events-none" />
+            </div>
+          )}
 
           {hostHasVideo && hostVideoTrack ? (
             <div className="relative z-10 w-full h-full">
@@ -206,54 +233,49 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               />
             </div>
           ) : (
-            <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-2 text-center">
+            <div className="relative z-10 w-full h-full flex items-center justify-center p-1.5">
               <img
-                src={room.hostAvatar || room.coverUrl || '/hiraya-emblem.svg'}
+                src={hostAvatar}
                 alt={room.hostName}
-                className={`w-12 h-12 sm:w-16 sm:h-16 rounded-full object-cover border transition-colors ${
+                className={`${
+                  denseTile
+                    ? 'w-9 h-9 sm:w-11 sm:h-11'
+                    : layout.compactTile
+                      ? 'w-11 h-11 sm:w-13 sm:h-13'
+                      : 'w-13 h-13 sm:w-16 sm:h-16'
+                } rounded-full object-cover ${
                   isHostSpeaking
-                    ? 'border-[#34D399] tno-voice-ring shadow-[0_0_18px_rgba(52,211,153,0.55)]'
-                    : 'border-[#E879F9]/75 shadow-[0_0_16px_rgba(168,85,247,0.45)]'
+                    ? 'ring-2 ring-[#34D399]'
+                    : 'ring-1 ring-[#E879F9]/75'
                 }`}
               />
-              <span className="mt-1.5 text-[10px] font-semibold text-[#F5D0FE]">
-                Camera Off
-              </span>
-              {isHost && onToggleHostCamera && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleHostCamera();
-                  }}
-                  className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#7C3AED]/85 text-[9.5px] font-bold text-white cursor-pointer"
-                >
-                  <Video size={10} />
-                  <span>Cam On</span>
-                </button>
-              )}
             </div>
           )}
+
+          {/* Subtle Uniform Edge Vignette */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-15 bg-[radial-gradient(ellipse_112%_96%_at_50%_45%,transparent_62%,rgba(9,2,26,0.45)_100%)]"
+          />
 
           {hostIsReconnecting && (
-            <div className="absolute inset-0 z-25 bg-black/65 backdrop-blur-[2px] flex flex-col items-center justify-center gap-1 pointer-events-none">
+            <div className="absolute inset-0 z-25 bg-black/55 flex items-center justify-center pointer-events-none">
               <Loader2 size={18} className="animate-spin text-[#F4D06F]" />
-              <span className="px-2 py-0.5 rounded-full bg-black/70 border border-[#F4D06F]/40 text-[9px] font-extrabold text-[#FFF7D6] tracking-wide">
-                Connecting
-              </span>
             </div>
           )}
 
-          {/* Top-Left HOST Badge + Level / Quick Camera Controls */}
+          {/* Top-Left Crown Icon + Level Number / Top-Right Camera Icons */}
           <div className="absolute top-1.5 left-1.5 right-1.5 z-30 flex items-center justify-between gap-1 pointer-events-none">
             <div className="flex items-center gap-1">
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED]/90 to-[#A855F7]/90 border border-[#F4D06F]/55 text-[9px] font-extrabold text-[#FFF7D6] tracking-wide">
-                <Crown size={9} className="text-[#F4D06F]" />
-                <span>HOST</span>
+              <span
+                aria-label="Host"
+                className="w-5 h-5 rounded-full bg-gradient-to-r from-[#7C3AED]/90 to-[#A855F7]/90 flex items-center justify-center text-[#F4D06F]"
+              >
+                <Crown size={10} />
               </span>
               {hostLevel !== undefined && (
-                <span className="px-1.5 py-0.5 rounded-full bg-black/55 border border-white/10 text-[8.5px] font-bold text-[#F4D06F]">
-                  Lv.{hostLevel}
+                <span className="px-1.5 py-0.5 rounded-full bg-black/55 text-[9px] font-extrabold text-[#F4D06F] tabular-nums">
+                  {hostLevel}
                 </span>
               )}
             </div>
@@ -267,7 +289,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                     onToggleHostCamera();
                   }}
                   aria-label={hostHasVideo ? 'Turn Camera Off' : 'Turn Camera On'}
-                  className="w-6 h-6 rounded-full bg-black/55 border border-white/20 text-white hover:border-[#F4D06F] flex items-center justify-center cursor-pointer"
+                  className="w-6 h-6 rounded-full bg-black/55 text-white hover:text-[#F4D06F] flex items-center justify-center cursor-pointer"
                 >
                   {hostHasVideo ? (
                     <Video size={11} />
@@ -284,7 +306,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                       onFlipHostCamera();
                     }}
                     aria-label="Flip Front or Back Camera"
-                    className="w-6 h-6 rounded-full bg-black/55 border border-white/20 text-white hover:border-[#F4D06F] disabled:opacity-50 flex items-center justify-center cursor-pointer"
+                    className="w-6 h-6 rounded-full bg-black/55 text-white hover:text-[#F4D06F] disabled:opacity-50 flex items-center justify-center cursor-pointer"
                   >
                     <SwitchCamera size={11} />
                   </button>
@@ -292,7 +314,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               </div>
             ) : (
               <span
-                className={`w-5 h-5 rounded-full flex items-center justify-center border border-white/15 ${
+                className={`w-5 h-5 rounded-full flex items-center justify-center ${
                   hostHasVideo
                     ? 'bg-[#07271A]/85 text-[#34D399]'
                     : 'bg-black/55 text-[#C4B5FD]'
@@ -303,26 +325,15 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
             )}
           </div>
 
-          {/* Bottom Host Nameplate + Seat Mode Subtitle + Mic Indicator */}
-          <div className="absolute bottom-0 inset-x-0 z-30 px-1.5 py-1.5 bg-gradient-to-t from-black/80 via-black/35 to-transparent flex items-center justify-between gap-1">
-            <div className="min-w-0 text-left">
-              <p className="text-[10px] font-bold text-white truncate leading-tight">
-                {room.hostName}
-                {isHost ? ' (You)' : ''}
-              </p>
-              <p className="text-[8.5px] font-medium text-[#DDD6FE]/85 truncate leading-tight">
-                {room.accessMode === 'private' ? 'Private Seats' : 'Public Seats'} ·{' '}
-                {safeGuestCount}G
-              </p>
-            </div>
-
+          {/* Bottom-Right Mic Icon Only */}
+          <div className="absolute bottom-1.5 right-1.5 z-30 pointer-events-none">
             <span
               aria-label={isHostMicOn ? 'Host Microphone Active' : 'Host Microphone Muted'}
-              className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                 !isHostMicOn
-                  ? 'bg-rose-500/75 text-white'
+                  ? 'bg-rose-500/80 text-white'
                   : isHostSpeaking
-                    ? 'bg-[#10B981]/85 text-[#041D13]'
+                    ? 'bg-[#10B981]/90 text-[#041D13]'
                     : 'bg-black/60 text-[#E9D5FF]'
               }`}
             >
@@ -331,10 +342,9 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
           </div>
         </div>
 
-        {/* EXACT N GUEST SLOTS (HOST EXCLUDED, IDENTICAL APPEARANCE TO SETUP) */}
+        {/* EXACT N GUEST SLOTS (BORDERLESS, NUMBERS & ICONS ONLY) */}
         {Array.from({ length: safeGuestCount }, (_, idx) => {
           const seat = seatByIndex.get(idx);
-          const isEven = idx % 2 === 0;
           const isMe = seat?.uid === myUid;
           const videoTrack = seat ? videoTracksByUid[seat.uid] : undefined;
           const isCamActive = Boolean(
@@ -355,9 +365,11 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
             seatNetStatus === 'weak' || seatNetStatus === 'connecting';
 
           if (seat) {
+            const seatAvatar = seat.avatarUrl || '/hiraya-emblem.svg';
             return (
               <div
                 key={`guest-slot-${idx}`}
+                data-seat-slot-box="true"
                 onClick={() => onTapUserTile(seat.uid)}
                 role="button"
                 tabIndex={0}
@@ -367,14 +379,12 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                     onTapUserTile(seat.uid);
                   }
                 }}
-                className={`relative rounded-xl overflow-hidden border flex flex-col items-center justify-center p-1 cursor-pointer select-none min-w-0 min-h-0 transition-all duration-150 ${
-                  isEven ? 'bg-[#1E0A47]/65' : 'bg-[#170738]/65'
-                } ${
+                className={`relative rounded-md overflow-hidden flex flex-col items-center justify-center p-1 cursor-pointer select-none min-w-0 min-h-0 w-full h-full bg-[#150633] ${
                   isSpeaking
-                    ? 'border-[#34D399] ring-1 ring-inset ring-[#34D399]'
+                    ? 'ring-1 ring-inset ring-[#34D399]/85'
                     : isMe
-                      ? 'border-[#F4D06F]/60'
-                      : 'border-white/10'
+                      ? 'ring-1 ring-inset ring-[#F4D06F]/55'
+                      : ''
                 }`}
               >
                 {isCamActive && videoTrack ? (
@@ -387,40 +397,55 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                     />
                   </div>
                 ) : (
-                  <img
-                    src={seat.avatarUrl || '/hiraya-emblem.svg'}
-                    alt={seat.displayName}
-                    className="absolute inset-0 w-full h-full object-cover opacity-85"
-                  />
+                  <>
+                    <img
+                      src={seatAvatar}
+                      alt=""
+                      className="absolute inset-0 w-full h-full object-cover opacity-25 scale-105 pointer-events-none"
+                    />
+                    <div className="absolute inset-0 bg-[#0D0322]/45 pointer-events-none" />
+                    <img
+                      src={seatAvatar}
+                      alt={seat.displayName}
+                      className={`relative z-10 rounded-full object-cover ${
+                        denseTile
+                          ? 'w-9 h-9 sm:w-11 sm:h-11'
+                          : layout.compactTile
+                            ? 'w-10 h-10 sm:w-12 sm:h-12'
+                            : 'w-12 h-12 sm:w-14 sm:h-14'
+                      } ${
+                        isSpeaking
+                          ? 'ring-2 ring-[#34D399]'
+                          : 'ring-1 ring-[#E879F9]/70'
+                      }`}
+                    />
+                  </>
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/35 pointer-events-none" />
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_112%_96%_at_50%_45%,transparent_62%,rgba(9,2,26,0.45)_100%)] pointer-events-none" />
 
                 {seatIsReconnecting && (
-                  <div className="absolute inset-0 z-20 bg-black/65 backdrop-blur-[2px] flex flex-col items-center justify-center gap-1 pointer-events-none">
-                    <Loader2 size={16} className="animate-spin text-[#F4D06F]" />
-                    <span className="px-1.5 py-0.5 rounded-full bg-black/75 border border-[#F4D06F]/40 text-[8.5px] font-extrabold text-[#FFF7D6]">
-                      Connecting
-                    </span>
+                  <div className="absolute inset-0 z-20 bg-black/55 flex items-center justify-center pointer-events-none">
+                    <Loader2 size={15} className="animate-spin text-[#F4D06F]" />
                   </div>
                 )}
 
-                {/* Top Left G{n} / Admin / Level + Top Right Cam & Host Kick */}
+                {/* Top Left Seat Number + Admin Icon + Level Number / Top Right Cam & Host Kick */}
                 <div className="absolute top-1 left-1 right-1 z-25 flex items-center justify-between gap-1">
                   <div className="flex items-center gap-0.5 min-w-0">
-                    <span className="px-1.5 py-0.5 rounded-full bg-black/55 text-[8px] font-bold text-[#F4D06F] shrink-0">
-                      G{idx + 1}
+                    <span className="min-w-[16px] h-4 px-1 rounded-full bg-black/55 text-[8.5px] font-extrabold text-[#F4D06F] flex items-center justify-center tabular-nums shrink-0">
+                      {idx + 1}
                     </span>
                     {isSeatAdmin && (
                       <span
                         title="Room Admin"
-                        className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[#7C3AED]/85 text-[7.5px] font-extrabold text-white shrink-0"
+                        className="w-4 h-4 rounded-full bg-[#7C3AED]/85 flex items-center justify-center shrink-0"
                       >
                         <ShieldCheck size={8} className="text-[#F4D06F]" />
                       </span>
                     )}
                     {memberLevel !== undefined && (
-                      <span className="px-1 py-0.5 rounded-full bg-black/50 text-[7.5px] font-bold text-[#E9D5FF] shrink-0">
-                        Lv.{memberLevel}
+                      <span className="px-1 h-4 rounded-full bg-black/50 text-[8px] font-bold text-[#E9D5FF] flex items-center justify-center tabular-nums shrink-0">
+                        {memberLevel}
                       </span>
                     )}
                   </div>
@@ -444,7 +469,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                           e.stopPropagation();
                           onKickSeat(idx);
                         }}
-                        aria-label={`Remove ${seat.displayName}`}
+                        aria-label={`Remove guest ${idx + 1}`}
                         title="Remove guest from seat"
                         className="w-4 h-4 rounded-full bg-black/70 text-[#FDA4AF] hover:text-white flex items-center justify-center cursor-pointer"
                       >
@@ -454,28 +479,24 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                   </div>
                 </div>
 
-                {/* Bottom Centered Nameplate Pill */}
-                <span className="relative z-10 mt-auto w-full inline-flex items-center justify-center gap-1 px-1.5 py-0.5 rounded-full bg-black/65 text-[9.5px] font-semibold text-white truncate">
-                  {seat.isMicOn ? (
-                    <Mic
-                      size={8}
-                      className={`${
-                        isSpeaking ? 'text-[#34D399]' : 'text-[#E879F9]'
-                      } shrink-0`}
-                    />
-                  ) : (
-                    <MicOff size={8} className="text-[#FDA4AF] shrink-0" />
-                  )}
-                  <span className="truncate">
-                    {seat.displayName.split(' ')[0]}
-                    {isMe ? ' (You)' : ''}
-                  </span>
+                {/* Bottom-Right Mic Icon Only */}
+                <span
+                  aria-label={seat.isMicOn ? 'Mic active' : 'Mic muted'}
+                  className={`absolute bottom-1 right-1 z-10 w-4.5 h-4.5 rounded-full flex items-center justify-center ${
+                    !seat.isMicOn
+                      ? 'bg-rose-500/80 text-white'
+                      : isSpeaking
+                        ? 'bg-[#10B981]/90 text-[#041D13]'
+                        : 'bg-black/60 text-[#E879F9]'
+                  }`}
+                >
+                  {seat.isMicOn ? <Mic size={9} /> : <MicOff size={9} />}
                 </span>
               </div>
             );
           }
 
-          // Empty Guest Seat (Matches MultiGuestStagePreview Empty Tile)
+          // Empty Guest Seat (Borderless, Number + Icons Only)
           const canHostInvite = isHost && !isLocked && Boolean(onHostInviteSlot);
           const canGuestJoin = !isHost && !isLocked && !isMutedAccount;
           const isInteractive = canHostInvite || canGuestJoin;
@@ -483,14 +504,11 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
           return (
             <div
               key={`guest-slot-${idx}`}
-              className={`relative rounded-xl overflow-hidden border border-white/10 flex flex-col items-center justify-center p-1 select-none min-w-0 min-h-0 transition-all duration-150 ${
-                isEven
-                  ? 'bg-[#1E0A47]/65 hover:bg-[#2A0E5E]/75'
-                  : 'bg-[#170738]/65 hover:bg-[#240B52]/75'
-              }`}
+              data-seat-slot-box="true"
+              className="relative rounded-md overflow-hidden flex flex-col items-center justify-center p-1 select-none min-w-0 min-h-0 w-full h-full bg-[#150633] hover:bg-[#1D0944]"
             >
-              <span className="absolute top-1 left-1 z-10 px-1.5 py-0.5 rounded-full bg-black/35 text-[8px] font-semibold text-[#C4B5FD]">
-                {isLocked ? 'Locked' : `Guest ${idx + 1}`}
+              <span className="absolute top-1 left-1 z-10 min-w-[16px] h-4 px-1 rounded-full bg-black/38 text-[8.5px] font-bold text-[#C4B5FD] flex items-center justify-center tabular-nums">
+                {idx + 1}
               </span>
 
               {isHost ? (
@@ -525,45 +543,26 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                 }}
                 aria-label={
                   isLocked
-                    ? `Guest ${idx + 1}: Locked`
+                    ? `Seat ${idx + 1} locked`
                     : canHostInvite
-                      ? `Guest ${idx + 1}: Invite Guest`
-                      : isHost
-                        ? `Guest ${idx + 1}: Open`
-                        : `Guest ${idx + 1}: ${
-                            room.accessMode === 'private' ? 'Request Seat' : 'Open Seat'
-                          }`
+                      ? `Invite to seat ${idx + 1}`
+                      : `Seat ${idx + 1}`
                 }
-                className="w-full h-full flex flex-col items-center justify-center cursor-pointer disabled:cursor-default active:scale-[0.98] transition-transform"
+                className="w-full h-full flex items-center justify-center cursor-pointer disabled:cursor-default active:scale-[0.98] transition-transform"
               >
                 <div
                   className={`rounded-full flex items-center justify-center ${
                     isLocked
-                      ? 'bg-[#311026]/80 border border-[#FDA4AF]/30 text-[#FDA4AF]'
-                      : 'bg-[#3B147E]/65 border border-[#C084FC]/30 text-white/95'
-                  } ${layout.compactTile ? 'w-6 h-6 mt-2' : 'w-8 h-8 mt-1'}`}
+                      ? 'bg-[#311026]/80 text-[#FDA4AF]'
+                      : 'bg-[#3B147E]/70 text-white/95'
+                  } ${layout.compactTile ? 'w-7 h-7' : 'w-9 h-9'}`}
                 >
                   {isLocked ? (
-                    <Lock size={layout.compactTile ? 11 : 13} />
+                    <Lock size={layout.compactTile ? 12 : 14} />
                   ) : (
-                    <Plus size={layout.compactTile ? 13 : 16} />
+                    <Plus size={layout.compactTile ? 14 : 18} />
                   )}
                 </div>
-                <span
-                  className={`mt-1 font-semibold text-[#E9D5FF] leading-none truncate max-w-full ${
-                    layout.compactTile ? 'text-[8.5px]' : 'text-[10px]'
-                  }`}
-                >
-                  {isLocked
-                    ? 'Locked'
-                    : canHostInvite
-                      ? 'Invite Guest'
-                      : isHost
-                        ? 'Open'
-                        : room.accessMode === 'private'
-                          ? 'Request'
-                          : 'Open'}
-                </span>
               </button>
             </div>
           );

@@ -78,12 +78,12 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "/index.html",
-    "revision": "0.tignds0ru6o"
+    "revision": "0.44psg39qb5g"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
     allowlist: [/^\/$/],
-    denylist: [/^\/api\//, /^\/__/, /^\/offline\.html$/, /^\/version\.json$/]
+    denylist: [/^\/api\//, /^\/__/, /^\/mediapipe\//, /\.(?:wasm|task)$/i, /^\/offline\.html$/, /^\/version\.json$/]
   }));
   workbox.registerRoute(/\/version\.json/i, new workbox.NetworkOnly(), 'GET');
   workbox.registerRoute(/\/assets\/.*\.(?:webp|png|jpe?g|svg)$/i, new workbox.CacheFirst({

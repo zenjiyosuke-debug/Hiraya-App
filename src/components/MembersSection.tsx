@@ -107,7 +107,7 @@ const MemberRowCard = memo(function MemberRowCard({
   return (
     <div
       id={cardDomId}
-      className={`tno-member-row-card ${
+      className={`tno-member-row-card hiraya-feed-card ${
         isOwner ? 'tno-member-row-owner' : ''
       } px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-3 ${
         isHighlighted ? 'tno-target-flash' : ''
@@ -252,6 +252,7 @@ interface MembersSectionProps {
 
 const INITIAL_RENDER_BATCH = 18;
 const SECOND_RENDER_BATCH = 56;
+const COMMUNITY_RENDER_STEP = 36;
 
 export const MembersSection = memo(function MembersSection({
   t,
@@ -293,6 +294,13 @@ export const MembersSection = memo(function MembersSection({
   }, [communityMembers, roleFilter, deferredFilter]);
 
   const [renderLimit, setRenderLimit] = useState(INITIAL_RENDER_BATCH);
+  const [communityRenderLimit, setCommunityRenderLimit] = useState(
+    COMMUNITY_RENDER_STEP
+  );
+
+  useEffect(() => {
+    setCommunityRenderLimit(COMMUNITY_RENDER_STEP);
+  }, [deferredFilter, roleFilter, directoryTab]);
 
   useEffect(() => {
     if (!highlightedId) return;
@@ -323,6 +331,14 @@ export const MembersSection = memo(function MembersSection({
         ? filteredMembers
         : filteredMembers.slice(0, renderLimit),
     [filteredMembers, renderLimit]
+  );
+
+  const visibleCommunity = useMemo(
+    () =>
+      communityRenderLimit >= filteredCommunity.length
+        ? filteredCommunity
+        : filteredCommunity.slice(0, communityRenderLimit),
+    [filteredCommunity, communityRenderLimit]
   );
 
   const handleClear = useCallback(() => {
@@ -515,110 +531,127 @@ export const MembersSection = memo(function MembersSection({
                 )}
               </div>
             ) : filteredCommunity.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {filteredCommunity.map((m) => {
-                  const avatar =
-                    m.profilePicture ||
-                    '/hiraya-emblem.svg';
-                  const isMe = myAccount?.uid === m.uid;
-                  return (
-                    <div
-                      key={m.uid}
-                      className="tno-card-role-frame p-4 flex flex-col justify-between gap-3"
-                    >
-                      <NeonCorners
-                        tone={m.familyRole === 'Owner' ? 'gold' : 'crimson'}
-                      />
-                      <div className="relative z-10 flex items-start gap-3">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onEnlargeImage({
-                              src: avatar,
-                              title: m.displayName,
-                              subtitle: `@${m.username} · HIRAYA ID: ${m.bigoId}`,
-                            })
-                          }
-                          className="relative shrink-0 w-14 h-14 rounded-full p-[1.5px] bg-gradient-to-b from-[#FCD34D]/80 to-[#991B1B]/80 cursor-zoom-in"
-                        >
-                          <img
-                            src={avatar}
-                            alt={m.displayName}
-                            className="w-full h-full rounded-full object-cover bg-[#090406]"
-                          />
-                          <span
-                            title={m.isOnline ? 'Online' : 'Offline'}
-                            className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-[#090406] ${
-                              m.isOnline ? 'bg-[#34D399]' : 'bg-[#6B7280]'
-                            }`}
-                          />
-                        </button>
-
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-sm font-bold text-[#F7EFE6] truncate">
-                              {m.displayName}
-                            </p>
-                            <span className="px-2 py-0.5 rounded-full bg-[#240A0E] border border-[#D4AF37]/45 text-[10px] font-bold text-[#FCD34D] shrink-0">
-                              {m.familyRole}
-                            </span>
-                          </div>
-                          <p className="text-xs text-[#A38E87] truncate">
-                            @{m.username} ·{' '}
-                            <span
-                              className={
-                                m.isOnline ? 'text-[#34D399]' : 'text-[#9CA3AF]'
-                              }
-                            >
-                              {m.isOnline ? 'Online' : 'Offline'}
-                            </span>
-                          </p>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] text-[#B8A9A3]">
-                              HIRAYA ID:
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleCopyCommunityBigo(m.uid, m.bigoId)
-                              }
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0E0507] border border-[#D4AF37]/30 font-mono text-[11px] font-semibold text-[#FCD34D] cursor-pointer"
-                            >
-                              <span>{m.bigoId}</span>
-                              {copiedBigoUid === m.uid ? (
-                                <Check size={10} className="text-[#34D399]" />
-                              ) : (
-                                <Copy size={10} className="text-[#A38E87]" />
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="relative z-10 flex items-center gap-2 pt-1 border-t border-[#2B1216]">
-                        <button
-                          type="button"
-                          onClick={() => onOpenMemberProfile(m)}
-                          className="flex-1 tno-btn-gold-outline inline-flex items-center justify-center gap-1.5 py-1.5 rounded-full text-xs font-semibold text-[#FCD34D] cursor-pointer"
-                        >
-                          <Eye size={12} />
-                          <span>View Profile</span>
-                        </button>
-
-                        {!isMe && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {visibleCommunity.map((m) => {
+                    const avatar =
+                      m.profilePicture ||
+                      '/hiraya-emblem.svg';
+                    const isMe = myAccount?.uid === m.uid;
+                    return (
+                      <div
+                        key={m.uid}
+                        className="tno-card-role-frame hiraya-feed-card p-4 flex flex-col justify-between gap-3"
+                      >
+                        <NeonCorners
+                          tone={m.familyRole === 'Owner' ? 'gold' : 'crimson'}
+                        />
+                        <div className="relative z-10 flex items-start gap-3">
                           <button
                             type="button"
-                            onClick={() => onStartDirectMessage(m)}
-                            className="flex-1 tno-nav-active inline-flex items-center justify-center gap-1.5 py-1.5 rounded-full text-xs font-semibold text-white cursor-pointer"
+                            onClick={() =>
+                              onEnlargeImage({
+                                src: avatar,
+                                title: m.displayName,
+                                subtitle: `@${m.username} · HIRAYA ID: ${m.bigoId}`,
+                              })
+                            }
+                            className="relative shrink-0 w-14 h-14 rounded-full p-[1.5px] bg-gradient-to-b from-[#FCD34D]/80 to-[#991B1B]/80 cursor-zoom-in"
                           >
-                            <MessageSquare size={12} />
-                            <span>Send Message</span>
+                            <img
+                              src={avatar}
+                              alt={m.displayName}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-full rounded-full object-cover bg-[#090406]"
+                            />
+                            <span
+                              title={m.isOnline ? 'Online' : 'Offline'}
+                              className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-[#090406] ${
+                                m.isOnline ? 'bg-[#34D399]' : 'bg-[#6B7280]'
+                              }`}
+                            />
                           </button>
-                        )}
+
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-sm font-bold text-[#F7EFE6] truncate">
+                                {m.displayName}
+                              </p>
+                              <span className="px-2 py-0.5 rounded-full bg-[#240A0E] border border-[#D4AF37]/45 text-[10px] font-bold text-[#FCD34D] shrink-0">
+                                {m.familyRole}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#A38E87] truncate">
+                              @{m.username} ·{' '}
+                              <span
+                                className={
+                                  m.isOnline ? 'text-[#34D399]' : 'text-[#9CA3AF]'
+                                }
+                              >
+                                {m.isOnline ? 'Online' : 'Offline'}
+                              </span>
+                            </p>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[11px] text-[#B8A9A3]">
+                                HIRAYA ID:
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopyCommunityBigo(m.uid, m.bigoId)
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0E0507] border border-[#D4AF37]/30 font-mono text-[11px] font-semibold text-[#FCD34D] cursor-pointer"
+                              >
+                                <span>{m.bigoId}</span>
+                                {copiedBigoUid === m.uid ? (
+                                  <Check size={10} className="text-[#34D399]" />
+                                ) : (
+                                  <Copy size={10} className="text-[#A38E87]" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="relative z-10 flex items-center gap-2 pt-1 border-t border-[#2B1216]">
+                          <button
+                            type="button"
+                            onClick={() => onOpenMemberProfile(m)}
+                            className="flex-1 tno-btn-gold-outline inline-flex items-center justify-center gap-1.5 py-1.5 rounded-full text-xs font-semibold text-[#FCD34D] cursor-pointer"
+                          >
+                            <Eye size={12} />
+                            <span>View Profile</span>
+                          </button>
+
+                          {!isMe && (
+                            <button
+                              type="button"
+                              onClick={() => onStartDirectMessage(m)}
+                              className="flex-1 tno-nav-active inline-flex items-center justify-center gap-1.5 py-1.5 rounded-full text-xs font-semibold text-white cursor-pointer"
+                            >
+                              <MessageSquare size={12} />
+                              <span>Send Message</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+                {filteredCommunity.length > communityRenderLimit && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCommunityRenderLimit((prev) => prev + COMMUNITY_RENDER_STEP)
+                      }
+                      className="tno-btn-gold-outline px-5 py-2 rounded-full text-xs font-bold text-[#FCD34D] cursor-pointer"
+                    >
+                      Show More ({filteredCommunity.length - communityRenderLimit} remaining)
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="tno-card-role-frame p-8 text-center space-y-2">

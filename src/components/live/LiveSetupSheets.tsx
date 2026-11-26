@@ -35,6 +35,8 @@ import {
   GUEST_SLOT_PRESETS,
   LIVE_CATEGORIES,
   LIVE_STICKERS_CATALOG,
+  MULTI_GUEST_STAGE_PRESETS,
+  MULTI_GUEST_STEP_SEATS,
   NEUTRAL_BEAUTY_VALUES,
   STAGE_BACKDROPS,
   STAGE_EFFECTS_CATALOG,
@@ -1011,13 +1013,24 @@ export function LiveSetupSheets({
                 <button
                   type="button"
                   disabled={
-                    maxSeats <=
-                    (normalizedTabType === 'standard_live' ||
-                    normalizedTabType === 'game_live'
-                      ? 0
-                      : 2)
+                    normalizedTabType === 'multi_guest'
+                      ? maxSeats <= MULTI_GUEST_STEP_SEATS[0]
+                      : maxSeats <=
+                        (normalizedTabType === 'standard_live' ||
+                        normalizedTabType === 'game_live'
+                          ? 0
+                          : 2)
                   }
-                  onClick={() => onChangeMaxSeats(Math.max(0, maxSeats - 1))}
+                  onClick={() => {
+                    if (normalizedTabType === 'multi_guest') {
+                      const prev = [...MULTI_GUEST_STEP_SEATS]
+                        .reverse()
+                        .find((s) => s < maxSeats);
+                      onChangeMaxSeats(prev ?? MULTI_GUEST_STEP_SEATS[0]);
+                    } else {
+                      onChangeMaxSeats(Math.max(0, maxSeats - 1));
+                    }
+                  }}
                   className="w-6 h-6 rounded-lg bg-[#220B4A] text-[#F4D06F] flex items-center justify-center disabled:opacity-35 cursor-pointer"
                 >
                   <Minus size={11} />
@@ -1027,10 +1040,29 @@ export function LiveSetupSheets({
                 </span>
                 <button
                   type="button"
-                  disabled={maxSeats >= maxAllowedSeats}
-                  onClick={() =>
-                    onChangeMaxSeats(Math.min(maxAllowedSeats, maxSeats + 1))
+                  disabled={
+                    normalizedTabType === 'multi_guest'
+                      ? maxSeats >=
+                        MULTI_GUEST_STEP_SEATS[
+                          MULTI_GUEST_STEP_SEATS.length - 1
+                        ]
+                      : maxSeats >= maxAllowedSeats
                   }
+                  onClick={() => {
+                    if (normalizedTabType === 'multi_guest') {
+                      const next = MULTI_GUEST_STEP_SEATS.find(
+                        (s) => s > maxSeats
+                      );
+                      onChangeMaxSeats(
+                        next ??
+                          MULTI_GUEST_STEP_SEATS[
+                            MULTI_GUEST_STEP_SEATS.length - 1
+                          ]
+                      );
+                    } else {
+                      onChangeMaxSeats(Math.min(maxAllowedSeats, maxSeats + 1));
+                    }
+                  }}
                   className="w-6 h-6 rounded-lg bg-[#220B4A] text-[#F4D06F] flex items-center justify-center disabled:opacity-35 cursor-pointer"
                 >
                   <Plus size={11} />
@@ -1039,22 +1071,37 @@ export function LiveSetupSheets({
             </div>
 
             <div className="grid grid-cols-6 gap-1">
-              {GUEST_SLOT_PRESETS.filter((p) => p <= maxAllowedSeats).map(
-                (preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => onChangeMaxSeats(preset)}
-                    className={`py-1 rounded-lg text-[10.5px] font-bold border cursor-pointer ${
-                      maxSeats === preset
-                        ? 'bg-[#7C3AED] border-[#F4D06F] text-white'
-                        : 'bg-[#14062E] border-[#4C1D95]/60 text-[#DDD6FE]'
-                    }`}
-                  >
-                    {preset}
-                  </button>
-                )
-              )}
+              {normalizedTabType === 'multi_guest'
+                ? MULTI_GUEST_STAGE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.boxLabel}
+                      type="button"
+                      onClick={() => onChangeMaxSeats(preset.guestSeats)}
+                      className={`py-1 rounded-lg text-[10.5px] font-bold border cursor-pointer ${
+                        maxSeats === preset.guestSeats
+                          ? 'bg-[#7C3AED] border-[#F4D06F] text-white'
+                          : 'bg-[#14062E] border-[#4C1D95]/60 text-[#DDD6FE]'
+                      }`}
+                    >
+                      {preset.boxLabel}
+                    </button>
+                  ))
+                : GUEST_SLOT_PRESETS.filter((p) => p <= maxAllowedSeats).map(
+                    (preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => onChangeMaxSeats(preset)}
+                        className={`py-1 rounded-lg text-[10.5px] font-bold border cursor-pointer ${
+                          maxSeats === preset
+                            ? 'bg-[#7C3AED] border-[#F4D06F] text-white'
+                            : 'bg-[#14062E] border-[#4C1D95]/60 text-[#DDD6FE]'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    )
+                  )}
             </div>
           </div>
 

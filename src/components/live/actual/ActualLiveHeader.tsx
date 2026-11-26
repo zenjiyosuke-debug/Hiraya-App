@@ -77,9 +77,9 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
   const overflowCount = Math.max(0, viewerCount - topThreeAvatars.length);
 
   return (
-    <header className="relative z-30 shrink-0 px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-1.5 bg-gradient-to-b from-[#090218]/90 via-[#12052E]/65 to-transparent">
+    <header className="relative z-40 shrink-0 px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-1.5 bg-[#09021A]">
       {/* Left: Compact Host Profile Capsule (Pic + Name + Verified + Duration + Follow) */}
-      <div className="flex items-center gap-1.5 min-w-0 max-w-[54%] bg-[#13052E]/78 backdrop-blur-md border border-[#C084FC]/30 rounded-full pl-1 pr-1.5 py-0.5">
+      <div className="flex items-center gap-1.5 min-w-0 max-w-[54%] bg-[#13052E]/88 border border-[#C084FC]/30 rounded-full pl-1 pr-1.5 py-0.5">
         <button
           type="button"
           onClick={onOpenHostProfile}
@@ -143,7 +143,7 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
           onClick={onOpenViewerList}
           aria-label={`View ${viewerCount} viewers`}
           title="View active viewers"
-          className="inline-flex items-center gap-1 pl-1 pr-1.5 h-7 rounded-full bg-[#13052E]/78 backdrop-blur-md border border-[#C084FC]/30 hover:border-[#F4D06F]/70 cursor-pointer transition-colors"
+          className="inline-flex items-center gap-1 pl-1 pr-1.5 h-7 rounded-full bg-[#13052E]/88 border border-[#C084FC]/30 hover:border-[#F4D06F]/70 cursor-pointer transition-colors"
         >
           {topThreeAvatars.length > 0 && (
             <div className="flex items-center -space-x-1.5">

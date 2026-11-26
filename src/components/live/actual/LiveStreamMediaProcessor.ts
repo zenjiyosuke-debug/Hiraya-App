@@ -4,6 +4,7 @@ import {
   acquireFaceLandmarker,
   extractFaceAnchors,
   hasActiveFaceFeatures,
+  isBeautyFilterNeutral,
   type BeforeAfterMode,
   type FaceAnchors,
 } from '../beautyEngine';
@@ -52,6 +53,9 @@ export interface ProcessorVisualSettings {
   splitPosition: number;
 }
 
+const TARGET_FRAME_INTERVAL_MS = 15; // ~60fps smooth video rendering
+const MAX_PROCESSED_DIMENSION = 640;
+
 export class LiveStreamMediaProcessor {
   private rawStream: MediaStream | null = null;
   private videoEl: HTMLVideoElement | null = null;
@@ -64,15 +68,17 @@ export class LiveStreamMediaProcessor {
   private landmarker: FaceLandmarker | null = null;
   private landmarkerRequested = false;
   private anchors: FaceAnchors = { ...INITIAL_ANCHORS };
-  private particles: EffectParticle[] = createEffectParticles(28);
+  private particles: EffectParticle[] = createEffectParticles(24);
   private rafId = 0;
   private lastTs = 0;
+  private lastRenderMs = 0;
   private lastDetectMs = 0;
   private lastDetectVideoTime = -1;
   private lastDrawnVideoTime = -1;
   private dirtySettings = true;
   private landmarkerTimer: number | null = null;
   private disposed = false;
+  private usesPipeline = false;
   private facingMode: 'user' | 'environment' = 'user';
   private settings: ProcessorVisualSettings;
 
@@ -80,10 +86,36 @@ export class LiveStreamMediaProcessor {
     this.settings = initialSettings;
   }
 
+  needsPipelineFor(settings: ProcessorVisualSettings): boolean {
+    if (settings.beforeAfterMode !== 'off') return true;
+    if (settings.beautyFilter.enabled && !isBeautyFilterNeutral(settings.beautyFilter)) {
+      return true;
+    }
+    if (settings.effectConfig.enabled && settings.effectConfig.id !== 'none') {
+      return true;
+    }
+    if (settings.stickerConfig.enabled && Boolean(settings.stickerConfig.id)) {
+      return true;
+    }
+    if (settings.filterCss && settings.filterCss !== 'none') {
+      return true;
+    }
+    return false;
+  }
+
+  isUsingPipeline(): boolean {
+    return this.usesPipeline;
+  }
+
   updateSettings(next: ProcessorVisualSettings): void {
     this.settings = next;
     this.dirtySettings = true;
-    if (this.shouldUseFaceTracking() && !this.landmarkerRequested && !this.disposed) {
+    if (
+      this.usesPipeline &&
+      this.shouldUseFaceTracking() &&
+      !this.landmarkerRequested &&
+      !this.disposed
+    ) {
       this.requestLandmarker();
     }
   }
@@ -102,6 +134,12 @@ export class LiveStreamMediaProcessor {
       (effectConfig.enabled && effectConfig.id !== 'none') ||
       (stickerConfig.enabled && Boolean(stickerConfig.id))
     );
+  }
+
+  private needs2DCompositor(): boolean {
+    if (this.hasActiveOverlay()) return true;
+    const { filterCss, beforeAfterMode } = this.settings;
+    return Boolean(filterCss && filterCss !== 'none' && beforeAfterMode !== 'original');
   }
 
   private shouldUseFaceTracking(): boolean {
@@ -142,17 +180,28 @@ export class LiveStreamMediaProcessor {
         audio: false,
         video: {
           facingMode,
-          width: { ideal: 720 },
-          height: { ideal: 1280 },
-          frameRate: { ideal: 30, max: 30 },
+          width: { ideal: 720, max: 1280 },
+          height: { ideal: 540, max: 720 },
+          frameRate: { ideal: 60, max: 60 },
         },
       });
     } catch {
-      // Fallback for desktop / restricted cameras that reject portrait constraints
-      return navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode },
-      });
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode,
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+            frameRate: { ideal: 30 },
+          },
+        });
+      } catch {
+        return navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode },
+        });
+      }
     }
   }
 
@@ -161,6 +210,15 @@ export class LiveStreamMediaProcessor {
       this.rawStream.getTracks().forEach((t) => t.stop());
       this.rawStream = null;
     }
+  }
+
+  private computeNaturalCanvasSize(vw: number, vh: number): [number, number] {
+    const safeW = Math.max(2, vw);
+    const safeH = Math.max(2, vh);
+    const maxEdge = Math.max(safeW, safeH);
+    const scale = maxEdge > MAX_PROCESSED_DIMENSION ? MAX_PROCESSED_DIMENSION / maxEdge : 1;
+    const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+    return [even(safeW * scale), even(safeH * scale)];
   }
 
   async start(facingMode: 'user' | 'environment' = 'user'): Promise<{
@@ -185,6 +243,13 @@ export class LiveStreamMediaProcessor {
       throw new Error('No camera video track detected.');
     }
 
+    // Zero-overhead raw hardware passthrough when no beauty/effects/stickers are active
+    if (!this.needsPipelineFor(this.settings)) {
+      this.usesPipeline = false;
+      this.outputTrack = rawVideoTrack;
+      return { track: rawVideoTrack, usesPipeline: false };
+    }
+
     const video = this.videoEl ?? document.createElement('video');
     video.muted = true;
     video.playsInline = true;
@@ -204,29 +269,14 @@ export class LiveStreamMediaProcessor {
     });
     await video.play().catch(() => {});
 
-    const composite = this.compositeCanvas ?? document.createElement('canvas');
-    const vw = video.videoWidth || 540;
-    const vh = video.videoHeight || 960;
-    const landscape = vw > vh;
-    composite.width = landscape ? 960 : 540;
-    composite.height = landscape ? 540 : 960;
-    this.compositeCanvas = composite;
+    const [targetW, targetH] = this.computeNaturalCanvasSize(
+      video.videoWidth || 480,
+      video.videoHeight || 640
+    );
 
-    const ctx = composite.getContext('2d');
-    const canCapture =
-      typeof composite.captureStream === 'function' && Boolean(ctx);
-
-    if (!canCapture || !ctx) {
-      this.outputTrack = rawVideoTrack;
-      return { track: rawVideoTrack, usesPipeline: false };
-    }
-
-    this.compositeCtx = ctx;
-
-    // Initialize WebGL2 beauty shader canvas cleanly
     const glCanvas = this.webglCanvas ?? document.createElement('canvas');
-    glCanvas.width = composite.width;
-    glCanvas.height = composite.height;
+    glCanvas.width = targetW;
+    glCanvas.height = targetH;
     this.webglCanvas = glCanvas;
     if (!this.renderer) {
       try {
@@ -234,6 +284,30 @@ export class LiveStreamMediaProcessor {
       } catch {
         this.renderer = null;
       }
+    }
+
+    const require2D = this.needs2DCompositor() || !this.renderer;
+    let captureTarget: HTMLCanvasElement | null = null;
+
+    if (require2D) {
+      const composite = this.compositeCanvas ?? document.createElement('canvas');
+      composite.width = targetW;
+      composite.height = targetH;
+      this.compositeCanvas = composite;
+      const ctx = composite.getContext('2d');
+      if (ctx && typeof composite.captureStream === 'function') {
+        this.compositeCtx = ctx;
+        captureTarget = composite;
+      }
+    } else if (typeof glCanvas.captureStream === 'function') {
+      // Direct WebGL2 capture avoids expensive GPU->CPU 2D canvas readback
+      captureTarget = glCanvas;
+    }
+
+    if (!captureTarget) {
+      this.usesPipeline = false;
+      this.outputTrack = rawVideoTrack;
+      return { track: rawVideoTrack, usesPipeline: false };
     }
 
     if (this.shouldUseFaceTracking() && !this.landmarkerRequested) {
@@ -247,13 +321,15 @@ export class LiveStreamMediaProcessor {
     }
 
     if (!this.outputStream) {
-      this.outputStream = composite.captureStream(30);
+      this.outputStream = captureTarget.captureStream(60);
     }
     const processedTrack = this.outputStream.getVideoTracks()[0];
     if (!processedTrack) {
+      this.usesPipeline = false;
       this.outputTrack = rawVideoTrack;
       return { track: rawVideoTrack, usesPipeline: false };
     }
+    this.usesPipeline = true;
     this.outputTrack = processedTrack;
 
     if (!this.rafId) {
@@ -271,7 +347,7 @@ export class LiveStreamMediaProcessor {
 
   async flipCamera(nextFacing: 'user' | 'environment'): Promise<MediaStreamTrack> {
     this.facingMode = nextFacing;
-    const hadPipeline = Boolean(this.compositeCanvas && this.outputStream);
+    const hadPipeline = Boolean(this.usesPipeline && this.outputStream);
     // Stop old hardware sensor first (Android cameras reject concurrent open sensors)
     this.releaseRawStream();
     await new Promise((r) => window.setTimeout(r, 90));
@@ -301,9 +377,11 @@ export class LiveStreamMediaProcessor {
 
   private renderFrame(now: number): void {
     const video = this.videoEl;
-    const composite = this.compositeCanvas;
-    const ctx = this.compositeCtx;
-    if (!video || !composite || !ctx || video.readyState < 2 || video.videoWidth === 0) {
+    if (!video || video.readyState < 2 || video.videoWidth === 0) {
+      return;
+    }
+
+    if (!this.dirtySettings && now - this.lastRenderMs < TARGET_FRAME_INTERVAL_MS) {
       return;
     }
 
@@ -311,26 +389,32 @@ export class LiveStreamMediaProcessor {
     this.lastTs = now;
     const tSec = now / 1000;
 
-    // Keep canvas orientation synced to sensor dimensions
+    // Preserve exact native camera aspect ratio so output has zero zoom/crop distortion
     const vw = video.videoWidth;
     const vh = video.videoHeight;
-    const isLandscape = vw > vh;
-    const targetW = isLandscape ? 960 : 540;
-    const targetH = isLandscape ? 540 : 960;
-    if (composite.width !== targetW || composite.height !== targetH) {
-      composite.width = targetW;
-      composite.height = targetH;
-      if (this.webglCanvas) {
+    const [targetW, targetH] = this.computeNaturalCanvasSize(vw, vh);
+
+    if (this.webglCanvas) {
+      if (this.webglCanvas.width !== targetW || this.webglCanvas.height !== targetH) {
         this.webglCanvas.width = targetW;
         this.webglCanvas.height = targetH;
       }
     }
+    if (this.compositeCanvas) {
+      if (
+        this.compositeCanvas.width !== targetW ||
+        this.compositeCanvas.height !== targetH
+      ) {
+        this.compositeCanvas.width = targetW;
+        this.compositeCanvas.height = targetH;
+      }
+    }
 
-    // Throttle MediaPipe landmark inference to ~14fps to save CPU/GPU on mobile
+    // Throttle MediaPipe landmark inference to ~12fps when face features are enabled
     if (
       this.landmarker &&
       this.shouldUseFaceTracking() &&
-      now - this.lastDetectMs >= 75 &&
+      now - this.lastDetectMs >= 85 &&
       video.currentTime !== this.lastDetectVideoTime
     ) {
       this.lastDetectMs = now;
@@ -350,68 +434,55 @@ export class LiveStreamMediaProcessor {
       return;
     }
     this.lastDrawnVideoTime = video.currentTime;
+    this.lastRenderMs = now;
     this.dirtySettings = false;
 
     const { beautyFilter, effectConfig, stickerConfig, filterCss, beforeAfterMode, splitPosition } =
       this.settings;
 
-    const w = composite.width;
-    const h = composite.height;
     const videoAspect = vw / Math.max(1, vh);
 
-    // 1. Base camera frame + Beauty filter pass (rendered unmirrored for clean remote viewers;
-    //    local preview component applies CSS selfie mirror when using front camera)
+    // 1. WebGL2 beauty pass matching native sensor aspect ratio (zero crop)
     if (this.renderer && this.webglCanvas) {
       this.renderer.render(
         video,
-        w,
-        h,
+        targetW,
+        targetH,
         false,
         beautyFilter,
         this.anchors,
         beforeAfterMode,
         splitPosition
       );
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      if (filterCss && filterCss !== 'none' && beforeAfterMode !== 'original') {
-        ctx.filter = filterCss;
-      }
-      ctx.drawImage(this.webglCanvas, 0, 0, w, h);
-      ctx.restore();
-    } else {
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      if (filterCss && filterCss !== 'none' && beforeAfterMode !== 'original') {
-        ctx.filter = filterCss;
-      }
-      // Object-cover crop so output matches stage cleanly
-      const viewAspect = w / Math.max(1, h);
-      let sx = 0;
-      let sy = 0;
-      let sw = vw;
-      let sh = vh;
-      if (videoAspect > viewAspect) {
-        sw = vh * viewAspect;
-        sx = (vw - sw) * 0.5;
-      } else {
-        sh = vw / viewAspect;
-        sy = (vh - sh) * 0.5;
-      }
-      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
-      ctx.restore();
     }
 
-    // 2. Canvas Effects + Face-Tracked Stickers baked into the broadcast track (only when active)
+    // If capturing directly from WebGL2 canvas, skip 2D compositor completely
+    const composite = this.compositeCanvas;
+    const ctx = this.compositeCtx;
+    if (!composite || !ctx) {
+      return;
+    }
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, targetW, targetH);
+    if (filterCss && filterCss !== 'none' && beforeAfterMode !== 'original') {
+      ctx.filter = filterCss;
+    }
+    if (this.renderer && this.webglCanvas) {
+      ctx.drawImage(this.webglCanvas, 0, 0, targetW, targetH);
+    } else {
+      ctx.drawImage(video, 0, 0, vw, vh, 0, 0, targetW, targetH);
+    }
+    ctx.restore();
+
     if (hasOverlay) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       drawEffectsAndStickerFrame({
         ctx,
-        width: w,
-        height: h,
+        width: targetW,
+        height: targetH,
         dt,
         timeSec: tSec,
         effectConfig,
@@ -429,6 +500,7 @@ export class LiveStreamMediaProcessor {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.usesPipeline = false;
     if (this.landmarkerTimer !== null) {
       window.clearTimeout(this.landmarkerTimer);
       this.landmarkerTimer = null;

@@ -1164,24 +1164,53 @@ export default function App() {
     [myAccount, conversations, openAuthModal, switchSection]
   );
 
+  const communityMemberByUid = useMemo(() => {
+    const map = new Map<string, MemberDirectoryProfile>();
+    for (const m of communityMembers) {
+      map.set(m.uid, m);
+    }
+    return map;
+  }, [communityMembers]);
+
   const handleSelectMemberByUid = useCallback(
     (uid: string) => {
-      const found = communityMembers.find((m) => m.uid === uid);
+      const found = communityMemberByUid.get(uid);
       if (found) setSelectedCommunityMember(found);
     },
-    [communityMembers]
+    [communityMemberByUid]
   );
 
   const handleMessageMemberByUid = useCallback(
     (uid: string) => {
-      const found = communityMembers.find((m) => m.uid === uid);
+      const found = communityMemberByUid.get(uid);
       if (found) {
         handleStartDirectMessage(found);
       } else {
         switchSection('messages');
       }
     },
-    [communityMembers, handleStartDirectMessage, switchSection]
+    [communityMemberByUid, handleStartDirectMessage, switchSection]
+  );
+
+  const handleNavigateHome = useCallback(
+    () => switchSection('home'),
+    [switchSection]
+  );
+  const handleNavigateWallet = useCallback(
+    () => switchSection('wallet'),
+    [switchSection]
+  );
+  const handleNavigateProfile = useCallback(
+    () => switchSection('profile'),
+    [switchSection]
+  );
+  const handleConsumeInitialRoom = useCallback(
+    () => setPendingJoinRoomId(null),
+    []
+  );
+  const handleOpenAuthLogin = useCallback(
+    () => openAuthModal('login'),
+    [openAuthModal]
   );
 
   const handleNotificationNavigate = useCallback(
@@ -1891,7 +1920,7 @@ export default function App() {
             isMinimized={isLiveMinimized}
             filterMode={liveFilterMode}
             initialJoinRoomId={pendingJoinRoomId}
-            onConsumeInitialRoom={() => setPendingJoinRoomId(null)}
+            onConsumeInitialRoom={handleConsumeInitialRoom}
             openSetupTrigger={liveSetupTrigger}
             wallet={wallet}
             events={events}
@@ -1900,15 +1929,16 @@ export default function App() {
             follows={follows}
             giftTransactions={giftTransactions}
             notifications={notifications}
-            onNavigateWallet={() => switchSection('wallet')}
-            onNavigateProfile={() => switchSection('profile')}
+            onNavigateHome={handleNavigateHome}
+            onNavigateWallet={handleNavigateWallet}
+            onNavigateProfile={handleNavigateProfile}
             onNavigateNotification={handleNotificationNavigate}
             onStartDirectMessage={handleStartDirectMessage}
             onBackFromLiveSetup={handleMinimizeLiveRoom}
             onMinimize={handleMinimizeLiveRoom}
             onMaximize={handleMaximizeLiveRoom}
             onActiveRoomChange={setHasActiveLiveRoom}
-            onOpenAuth={() => openAuthModal('login')}
+            onOpenAuth={handleOpenAuthLogin}
           />
         )}
 

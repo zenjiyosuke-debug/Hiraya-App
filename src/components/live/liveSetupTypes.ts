@@ -27,6 +27,17 @@ export const GUEST_SLOT_PRESETS = [2, 4, 6, 8, 10, 12] as const;
 export type GuestSlotPreset = (typeof GUEST_SLOT_PRESETS)[number];
 export const SEAT_COUNT_PRESETS = GUEST_SLOT_PRESETS;
 
+/** Multi-Guest stage presets: 6..12 use equal 1:1 boxes including Host so every grid cell is filled with zero blank spaces. */
+export const MULTI_GUEST_STAGE_PRESETS = [
+  { boxLabel: 2, guestSeats: 2, sublabel: '1 Host + 2' },
+  { boxLabel: 4, guestSeats: 4, sublabel: '1 Host + 4' },
+  { boxLabel: 6, guestSeats: 5, sublabel: '6 Boxes (1+5)' },
+  { boxLabel: 8, guestSeats: 7, sublabel: '8 Boxes (1+7)' },
+  { boxLabel: 10, guestSeats: 9, sublabel: '10 Boxes (1+9)' },
+  { boxLabel: 12, guestSeats: 11, sublabel: '12 Boxes (1+11)' },
+] as const;
+export const MULTI_GUEST_STEP_SEATS = [2, 4, 5, 7, 9, 11] as const;
+
 export const VIDEO_FILTERS = [
   { id: 'none', label: 'Normal', css: 'none' },
   {
@@ -967,20 +978,23 @@ export function buildLegacyFilterCss(beauty?: BeautyFilterConfig): string {
 
 export function createDefaultStudioSettings(): StudioAppliedSettings {
   const defaultBackdrop = STAGE_BACKDROPS[0];
-  const defaultBeauty = createBeautyConfig('natural');
   return {
-    filterId: 'glow',
-    filterCss: buildLegacyFilterCss(defaultBeauty),
+    filterId: 'none',
+    filterCss: 'none',
     backdropId: defaultBackdrop.legacyId,
     backdropGradient: defaultBackdrop.gradient,
-    effectId: 'crown',
+    effectId: 'none',
     stickerBadge: '',
     backgroundId: defaultBackdrop.id,
     accessMode: 'public',
-    beautyFilter: defaultBeauty,
+    beautyFilter: {
+      enabled: false,
+      activePreset: null,
+      values: { ...NEUTRAL_BEAUTY_VALUES },
+    },
     effectConfig: {
-      enabled: true,
-      id: 'magical_particles',
+      enabled: false,
+      id: 'none',
       intensity: 60,
     },
     stickerConfig: {
@@ -1002,7 +1016,8 @@ export interface PersistedLiveSetupConfig {
   studioSettings: StudioAppliedSettings;
 }
 
-const STORAGE_KEY_PREFIX = 'hiraya_live_setup_v2_';
+const STORAGE_KEY_PREFIX = 'hiraya_live_setup_v3_';
+const LEGACY_STORAGE_KEY_PREFIX = 'hiraya_live_setup_v2_';
 
 export function loadPersistedLiveSetup(
   uid: string | undefined
@@ -1010,9 +1025,28 @@ export function loadPersistedLiveSetup(
   if (!uid || typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(`${STORAGE_KEY_PREFIX}${uid}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PersistedLiveSetupConfig>;
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<PersistedLiveSetupConfig>;
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    }
+    const legacyRaw = window.localStorage.getItem(
+      `${LEGACY_STORAGE_KEY_PREFIX}${uid}`
+    );
+    if (!legacyRaw) return null;
+    const legacyParsed = JSON.parse(
+      legacyRaw
+    ) as Partial<PersistedLiveSetupConfig>;
+    if (!legacyParsed || typeof legacyParsed !== 'object') return null;
+    return {
+      roomType: legacyParsed.roomType,
+      roomTitle: legacyParsed.roomTitle,
+      roomCategory: legacyParsed.roomCategory,
+      roomEventTitle: legacyParsed.roomEventTitle,
+      roomCoverUrl: legacyParsed.roomCoverUrl,
+      maxSeats: legacyParsed.maxSeats,
+      accessMode: legacyParsed.accessMode,
+      restricted: legacyParsed.restricted,
+    };
   } catch {
     return null;
   }

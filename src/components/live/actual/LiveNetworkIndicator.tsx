@@ -296,7 +296,7 @@ export const LiveNetworkIndicator = memo(function LiveNetworkIndicator({
         aria-expanded={open}
         aria-label={`Network ${snapshot.statusLabel} - tap for signal info`}
         title={`${connectionTypeLabel} · ${snapshot.statusLabel}`}
-        className="w-6.5 h-6.5 rounded-full bg-black/50 hover:bg-black/75 border border-white/15 backdrop-blur-md flex items-center justify-center cursor-pointer transition-colors"
+        className="w-6.5 h-6.5 rounded-full bg-black/65 hover:bg-black/80 border border-white/15 flex items-center justify-center cursor-pointer transition-colors"
       >
         <svg
           width="14"
