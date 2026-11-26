@@ -79,6 +79,117 @@ export function playSeatJoinChime(): void {
   }
 }
 
+/**
+ * Plays a punchy deep bass pulse each second during the final 10 seconds of a countdown timer.
+ */
+export function playTimerBassPulse(remainingSec: number): void {
+  const Ctx = getAudioContextClass();
+  if (!Ctx) return;
+
+  try {
+    if (!chimeCtx || chimeCtx.state === 'closed') {
+      chimeCtx = new Ctx();
+    }
+    const ctx = chimeCtx;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+
+    const now = ctx.currentTime + 0.008;
+    const isFinalThree = remainingSec <= 3;
+
+    // Deep sub-bass thump
+    const subOsc = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(isFinalThree ? 122 : 104, now);
+    subOsc.frequency.exponentialRampToValueAtTime(46, now + 0.22);
+
+    subGain.gain.setValueAtTime(0.0001, now);
+    subGain.gain.exponentialRampToValueAtTime(isFinalThree ? 0.36 : 0.28, now + 0.015);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+
+    subOsc.connect(subGain);
+    subGain.connect(ctx.destination);
+    subOsc.start(now);
+    subOsc.stop(now + 0.28);
+
+    // Warm low-mid transient harmonic so phone speakers also feel the bass beat
+    const bodyOsc = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(isFinalThree ? 185 : 155, now);
+    bodyOsc.frequency.exponentialRampToValueAtTime(68, now + 0.14);
+
+    bodyGain.gain.setValueAtTime(0.0001, now);
+    bodyGain.gain.exponentialRampToValueAtTime(isFinalThree ? 0.16 : 0.11, now + 0.01);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(ctx.destination);
+    bodyOsc.start(now);
+    bodyOsc.stop(now + 0.18);
+  } catch {
+    // Fail silently if audio playback is blocked
+  }
+}
+
+/**
+ * Plays a distinct alarm chime + bass drop when the live countdown timer reaches 00:00.
+ */
+export function playTimerEndSound(): void {
+  const Ctx = getAudioContextClass();
+  if (!Ctx) return;
+
+  try {
+    if (!chimeCtx || chimeCtx.state === 'closed') {
+      chimeCtx = new Ctx();
+    }
+    const ctx = chimeCtx;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+
+    const now = ctx.currentTime + 0.01;
+
+    // Resonant low bass foundation
+    const bassOsc = ctx.createOscillator();
+    const bassGain = ctx.createGain();
+    bassOsc.type = 'sine';
+    bassOsc.frequency.setValueAtTime(110, now);
+    bassOsc.frequency.exponentialRampToValueAtTime(55, now + 0.45);
+    bassGain.gain.setValueAtTime(0.0001, now);
+    bassGain.gain.exponentialRampToValueAtTime(0.32, now + 0.02);
+    bassGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+    bassOsc.connect(bassGain);
+    bassGain.connect(ctx.destination);
+    bassOsc.start(now);
+    bassOsc.stop(now + 0.52);
+
+    // Clear triple ring chime
+    const chimes = [
+      { freq: 783.99, delay: 0, dur: 0.22 },
+      { freq: 1046.5, delay: 0.16, dur: 0.22 },
+      { freq: 1318.51, delay: 0.32, dur: 0.52 },
+    ];
+    for (const c of chimes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(c.freq, now + c.delay);
+      gain.gain.setValueAtTime(0.0001, now + c.delay);
+      gain.gain.exponentialRampToValueAtTime(0.22, now + c.delay + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + c.delay + c.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + c.delay);
+      osc.stop(now + c.delay + c.dur + 0.03);
+    }
+  } catch {
+    // Fail silently if audio playback is blocked
+  }
+}
+
 let ambientState: {
   ctx: AudioContext;
   oscs: OscillatorNode[];

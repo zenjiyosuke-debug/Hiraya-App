@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Smile,
   Sparkles,
+  Timer,
   Trophy,
   Users,
   X,
@@ -41,6 +42,106 @@ export interface PostLiveSummaryData {
   newFollowers: number;
 }
 
+export interface LiveTimerDisplayState {
+  id: string;
+  label: string;
+  durationSec: number;
+  remainingSec: number;
+  status: 'running' | 'paused' | 'finished';
+}
+
+export const LiveCountdownTimerPill = memo(function LiveCountdownTimerPill({
+  timer,
+  canEdit = false,
+  compact = false,
+  onTapTimer,
+  onDismiss,
+}: {
+  timer: LiveTimerDisplayState;
+  canEdit?: boolean;
+  compact?: boolean;
+  onTapTimer?: () => void;
+  onDismiss?: () => void;
+}) {
+  const isCritical =
+    timer.status === 'running' && timer.remainingSec > 0 && timer.remainingSec <= 10;
+  const isFinished = timer.status === 'finished' || timer.remainingSec <= 0;
+  const isPaused = timer.status === 'paused';
+
+  return (
+    <div
+      data-live-timer-pill="true"
+      className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-2xl border backdrop-blur-md transition-all select-none ${
+        compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+      } ${
+        isFinished
+          ? 'bg-[#3D0920]/92 border-[#F4D06F]/85 text-[#FFF7D6] shadow-[0_0_18px_rgba(244,208,111,0.45)] animate-pulse'
+          : isCritical
+            ? 'bg-[#3E0819]/92 border-[#F43F5E] text-[#FFE4E6] shadow-[0_0_18px_rgba(244,63,94,0.6)] animate-pulse'
+            : isPaused
+              ? 'bg-[#1D0B3F]/88 border-[#F59E0B]/65 text-[#FDE68A]'
+              : 'bg-[#13052E]/85 border-[#C084FC]/55 text-[#FFF7D6] shadow-[0_6px_18px_rgba(124,58,237,0.35)]'
+      }`}
+    >
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onTapTimer?.();
+        }}
+        aria-label="Open live countdown timer"
+        className={`flex items-center gap-1.5 text-left ${
+          canEdit || onTapTimer ? 'cursor-pointer' : 'cursor-default'
+        }`}
+      >
+        <Timer
+          size={compact ? 11 : 13}
+          className={
+            isCritical || isFinished
+              ? 'text-[#FB7185] shrink-0'
+              : isPaused
+                ? 'text-[#FBBF24] shrink-0'
+                : 'text-[#E879F9] shrink-0'
+          }
+        />
+        <div className="flex flex-col leading-none">
+          {timer.label && !compact && (
+            <span className="text-[8px] font-bold uppercase tracking-wider text-[#E9D5FF]/80 max-w-[68px] truncate mb-0.5">
+              {timer.label}
+            </span>
+          )}
+          <span
+            className={`${
+              compact ? 'text-[11px]' : 'text-[12.5px]'
+            } font-extrabold tabular-nums tracking-tight`}
+          >
+            {isFinished ? 'TIME UP' : formatDuration(timer.remainingSec)}
+          </span>
+        </div>
+        {isPaused && (
+          <span className="text-[8px] font-extrabold uppercase px-1 py-0.5 rounded bg-[#F59E0B]/25 text-[#FDE68A]">
+            Pause
+          </span>
+        )}
+      </button>
+
+      {isFinished && onDismiss && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDismiss();
+          }}
+          aria-label="Dismiss finished timer"
+          className="w-4 h-4 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer shrink-0"
+        >
+          <X size={9} />
+        </button>
+      )}
+    </div>
+  );
+});
+
 interface ActualLiveChatAndToolbarProps {
   room: LiveRoom;
   isHost: boolean;
@@ -69,6 +170,7 @@ interface ActualLiveChatAndToolbarProps {
   } | null;
   floatingHearts: Array<{ id: string; drift: number; size: number }>;
   giftCountBadge: number;
+  liveTimer?: LiveTimerDisplayState | null;
   chatInput: string;
   emojiPickerOpen: boolean;
   quickReactions: readonly string[];
@@ -79,6 +181,8 @@ interface ActualLiveChatAndToolbarProps {
   onPickQuickEmoji: (emoji: string) => void;
   onSendChat: (e: FormEvent) => void;
   onOpenThreeLineMenu: () => void;
+  onOpenTimerMenu?: () => void;
+  onDismissFinishedTimer?: () => void;
   onOpenGiftDrawer: () => void;
   onTapHeart: () => void;
   onRequestPrivateSeat: () => void;
@@ -87,12 +191,14 @@ interface ActualLiveChatAndToolbarProps {
 }
 
 function formatDuration(totalSeconds: number): string {
-  const hrs = Math.floor(totalSeconds / 3600);
-  const mins = Math.floor((totalSeconds % 3600) / 60);
-  const secs = totalSeconds % 60;
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  const hh = String(hrs).padStart(2, '0');
   const mm = String(mins).padStart(2, '0');
   const ss = String(secs).padStart(2, '0');
-  return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
+  return hrs > 0 ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
 export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
@@ -111,6 +217,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   floatingGiftBanner,
   floatingHearts,
   giftCountBadge,
+  liveTimer = null,
   chatInput,
   emojiPickerOpen,
   quickReactions,
@@ -121,6 +228,8 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   onPickQuickEmoji,
   onSendChat,
   onOpenThreeLineMenu,
+  onOpenTimerMenu,
+  onDismissFinishedTimer,
   onOpenGiftDrawer,
   onTapHeart,
   onRequestPrivateSeat,
@@ -359,8 +468,8 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
       }
       className={
         isKeyboardOpen
-          ? 'fixed left-0 right-0 z-[35] mx-auto w-full max-w-[540px] flex flex-col justify-end px-2 pb-1.5 pt-2 rounded-t-3xl bg-gradient-to-t from-[#080217]/95 via-[#09021A]/78 to-transparent gap-1'
-          : 'relative z-30 flex-1 min-h-0 flex flex-col justify-end px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-3 bg-gradient-to-t from-[#080217]/92 via-[#080217]/42 to-transparent gap-1.5'
+          ? 'fixed left-0 right-0 z-[35] mx-auto w-full max-w-[540px] flex flex-col justify-end px-2 pb-1.5 pt-1.5 rounded-t-3xl bg-gradient-to-t from-[#080217]/95 via-[#09021A]/78 to-transparent gap-1'
+          : 'relative z-30 flex-1 min-h-0 flex flex-col justify-end px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 bg-gradient-to-t from-[#080217]/92 via-[#080217]/42 to-transparent gap-1.5'
       }
     >
       {/* Compact 2-3 Line Scrollable Comments During Typing / Spacious Feed When Closed */}
@@ -375,8 +484,8 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
         }
         className={
           isKeyboardOpen
-            ? 'relative flex-none min-h-0 flex items-end justify-between gap-2 overflow-hidden'
-            : 'relative flex-1 min-h-0 flex items-end justify-between gap-2'
+            ? 'relative flex-none min-h-0 flex items-stretch justify-between gap-2 overflow-hidden'
+            : 'relative flex-1 min-h-0 flex items-stretch justify-between gap-2'
         }
       >
         <div className="min-w-0 flex-1 h-full max-w-[82%] flex flex-col justify-end space-y-1 relative overflow-hidden">
@@ -548,25 +657,41 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
           )}
         </div>
 
-        {/* Open Right-Side Tap Area for Heart Likes + Floating Hearts */}
-        <button
-          type="button"
-          onClick={onTapHeart}
-          aria-label="Tap right side to send heart like"
-          className={`relative w-16 shrink-0 flex items-end justify-end cursor-pointer bg-transparent focus:outline-none ${
-            isKeyboardOpen ? 'h-16' : 'h-28'
+        {/* Right-Side Column Below Grid: Live Countdown Timer Near Half Screen + Heart Likes */}
+        <div
+          className={`flex flex-col items-end shrink-0 self-stretch gap-1.5 ${
+            liveTimer ? 'justify-between pt-0.5' : 'justify-end'
           }`}
         >
-          {floatingHearts.map((fh) => (
-            <span
-              key={fh.id}
-              style={{ '--heart-drift': `${fh.drift}px` } as Record<string, string>}
-              className="hiraya-float-heart pointer-events-none absolute bottom-1 right-2 text-[#C084FC] drop-shadow-[0_0_8px_rgba(192,132,252,0.85)]"
-            >
-              <Heart size={fh.size} className="fill-[#A855F7] text-[#F5D0FE]" />
-            </span>
-          ))}
-        </button>
+          {liveTimer && (
+            <LiveCountdownTimerPill
+              timer={liveTimer}
+              canEdit={true}
+              compact={isKeyboardOpen}
+              onTapTimer={onOpenTimerMenu}
+              onDismiss={onDismissFinishedTimer}
+            />
+          )}
+
+          <button
+            type="button"
+            onClick={onTapHeart}
+            aria-label="Tap right side to send heart like"
+            className={`relative w-16 shrink-0 flex items-end justify-end cursor-pointer bg-transparent focus:outline-none ${
+              isKeyboardOpen ? 'h-12' : liveTimer ? 'h-20' : 'h-28'
+            }`}
+          >
+            {floatingHearts.map((fh) => (
+              <span
+                key={fh.id}
+                style={{ '--heart-drift': `${fh.drift}px` } as Record<string, string>}
+                className="hiraya-float-heart pointer-events-none absolute bottom-1 right-2 text-[#C084FC] drop-shadow-[0_0_8px_rgba(192,132,252,0.85)]"
+              >
+                <Heart size={fh.size} className="fill-[#A855F7] text-[#F5D0FE]" />
+              </span>
+            ))}
+          </button>
+        </div>
       </div>
 
       {toolbarRowNode}

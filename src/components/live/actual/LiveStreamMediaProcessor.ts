@@ -53,12 +53,46 @@ export interface ProcessorVisualSettings {
   splitPosition: number;
 }
 
-const TARGET_FRAME_INTERVAL_MS = 15; // ~60fps smooth video rendering
+const TARGET_FRAME_INTERVAL_MS = 32; // ~30fps matching camera capture & WebRTC encoder
 const MAX_PROCESSED_DIMENSION = 640;
+
+type VideoWithRVFC = HTMLVideoElement & {
+  requestVideoFrameCallback?: (
+    cb: (now: number, metadata: unknown) => void
+  ) => number;
+  cancelVideoFrameCallback?: (handle: number) => void;
+};
+
+function parseFilterColorGain(filterCss: string): {
+  gain: [number, number, number];
+  needsLegacy2DCss: boolean;
+} {
+  if (!filterCss || filterCss === 'none') {
+    return { gain: [1, 1, 1], needsLegacy2DCss: false };
+  }
+  if (
+    filterCss.includes('sepia(') ||
+    filterCss.includes('grayscale(') ||
+    filterCss.includes('hue-rotate(')
+  ) {
+    return { gain: [1, 1, 1], needsLegacy2DCss: true };
+  }
+  const bMatch = /brightness\(([0-9.]+)\)/.exec(filterCss);
+  const cMatch = /contrast\(([0-9.]+)\)/.exec(filterCss);
+  const sMatch = /saturate\(([0-9.]+)\)/.exec(filterCss);
+  return {
+    gain: [
+      bMatch ? Number(bMatch[1]) || 1 : 1,
+      cMatch ? Number(cMatch[1]) || 1 : 1,
+      sMatch ? Number(sMatch[1]) || 1 : 1,
+    ],
+    needsLegacy2DCss: false,
+  };
+}
 
 export class LiveStreamMediaProcessor {
   private rawStream: MediaStream | null = null;
-  private videoEl: HTMLVideoElement | null = null;
+  private videoEl: VideoWithRVFC | null = null;
   private webglCanvas: HTMLCanvasElement | null = null;
   private compositeCanvas: HTMLCanvasElement | null = null;
   private compositeCtx: CanvasRenderingContext2D | null = null;
@@ -70,6 +104,7 @@ export class LiveStreamMediaProcessor {
   private anchors: FaceAnchors = { ...INITIAL_ANCHORS };
   private particles: EffectParticle[] = createEffectParticles(24);
   private rafId = 0;
+  private rvfcId = 0;
   private lastTs = 0;
   private lastRenderMs = 0;
   private lastDetectMs = 0;
@@ -81,9 +116,14 @@ export class LiveStreamMediaProcessor {
   private usesPipeline = false;
   private facingMode: 'user' | 'environment' = 'user';
   private settings: ProcessorVisualSettings;
+  private parsedColorGain: [number, number, number] = [1, 1, 1];
+  private needsLegacy2DCss = false;
 
   constructor(initialSettings: ProcessorVisualSettings) {
     this.settings = initialSettings;
+    const parsed = parseFilterColorGain(initialSettings.filterCss);
+    this.parsedColorGain = parsed.gain;
+    this.needsLegacy2DCss = parsed.needsLegacy2DCss;
   }
 
   needsPipelineFor(settings: ProcessorVisualSettings): boolean {
@@ -109,6 +149,9 @@ export class LiveStreamMediaProcessor {
 
   updateSettings(next: ProcessorVisualSettings): void {
     this.settings = next;
+    const parsed = parseFilterColorGain(next.filterCss);
+    this.parsedColorGain = parsed.gain;
+    this.needsLegacy2DCss = parsed.needsLegacy2DCss;
     this.dirtySettings = true;
     if (
       this.usesPipeline &&
@@ -138,8 +181,8 @@ export class LiveStreamMediaProcessor {
 
   private needs2DCompositor(): boolean {
     if (this.hasActiveOverlay()) return true;
-    const { filterCss, beforeAfterMode } = this.settings;
-    return Boolean(filterCss && filterCss !== 'none' && beforeAfterMode !== 'original');
+    const { beforeAfterMode } = this.settings;
+    return this.needsLegacy2DCss && beforeAfterMode !== 'original';
   }
 
   private shouldUseFaceTracking(): boolean {
@@ -180,28 +223,16 @@ export class LiveStreamMediaProcessor {
         audio: false,
         video: {
           facingMode,
-          width: { ideal: 720, max: 1280 },
-          height: { ideal: 540, max: 720 },
-          frameRate: { ideal: 60, max: 60 },
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          frameRate: { ideal: 30 },
         },
       });
     } catch {
-      try {
-        return await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            facingMode,
-            width: { ideal: 640 },
-            height: { ideal: 480 },
-            frameRate: { ideal: 30 },
-          },
-        });
-      } catch {
-        return navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode },
-        });
-      }
+      return navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode },
+      });
     }
   }
 
@@ -221,7 +252,10 @@ export class LiveStreamMediaProcessor {
     return [even(safeW * scale), even(safeH * scale)];
   }
 
-  async start(facingMode: 'user' | 'environment' = 'user'): Promise<{
+  async start(
+    facingMode: 'user' | 'environment' = 'user',
+    preAcquiredVideoTrack?: MediaStreamTrack | null
+  ): Promise<{
     track: MediaStreamTrack;
     usesPipeline: boolean;
   }> {
@@ -231,7 +265,10 @@ export class LiveStreamMediaProcessor {
     this.facingMode = facingMode;
     this.releaseRawStream();
 
-    const stream = await this.acquireRawCameraStream(facingMode);
+    const stream =
+      preAcquiredVideoTrack && preAcquiredVideoTrack.readyState === 'live'
+        ? new MediaStream([preAcquiredVideoTrack])
+        : await this.acquireRawCameraStream(facingMode);
     if (this.disposed) {
       stream.getTracks().forEach((t) => t.stop());
       throw new Error('Media processor stopped before camera start completed.');
@@ -250,23 +287,25 @@ export class LiveStreamMediaProcessor {
       return { track: rawVideoTrack, usesPipeline: false };
     }
 
-    const video = this.videoEl ?? document.createElement('video');
+    const video: VideoWithRVFC = this.videoEl ?? document.createElement('video');
     video.muted = true;
     video.playsInline = true;
     video.autoplay = true;
     video.srcObject = stream;
     this.videoEl = video;
 
-    await new Promise<void>((resolve) => {
-      let settled = false;
-      const done = () => {
-        if (settled) return;
-        settled = true;
-        resolve();
-      };
-      video.onloadedmetadata = done;
-      window.setTimeout(done, 800);
-    });
+    if (video.videoWidth === 0 || video.readyState < 1) {
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        video.onloadedmetadata = done;
+        window.setTimeout(done, 300);
+      });
+    }
     await video.play().catch(() => {});
 
     const [targetW, targetH] = this.computeNaturalCanvasSize(
@@ -294,7 +333,10 @@ export class LiveStreamMediaProcessor {
       composite.width = targetW;
       composite.height = targetH;
       this.compositeCanvas = composite;
-      const ctx = composite.getContext('2d');
+      const ctx = composite.getContext('2d', {
+        alpha: false,
+        desynchronized: true,
+      });
       if (ctx && typeof composite.captureStream === 'function') {
         this.compositeCtx = ctx;
         captureTarget = composite;
@@ -321,7 +363,7 @@ export class LiveStreamMediaProcessor {
     }
 
     if (!this.outputStream) {
-      this.outputStream = captureTarget.captureStream(60);
+      this.outputStream = captureTarget.captureStream(30);
     }
     const processedTrack = this.outputStream.getVideoTracks()[0];
     if (!processedTrack) {
@@ -332,17 +374,35 @@ export class LiveStreamMediaProcessor {
     this.usesPipeline = true;
     this.outputTrack = processedTrack;
 
-    if (!this.rafId) {
-      this.lastTs = performance.now();
-      const tick = (now: number) => {
-        if (this.disposed) return;
-        this.renderFrame(now);
-        this.rafId = window.requestAnimationFrame(tick);
-      };
-      this.rafId = window.requestAnimationFrame(tick);
-    }
+    this.startFramePump(video);
 
     return { track: processedTrack, usesPipeline: true };
+  }
+
+  private startFramePump(video: VideoWithRVFC): void {
+    if (this.rafId || this.rvfcId) return;
+    this.lastTs = performance.now();
+
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      const onVideoFrame = (now: number) => {
+        if (this.disposed) return;
+        this.renderFrame(now, true);
+        if (video.requestVideoFrameCallback) {
+          this.rvfcId = video.requestVideoFrameCallback(onVideoFrame);
+        }
+      };
+      this.rvfcId = video.requestVideoFrameCallback(onVideoFrame);
+      // Also run initial paint immediately
+      this.renderFrame(this.lastTs, true);
+      return;
+    }
+
+    const tick = (now: number) => {
+      if (this.disposed) return;
+      this.renderFrame(now, false);
+      this.rafId = window.requestAnimationFrame(tick);
+    };
+    this.rafId = window.requestAnimationFrame(tick);
   }
 
   async flipCamera(nextFacing: 'user' | 'environment'): Promise<MediaStreamTrack> {
@@ -375,13 +435,17 @@ export class LiveStreamMediaProcessor {
     return rawTrack;
   }
 
-  private renderFrame(now: number): void {
+  private renderFrame(now: number, fromVideoFrameCallback: boolean): void {
     const video = this.videoEl;
     if (!video || video.readyState < 2 || video.videoWidth === 0) {
       return;
     }
 
-    if (!this.dirtySettings && now - this.lastRenderMs < TARGET_FRAME_INTERVAL_MS) {
+    if (
+      !fromVideoFrameCallback &&
+      !this.dirtySettings &&
+      now - this.lastRenderMs < TARGET_FRAME_INTERVAL_MS
+    ) {
       return;
     }
 
@@ -410,12 +474,12 @@ export class LiveStreamMediaProcessor {
       }
     }
 
-    // Throttle MediaPipe landmark inference to ~12fps when face features are enabled
+    // Throttle MediaPipe landmark inference to ~10fps when face features are enabled
     if (
       this.landmarker &&
       this.shouldUseFaceTracking() &&
-      now - this.lastDetectMs >= 85 &&
-      video.currentTime !== this.lastDetectVideoTime
+      now - this.lastDetectMs >= 100 &&
+      (fromVideoFrameCallback || video.currentTime !== this.lastDetectVideoTime)
     ) {
       this.lastDetectMs = now;
       this.lastDetectVideoTime = video.currentTime;
@@ -429,7 +493,8 @@ export class LiveStreamMediaProcessor {
     }
 
     const hasOverlay = this.hasActiveOverlay();
-    const hasNewVideoFrame = video.currentTime !== this.lastDrawnVideoTime;
+    const hasNewVideoFrame =
+      fromVideoFrameCallback || video.currentTime !== this.lastDrawnVideoTime;
     if (!hasNewVideoFrame && !this.dirtySettings && !hasOverlay) {
       return;
     }
@@ -441,8 +506,12 @@ export class LiveStreamMediaProcessor {
       this.settings;
 
     const videoAspect = vw / Math.max(1, vh);
+    const activeGain: readonly [number, number, number] =
+      beforeAfterMode === 'original' || this.needsLegacy2DCss
+        ? [1, 1, 1]
+        : this.parsedColorGain;
 
-    // 1. WebGL2 beauty pass matching native sensor aspect ratio (zero crop)
+    // 1. WebGL2 beauty pass matching native sensor aspect ratio (zero crop, GPU color gain)
     if (this.renderer && this.webglCanvas) {
       this.renderer.render(
         video,
@@ -452,7 +521,8 @@ export class LiveStreamMediaProcessor {
         beautyFilter,
         this.anchors,
         beforeAfterMode,
-        splitPosition
+        splitPosition,
+        activeGain
       );
     }
 
@@ -465,8 +535,12 @@ export class LiveStreamMediaProcessor {
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, targetW, targetH);
-    if (filterCss && filterCss !== 'none' && beforeAfterMode !== 'original') {
+    if (
+      this.needsLegacy2DCss &&
+      filterCss &&
+      filterCss !== 'none' &&
+      beforeAfterMode !== 'original'
+    ) {
       ctx.filter = filterCss;
     }
     if (this.renderer && this.webglCanvas) {
@@ -508,6 +582,14 @@ export class LiveStreamMediaProcessor {
     if (this.rafId) {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = 0;
+    }
+    if (this.rvfcId && this.videoEl?.cancelVideoFrameCallback) {
+      try {
+        this.videoEl.cancelVideoFrameCallback(this.rvfcId);
+      } catch {
+        // ignore cleanup
+      }
+      this.rvfcId = 0;
     }
     this.releaseRawStream();
     if (this.outputStream) {

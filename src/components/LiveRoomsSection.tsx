@@ -2,13 +2,16 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type TouchEvent as ReactTouchEvent,
+  type WheelEvent as ReactWheelEvent,
 } from 'react';
 import {
   ConnectionQuality,
@@ -168,7 +171,10 @@ import {
   ActualLiveChatAndToolbar,
   EndLiveConfirmationDialog,
   LeaveLiveConfirmationDialog,
+  LiveCountdownTimerPill,
   PostLiveSummaryModal,
+  type ActualLiveChatItem,
+  type LiveTimerDisplayState,
   type PostLiveSummaryData,
 } from './live/actual/ActualLiveChatAndToolbar';
 import {
@@ -183,6 +189,8 @@ import {
 import {
   LIVE_AMBIENT_TRACKS,
   playSeatJoinChime,
+  playTimerBassPulse,
+  playTimerEndSound,
   setLiveAmbientMusicMuted,
   startLiveAmbientMusic,
   stopLiveAmbientMusic,
@@ -216,7 +224,7 @@ function getGiftOverlayEffect(
 
 interface RoomChatPacket {
   id: string;
-  type: 'chat' | 'reaction' | 'join' | 'gift' | 'room_ended';
+  type: 'chat' | 'reaction' | 'join' | 'gift' | 'room_ended' | 'timer_sync';
   uid: string;
   name: string;
   avatar: string;
@@ -228,7 +236,22 @@ interface RoomChatPacket {
   giftDiamonds?: number;
   giftTxId?: string;
   receiverName?: string;
+  timerId?: string;
+  timerAction?: 'set' | 'pause' | 'resume' | 'clear';
+  timerDurationSec?: number;
+  timerEndsAtMs?: number;
+  timerPausedRemainingSec?: number | null;
+  timerLabel?: string;
   ts: number;
+}
+
+interface LiveTimerSyncRecord {
+  id: string;
+  label: string;
+  durationSec: number;
+  endsAtMs: number | null;
+  pausedRemainingSec: number | null;
+  status: 'running' | 'paused' | 'finished';
 }
 
 const MODE_META: Record<
@@ -315,7 +338,7 @@ const LiveSeatVideo = memo(function LiveSeatVideo({
   isLocal,
   mirror,
   filterCss,
-  fit = 'contain',
+  fit = 'cover',
 }: {
   track: VideoTrack;
   isLocal: boolean;
@@ -345,7 +368,7 @@ const LiveSeatVideo = memo(function LiveSeatVideo({
       muted={isLocal}
       style={filterCss && filterCss !== 'none' ? { filter: filterCss } : undefined}
       className={`w-full h-full transform-gpu ${
-        fit === 'cover' ? 'object-cover' : 'object-contain bg-transparent'
+        fit === 'cover' ? 'object-cover object-center' : 'object-contain bg-transparent'
       } ${mirror ? '-scale-x-100' : ''}`}
     />
   );
@@ -733,6 +756,7 @@ interface LiveRoomsSectionProps {
   isVisible: boolean;
   isMinimized: boolean;
   filterMode?: 'all' | 'live' | 'voice' | 'video';
+  preloadedRooms?: LiveRoom[];
   initialJoinRoomId?: string | null;
   onConsumeInitialRoom?: () => void;
   openSetupTrigger?: { nonce: number; mode?: LiveRoomType } | null;
@@ -761,6 +785,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   isVisible,
   isMinimized,
   filterMode = 'all',
+  preloadedRooms,
   initialJoinRoomId,
   onConsumeInitialRoom,
   openSetupTrigger,
@@ -782,8 +807,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   onActiveRoomChange,
   onOpenAuth,
 }: LiveRoomsSectionProps) {
-  const [rooms, setRooms] = useState<LiveRoom[]>([]);
-  const [roomsLoading, setRoomsLoading] = useState(true);
+  const [rooms, setRooms] = useState<LiveRoom[]>(() => preloadedRooms ?? []);
+  const [roomsLoading, setRoomsLoading] = useState(
+    () => !(preloadedRooms && preloadedRooms.length > 0)
+  );
 
   // Live Setup state (immediately rendered when Live tab is visible without activeRoom)
   const [newRoomTitle, setNewRoomTitle] = useState('');
@@ -992,25 +1019,51 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     useState<PostLiveSummaryData | null>(null);
   const [unflushedHearts, setUnflushedHearts] = useState(0);
   const [isChatFocused, setIsChatFocused] = useState(false);
+  const isChatFocusedRef = useRef(false);
+  isChatFocusedRef.current = isChatFocused;
+  const [roomTimerRecord, setRoomTimerRecord] =
+    useState<LiveTimerSyncRecord | null>(null);
+  const roomTimerRecordRef = useRef<LiveTimerSyncRecord | null>(null);
+  roomTimerRecordRef.current = roomTimerRecord;
+  const [timerNowMs, setTimerNowMs] = useState(() => Date.now());
+  const lastTimerSoundMarkerRef = useRef<string>('');
   const [swipeSwitchHint, setSwipeSwitchHint] = useState<string | null>(null);
   const [baseStageHeightPx, setBaseStageHeightPx] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerHeight : 760
   );
   const [vvKeyboardInsetPx, setVvKeyboardInsetPx] = useState(0);
+  const [vvOffsetTopPx, setVvOffsetTopPx] = useState(0);
   const [vvHeightPx, setVvHeightPx] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerHeight : 760
   );
 
   const stageRootRef = useRef<HTMLElement | null>(null);
+  const stageShellRef = useRef<HTMLDivElement | null>(null);
+  const stageDragTrackRef = useRef<HTMLDivElement | null>(null);
+  const prevPreviewRef = useRef<HTMLDivElement | null>(null);
+  const nextPreviewRef = useRef<HTMLDivElement | null>(null);
+  const stageDragRafRef = useRef<number | null>(null);
+  const stageSnapTimerRef = useRef<number | null>(null);
+  const suppressNextStageClickRef = useRef(false);
+  const suppressClickTimerRef = useRef<number | null>(null);
   const swipeHintTimerRef = useRef<number | null>(null);
   const stageSwipeRef = useRef<{
+    mode: 'touch' | 'mouse';
     startX: number;
     startY: number;
+    lastY: number;
     startTime: number;
-    eligible: boolean;
-    voiceScrollEl: HTMLElement | null;
+    phase: 'pending' | 'dragging' | 'cancelled';
+    scrollEl: HTMLElement | null;
     startScrollTop: number;
+    candidateCount: number;
   } | null>(null);
+  const wheelDragRef = useRef<{
+    dy: number;
+    startTime: number;
+    candidateCount: number;
+  } | null>(null);
+  const wheelIdleTimerRef = useRef<number | null>(null);
   const isSwipeBlockedRef = useRef(false);
   const standardChatInputRef = useRef<HTMLInputElement | null>(null);
   const lastStageWidthRef = useRef<number>(
@@ -1208,6 +1261,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setViewerProfileUid(null);
     setEndLiveConfirmOpen(false);
     setEmojiPickerOpen(false);
+    setRoomTimerRecord(null);
+    lastTimerSoundMarkerRef.current = '';
     lastSeatSyncedKeyRef.current = null;
     prevSeatRosterRef.current = {
       roomId: activeRoom?.id || '',
@@ -1427,10 +1482,34 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setLiveAmbientMusicMuted(isSpeakerMuted);
   }, [isSpeakerMuted]);
 
+  const resetStageScroll = useCallback(() => {
+    if (typeof window !== 'undefined' && (window.scrollY !== 0 || window.scrollX !== 0)) {
+      window.scrollTo(0, 0);
+    }
+    if (typeof document !== 'undefined') {
+      if (document.documentElement.scrollTop !== 0) {
+        document.documentElement.scrollTop = 0;
+      }
+      if (document.body.scrollTop !== 0) {
+        document.body.scrollTop = 0;
+      }
+    }
+    if (stageRootRef.current && stageRootRef.current.scrollTop !== 0) {
+      stageRootRef.current.scrollTop = 0;
+    }
+    if (stageShellRef.current && stageShellRef.current.scrollTop !== 0) {
+      stageShellRef.current.scrollTop = 0;
+    }
+    if (stageDragTrackRef.current && stageDragTrackRef.current.scrollTop !== 0) {
+      stageDragTrackRef.current.scrollTop = 0;
+    }
+  }, []);
+
   // Track pre-keyboard screen height for BIGO-style seat grid & track visualViewport inset for floating comment bar
   useEffect(() => {
     if (!activeRoom || typeof window === 'undefined') {
       setVvKeyboardInsetPx(0);
+      setVvOffsetTopPx(0);
       if (typeof window !== 'undefined') {
         setVvHeightPx(window.innerHeight);
       }
@@ -1441,25 +1520,40 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       const vv = window.visualViewport;
       const widthNow = Math.round(vv?.width ?? window.innerWidth);
       const visibleHeight = Math.round(vv?.height ?? window.innerHeight);
+      const offsetTop = Math.max(0, Math.round(vv?.offsetTop ?? 0));
       const visibleBottom = Math.round((vv?.offsetTop ?? 0) + visibleHeight);
+      const activeEl =
+        typeof document !== 'undefined' ? document.activeElement : null;
+      const inputFocused =
+        isChatFocusedRef.current ||
+        (activeEl instanceof HTMLElement &&
+          (activeEl.tagName === 'INPUT' ||
+            activeEl.tagName === 'TEXTAREA' ||
+            activeEl.isContentEditable));
 
       if (Math.abs(widthNow - lastStageWidthRef.current) > 40) {
         lastStageWidthRef.current = widthNow;
-        baseStageHeightRef.current = Math.max(window.innerHeight, visibleHeight);
-        setBaseStageHeightPx(baseStageHeightRef.current);
+        if (!inputFocused) {
+          baseStageHeightRef.current = Math.max(window.innerHeight, visibleHeight);
+          setBaseStageHeightPx(baseStageHeightRef.current);
+        }
       }
 
-      if (visibleHeight >= baseStageHeightRef.current - 80) {
-        baseStageHeightRef.current = Math.max(window.innerHeight, visibleHeight);
-        setBaseStageHeightPx(baseStageHeightRef.current);
-      } else if (visibleHeight > baseStageHeightRef.current) {
-        baseStageHeightRef.current = visibleHeight;
-        setBaseStageHeightPx(visibleHeight);
+      if (!inputFocused) {
+        if (visibleHeight >= baseStageHeightRef.current - 80) {
+          baseStageHeightRef.current = Math.max(window.innerHeight, visibleHeight);
+          setBaseStageHeightPx(baseStageHeightRef.current);
+        } else if (visibleHeight > baseStageHeightRef.current) {
+          baseStageHeightRef.current = visibleHeight;
+          setBaseStageHeightPx(visibleHeight);
+        }
       }
 
       const inset = Math.max(0, window.innerHeight - visibleBottom);
       setVvKeyboardInsetPx(inset);
+      setVvOffsetTopPx(offsetTop);
       setVvHeightPx(visibleHeight);
+      resetStageScroll();
     };
 
     measureViewportForKeyboard();
@@ -1472,7 +1566,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       vv?.removeEventListener('resize', measureViewportForKeyboard);
       vv?.removeEventListener('scroll', measureViewportForKeyboard);
     };
-  }, [activeRoom?.id]);
+  }, [activeRoom?.id, resetStageScroll]);
 
   // Clamp draggable mini-player position on viewport resize
   useEffect(() => {
@@ -1560,6 +1654,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       isVisible &&
       !activeRoom &&
       !joiningRoomId &&
+      !initialJoinRoomId &&
       isApproved &&
       typeof navigator !== 'undefined';
 
@@ -1605,9 +1700,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               audio: true,
               video: {
                 facingMode: previewFacingMode,
-                width: { ideal: 720, max: 1280 },
-                height: { ideal: 540, max: 720 },
-                frameRate: { ideal: 60, max: 60 },
+                width: { ideal: 640, max: 960 },
+                height: { ideal: 480, max: 720 },
+                frameRate: { ideal: 30, max: 60 },
               },
             });
           } catch {
@@ -1718,6 +1813,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     isVisible,
     activeRoom,
     joiningRoomId,
+    initialJoinRoomId,
     isApproved,
     newRoomType,
     previewFacingMode,
@@ -1763,7 +1859,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
   // Combined room chat (persisted Firestore + instant DataChannel packets; newest strictly at bottom)
   const mergedMessages = useMemo(() => {
-    const map = new Map<string, RoomChatPacket>();
+    const map = new Map<string, ActualLiveChatItem>();
     for (const m of dbRoomMessages) {
       const id = `db_${m.id}`;
       let ts = m.createdAt?.toMillis() ?? 0;
@@ -1786,16 +1882,20 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         avatar: avatarLookupByUid.get(m.senderUid) || '',
         role: m.senderRole,
         text: m.text,
-        giftIcon: m.giftIcon,
-        giftDiamonds: m.giftDiamonds,
         ts,
       });
     }
     for (const p of packetMessages) {
       if (p.type === 'reaction' || p.type === 'join') {
         map.set(p.id, {
-          ...p,
+          id: p.id,
+          type: p.type,
+          uid: p.uid,
+          name: p.name,
           avatar: p.avatar || avatarLookupByUid.get(p.uid) || '',
+          role: p.role,
+          text: p.text,
+          ts: p.ts,
         });
       }
     }
@@ -2307,13 +2407,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         ts: Date.now(),
         ...extra,
       };
-      if (type !== 'room_ended' && type !== 'gift') {
+      if (type !== 'room_ended' && type !== 'gift' && type !== 'timer_sync') {
         pushRoomPacket(packet);
       }
       try {
         const bytes = new TextEncoder().encode(JSON.stringify(packet));
         await room.localParticipant.publishData(bytes, {
-          reliable: type === 'chat' || type === 'room_ended' || type === 'gift',
+          reliable:
+            type === 'chat' ||
+            type === 'room_ended' ||
+            type === 'gift' ||
+            type === 'timer_sync',
           topic: ROOM_CHAT_TOPIC,
         });
       } catch {
@@ -2381,8 +2485,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         source: Track.Source.Camera,
         simulcast: false,
         videoEncoding: {
-          maxBitrate: 1_800_000,
-          maxFramerate: 60,
+          maxBitrate: 1_400_000,
+          maxFramerate: 30,
         },
         degradationPreference: 'maintain-framerate',
       });
@@ -2782,6 +2886,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           if (participant.identity === roomDoc.hostUid) {
             syncHostRemoteAudioState(room, roomDoc.hostUid);
           }
+          const currentTimer = roomTimerRecordRef.current;
+          if (currentTimer && roomDoc.hostUid === myAccountRef.current?.uid) {
+            void publishRoomPacket('timer_sync', '', room, {
+              timerId: currentTimer.id,
+              timerAction:
+                currentTimer.status === 'paused' ? 'pause' : 'set',
+              timerDurationSec: currentTimer.durationSec,
+              timerEndsAtMs: currentTimer.endsAtMs ?? undefined,
+              timerPausedRemainingSec: currentTimer.pausedRemainingSec,
+              timerLabel: currentTimer.label,
+            });
+          }
         });
 
         room.on(RoomEvent.ParticipantDisconnected, (participant) => {
@@ -2919,6 +3035,49 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   giftIcon: parsed.giftIcon || '🎁',
                   diamonds: parsed.giftDiamonds ?? 0,
                 });
+                return;
+              }
+
+              if (parsed.type === 'timer_sync') {
+                if (parsed.timerAction === 'clear') {
+                  lastTimerSoundMarkerRef.current = '';
+                  setRoomTimerRecord(null);
+                  return;
+                }
+                const nextId = parsed.timerId || parsed.id;
+                const durationSec = Math.max(1, Number(parsed.timerDurationSec || 60));
+                if (parsed.timerAction === 'pause') {
+                  const pausedSec = Math.max(
+                    0,
+                    Number(parsed.timerPausedRemainingSec ?? durationSec)
+                  );
+                  setRoomTimerRecord({
+                    id: nextId,
+                    label: parsed.timerLabel || '',
+                    durationSec,
+                    endsAtMs: null,
+                    pausedRemainingSec: pausedSec,
+                    status: pausedSec <= 0 ? 'finished' : 'paused',
+                  });
+                } else {
+                  const endsAtMs = Number(
+                    parsed.timerEndsAtMs ?? Date.now() + durationSec * 1000
+                  );
+                  const remaining = Math.max(
+                    0,
+                    Math.ceil((endsAtMs - Date.now()) / 1000)
+                  );
+                  lastTimerSoundMarkerRef.current = '';
+                  setTimerNowMs(Date.now());
+                  setRoomTimerRecord({
+                    id: nextId,
+                    label: parsed.timerLabel || '',
+                    durationSec,
+                    endsAtMs,
+                    pausedRemainingSec: null,
+                    status: remaining <= 0 ? 'finished' : 'running',
+                  });
+                }
                 return;
               }
 
@@ -3144,9 +3303,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             videoCaptureDefaults: {
               facingMode: chosenFacing,
               resolution: {
-                width: 960,
-                height: 540,
-                frameRate: 60,
+                width: 640,
+                height: 480,
+                frameRate: 30,
               },
             },
             publishDefaults: {
@@ -3154,8 +3313,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               red: true,
               simulcast: false,
               videoEncoding: {
-                maxBitrate: 1_800_000,
-                maxFramerate: 60,
+                maxBitrate: 1_400_000,
+                maxFramerate: 30,
               },
               degradationPreference: 'maintain-framerate',
             },
@@ -3532,14 +3691,23 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     [isAdmin, connectToLiveKitRoom]
   );
 
-  // Deep-link join requested from Discovery, Leaderboards, or Live Invites
-  useEffect(() => {
+  // Deep-link join requested from Discovery, Leaderboards, or Live Invites (sync before first paint)
+  useLayoutEffect(() => {
     if (!initialJoinRoomId || !isApproved) return;
-    const found = rooms.find((r) => r.id === initialJoinRoomId);
+    const found =
+      rooms.find((r) => r.id === initialJoinRoomId) ??
+      preloadedRooms?.find((r) => r.id === initialJoinRoomId);
     if (!found) return;
     onConsumeInitialRoom?.();
     enterLiveRoom(found);
-  }, [initialJoinRoomId, rooms, isApproved, onConsumeInitialRoom, enterLiveRoom]);
+  }, [
+    initialJoinRoomId,
+    rooms,
+    preloadedRooms,
+    isApproved,
+    onConsumeInitialRoom,
+    enterLiveRoom,
+  ]);
 
   const handleUploadCoverFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -4207,9 +4375,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           await localVideo.restartTrack({
             facingMode: nextMode,
             resolution: {
-              width: 960,
-              height: 540,
-              frameRate: 60,
+              width: 640,
+              height: 480,
+              frameRate: 30,
             },
           });
           setCameraFacingMode(nextMode);
@@ -4289,6 +4457,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     await flushPendingHearts();
     await disconnectLiveKit();
     setActiveRoom(null);
+    onActiveRoomChange?.(false);
   };
 
   const handleConfirmLeaveRoom = async () => {
@@ -4296,6 +4465,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     try {
       await handleLeaveRoom();
       setLeaveConfirmOpen(false);
+      if (onNavigateHome) {
+        onNavigateHome();
+      } else {
+        onBackFromLiveSetup?.();
+      }
     } finally {
       setLeavingRoom(false);
     }
@@ -4414,6 +4588,124 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     }, 1800);
   }, []);
 
+  const adjacentSwipeRooms = useMemo(() => {
+    if (!activeRoom || !myAccount) {
+      return { prev: null as LiveRoom | null, next: null as LiveRoom | null, count: 0 };
+    }
+    if (activeRoom.hostUid === myAccount.uid || mySeat) {
+      return { prev: null as LiveRoom | null, next: null as LiveRoom | null, count: 0 };
+    }
+    const candidates = rooms.filter((r) => r.isActive);
+    if (candidates.length <= 1) {
+      return { prev: null as LiveRoom | null, next: null as LiveRoom | null, count: candidates.length };
+    }
+    const currentIdx = candidates.findIndex((r) => r.id === activeRoom.id);
+    if (currentIdx === -1) {
+      return {
+        prev: candidates[candidates.length - 1] ?? null,
+        next: candidates[0] ?? null,
+        count: candidates.length,
+      };
+    }
+    return {
+      prev: candidates[(currentIdx - 1 + candidates.length) % candidates.length] ?? null,
+      next: candidates[(currentIdx + 1) % candidates.length] ?? null,
+      count: candidates.length,
+    };
+  }, [activeRoom, myAccount, mySeat, rooms]);
+
+  const stageHeightVarStyle = useMemo(
+    () =>
+      ({
+        '--hiraya-stage-h': `${baseStageHeightPx}px`,
+      }) as Record<string, string>,
+    [baseStageHeightPx]
+  );
+
+  const multiGuestGridHeightStyle = useMemo(() => {
+    if (!activeRoom) return undefined;
+    const ratio = activeRoom.maxSeats <= 4 ? 0.46 : 0.48;
+    const cappedPx = Math.max(
+      210,
+      Math.min(
+        Math.round(baseStageHeightPx * 0.48),
+        Math.round(baseStageHeightPx * ratio)
+      )
+    );
+    return {
+      '--hiraya-grid-h': `${cappedPx}px`,
+    } as Record<string, string>;
+  }, [activeRoom, baseStageHeightPx]);
+
+  const clearDragTimers = useCallback(() => {
+    if (stageDragRafRef.current !== null) {
+      window.cancelAnimationFrame(stageDragRafRef.current);
+      stageDragRafRef.current = null;
+    }
+    if (stageSnapTimerRef.current !== null) {
+      window.clearTimeout(stageSnapTimerRef.current);
+      stageSnapTimerRef.current = null;
+    }
+    if (wheelIdleTimerRef.current !== null) {
+      window.clearTimeout(wheelIdleTimerRef.current);
+      wheelIdleTimerRef.current = null;
+    }
+  }, []);
+
+  const resetDragTrackVisuals = useCallback(() => {
+    const track = stageDragTrackRef.current;
+    if (track) {
+      track.style.transition = '';
+      track.style.transform = '';
+      track.style.willChange = 'auto';
+    }
+    if (prevPreviewRef.current) prevPreviewRef.current.style.display = 'none';
+    if (nextPreviewRef.current) nextPreviewRef.current.style.display = 'none';
+  }, []);
+
+  useLayoutEffect(() => {
+    clearDragTimers();
+    resetDragTrackVisuals();
+    stageSwipeRef.current = null;
+    wheelDragRef.current = null;
+    return () => {
+      clearDragTimers();
+      if (suppressClickTimerRef.current !== null) {
+        window.clearTimeout(suppressClickTimerRef.current);
+        suppressClickTimerRef.current = null;
+      }
+    };
+  }, [activeRoom?.id, clearDragTimers, resetDragTrackVisuals]);
+
+  const applyDragVisual = useCallback(
+    (rawDy: number, candidateCount: number) => {
+      const track = stageDragTrackRef.current;
+      if (!track) return;
+      const stageH =
+        stageShellRef.current?.clientHeight ||
+        baseStageHeightRef.current ||
+        (typeof window !== 'undefined' ? window.innerHeight : 760);
+
+      const appliedY =
+        candidateCount <= 1
+          ? Math.max(-72, Math.min(72, rawDy * 0.24))
+          : Math.max(-stageH, Math.min(stageH, rawDy));
+
+      if (prevPreviewRef.current) {
+        prevPreviewRef.current.style.display =
+          candidateCount > 1 && appliedY > 0 ? 'flex' : 'none';
+      }
+      if (nextPreviewRef.current) {
+        nextPreviewRef.current.style.display =
+          candidateCount > 1 && appliedY < 0 ? 'flex' : 'none';
+      }
+
+      track.style.transition = 'none';
+      track.style.transform = `translate3d(0, ${appliedY.toFixed(1)}px, 0)`;
+    },
+    []
+  );
+
   const handleSwitchLiveRoomBySwipe = useCallback(
     (direction: 1 | -1) => {
       const currentRoom = activeRoomRef.current;
@@ -4443,84 +4735,401 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     [enterLiveRoom, flushPendingHearts, showSwipeHint]
   );
 
+  const finishStageDrag = useCallback(
+    (rawDy: number, dt: number, candidateCount: number) => {
+      clearDragTimers();
+      const track = stageDragTrackRef.current;
+      const stageH =
+        stageShellRef.current?.clientHeight ||
+        baseStageHeightRef.current ||
+        (typeof window !== 'undefined' ? window.innerHeight : 760);
+
+      const vy = rawDy / Math.max(16, dt);
+      const canSwitch =
+        candidateCount > 1 &&
+        (Math.abs(rawDy) >= Math.min(110, stageH * 0.18) ||
+          (Math.abs(rawDy) >= 36 && Math.abs(vy) >= 0.35));
+
+      if (!track) {
+        if (canSwitch) {
+          handleSwitchLiveRoomBySwipe(rawDy < 0 ? 1 : -1);
+        }
+        return;
+      }
+
+      if (canSwitch) {
+        const direction: 1 | -1 = rawDy < 0 ? 1 : -1;
+        const targetY = direction === 1 ? -stageH : stageH;
+        track.style.willChange = 'transform';
+        track.style.transition =
+          'transform 210ms cubic-bezier(0.22, 1, 0.36, 1)';
+        track.style.transform = `translate3d(0, ${targetY}px, 0)`;
+
+        stageSnapTimerRef.current = window.setTimeout(() => {
+          stageSnapTimerRef.current = null;
+          handleSwitchLiveRoomBySwipe(direction);
+          stageSnapTimerRef.current = window.setTimeout(() => {
+            stageSnapTimerRef.current = null;
+            resetDragTrackVisuals();
+          }, 80);
+        }, 205);
+      } else {
+        if (candidateCount <= 1 && Math.abs(rawDy) > 54) {
+          showSwipeHint('No other live streams active right now');
+        }
+        track.style.willChange = 'transform';
+        track.style.transition =
+          'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)';
+        track.style.transform = 'translate3d(0, 0, 0)';
+
+        stageSnapTimerRef.current = window.setTimeout(() => {
+          stageSnapTimerRef.current = null;
+          resetDragTrackVisuals();
+        }, 205);
+      }
+    },
+    [clearDragTimers, handleSwitchLiveRoomBySwipe, resetDragTrackVisuals, showSwipeHint]
+  );
+
+  const canStartStageDragFromTarget = useCallback(
+    (target: HTMLElement | null) => {
+      const currentRoom = activeRoomRef.current;
+      const me = myAccountRef.current;
+      if (!currentRoom || !me) return false;
+      if (currentRoom.hostUid === me.uid || mySeatRef.current) return false;
+      if (isSwipeBlockedRef.current) return false;
+      if (target?.closest('input, textarea, select, option, [role="slider"]')) {
+        return false;
+      }
+      return true;
+    },
+    []
+  );
+
+  const shouldDeferToInnerScroll = useCallback(
+    (el: HTMLElement | null, startScrollTop: number, dy: number): boolean => {
+      if (!el) return false;
+      const isScrollable = el.scrollHeight > el.clientHeight + 4;
+      if (!isScrollable) return false;
+      if (Math.abs(el.scrollTop - startScrollTop) >= 4) return true;
+      if (dy < 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 4) {
+        return true;
+      }
+      if (dy > 0 && el.scrollTop > 4) {
+        return true;
+      }
+      return false;
+    },
+    []
+  );
+
   const handleStageTouchStart = useCallback(
     (e: ReactTouchEvent<HTMLElement>) => {
       if (e.touches.length !== 1) {
         stageSwipeRef.current = null;
         return;
       }
-      const currentRoom = activeRoomRef.current;
-      const me = myAccountRef.current;
-      if (!currentRoom || !me) return;
-      if (currentRoom.hostUid === me.uid || mySeatRef.current) return;
-      if (isSwipeBlockedRef.current) return;
-
       const target = e.target as HTMLElement | null;
-      if (
-        target?.closest(
-          '[data-live-chat-scroll="true"], input, textarea, select'
-        )
-      ) {
+      if (!canStartStageDragFromTarget(target)) {
+        stageSwipeRef.current = null;
         return;
       }
 
-      if (
-        isMultiGuestStageRoom(currentRoom.roomType) ||
-        currentRoom.roomType === 'voice'
-      ) {
-        if (target?.closest('[data-seat-slot-box="true"]')) {
+      const scrollEl = (target?.closest(
+        '[data-live-chat-scroll="true"], [data-voice-seat-scroll="true"]'
+      ) ?? null) as HTMLElement | null;
+      const t = e.touches[0];
+      const candidateCount = roomsRef.current.filter((r) => r.isActive).length;
+
+      stageSwipeRef.current = {
+        mode: 'touch',
+        startX: t.clientX,
+        startY: t.clientY,
+        lastY: t.clientY,
+        startTime: Date.now(),
+        phase: 'pending',
+        scrollEl,
+        startScrollTop: scrollEl ? scrollEl.scrollTop : 0,
+        candidateCount,
+      };
+    },
+    [canStartStageDragFromTarget]
+  );
+
+  useEffect(() => {
+    const root = stageRootRef.current;
+    if (!root || !activeRoom || !isVisible || isMinimized) return;
+
+    const handleNativeTouchMove = (e: TouchEvent) => {
+      const swipe = stageSwipeRef.current;
+      if (!swipe || swipe.mode !== 'touch' || swipe.phase === 'cancelled') return;
+      if (e.touches.length !== 1 || isSwipeBlockedRef.current) {
+        if (swipe.phase === 'dragging') {
+          resetDragTrackVisuals();
+        }
+        swipe.phase = 'cancelled';
+        return;
+      }
+
+      const t = e.touches[0];
+      const dx = t.clientX - swipe.startX;
+      const dy = t.clientY - swipe.startY;
+
+      if (swipe.phase === 'pending') {
+        if (Math.hypot(dx, dy) < 9) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.1) {
+          swipe.phase = 'cancelled';
           return;
+        }
+        if (shouldDeferToInnerScroll(swipe.scrollEl, swipe.startScrollTop, dy)) {
+          swipe.phase = 'cancelled';
+          return;
+        }
+        clearDragTimers();
+        wheelDragRef.current = null;
+        swipe.phase = 'dragging';
+        suppressNextStageClickRef.current = true;
+        if (stageDragTrackRef.current) {
+          stageDragTrackRef.current.style.willChange = 'transform';
         }
       }
 
-      const voiceScrollEl = (target?.closest(
-        '[data-voice-seat-scroll="true"]'
-      ) ?? null) as HTMLElement | null;
-      const t = e.touches[0];
-      stageSwipeRef.current = {
-        startX: t.clientX,
-        startY: t.clientY,
-        startTime: Date.now(),
-        eligible: true,
-        voiceScrollEl,
-        startScrollTop: voiceScrollEl ? voiceScrollEl.scrollTop : 0,
-      };
-    },
-    []
-  );
+      if (swipe.phase === 'dragging') {
+        if (e.cancelable) e.preventDefault();
+        swipe.lastY = t.clientY;
+        const count = swipe.candidateCount;
+        if (stageDragRafRef.current !== null) {
+          window.cancelAnimationFrame(stageDragRafRef.current);
+        }
+        stageDragRafRef.current = window.requestAnimationFrame(() => {
+          stageDragRafRef.current = null;
+          applyDragVisual(dy, count);
+        });
+      }
+    };
+
+    root.addEventListener('touchmove', handleNativeTouchMove, { passive: false });
+    return () => {
+      root.removeEventListener('touchmove', handleNativeTouchMove);
+    };
+  }, [
+    activeRoom,
+    isVisible,
+    isMinimized,
+    applyDragVisual,
+    clearDragTimers,
+    resetDragTrackVisuals,
+    shouldDeferToInnerScroll,
+  ]);
 
   const handleStageTouchEnd = useCallback(
     (e: ReactTouchEvent<HTMLElement>) => {
       const swipe = stageSwipeRef.current;
+      if (!swipe || swipe.mode !== 'touch') return;
       stageSwipeRef.current = null;
-      if (!swipe || !swipe.eligible || e.changedTouches.length === 0) return;
 
-      const t = e.changedTouches[0];
-      const dx = t.clientX - swipe.startX;
-      const dy = t.clientY - swipe.startY;
-      const dt = Date.now() - swipe.startTime;
+      if (swipe.phase === 'dragging') {
+        if (suppressClickTimerRef.current !== null) {
+          window.clearTimeout(suppressClickTimerRef.current);
+        }
+        suppressClickTimerRef.current = window.setTimeout(() => {
+          suppressNextStageClickRef.current = false;
+          suppressClickTimerRef.current = null;
+        }, 90);
 
-      if (Math.abs(dy) < 64 || Math.abs(dy) < Math.abs(dx) * 1.45 || dt > 750) {
+        const endY =
+          e.changedTouches.length > 0 ? e.changedTouches[0].clientY : swipe.lastY;
+        const dy = endY - swipe.startY;
+        const dt = Date.now() - swipe.startTime;
+        finishStageDrag(dy, dt, swipe.candidateCount);
+      } else {
+        suppressNextStageClickRef.current = false;
+      }
+    },
+    [finishStageDrag]
+  );
+
+  const handleStageTouchCancel = useCallback(() => {
+    const swipe = stageSwipeRef.current;
+    stageSwipeRef.current = null;
+    if (swipe?.phase === 'dragging') {
+      finishStageDrag(0, 100, swipe.candidateCount);
+    }
+    suppressNextStageClickRef.current = false;
+  }, [finishStageDrag]);
+
+  const handleStageMouseDown = useCallback(
+    (e: ReactMouseEvent<HTMLElement>) => {
+      if (e.button !== 0) return;
+      const target = e.target as HTMLElement | null;
+      if (!canStartStageDragFromTarget(target)) return;
+
+      const scrollEl = (target?.closest(
+        '[data-live-chat-scroll="true"], [data-voice-seat-scroll="true"]'
+      ) ?? null) as HTMLElement | null;
+      const candidateCount = roomsRef.current.filter((r) => r.isActive).length;
+      stageSwipeRef.current = {
+        mode: 'mouse',
+        startX: e.clientX,
+        startY: e.clientY,
+        lastY: e.clientY,
+        startTime: Date.now(),
+        phase: 'pending',
+        scrollEl,
+        startScrollTop: scrollEl ? scrollEl.scrollTop : 0,
+        candidateCount,
+      };
+
+      const onMouseMove = (ev: MouseEvent) => {
+        const cur = stageSwipeRef.current;
+        if (!cur || cur.mode !== 'mouse' || cur.phase === 'cancelled') return;
+        const dx = ev.clientX - cur.startX;
+        const dy = ev.clientY - cur.startY;
+        if (cur.phase === 'pending') {
+          if (Math.hypot(dx, dy) < 9) return;
+          if (Math.abs(dx) > Math.abs(dy) * 1.1) {
+            cur.phase = 'cancelled';
+            return;
+          }
+          if (shouldDeferToInnerScroll(cur.scrollEl, cur.startScrollTop, dy)) {
+            cur.phase = 'cancelled';
+            return;
+          }
+          clearDragTimers();
+          wheelDragRef.current = null;
+          cur.phase = 'dragging';
+          suppressNextStageClickRef.current = true;
+          if (stageDragTrackRef.current) {
+            stageDragTrackRef.current.style.willChange = 'transform';
+          }
+        }
+        if (cur.phase === 'dragging') {
+          cur.lastY = ev.clientY;
+          const count = cur.candidateCount;
+          if (stageDragRafRef.current !== null) {
+            window.cancelAnimationFrame(stageDragRafRef.current);
+          }
+          stageDragRafRef.current = window.requestAnimationFrame(() => {
+            stageDragRafRef.current = null;
+            applyDragVisual(dy, count);
+          });
+        }
+      };
+
+      const onMouseUp = (ev: MouseEvent) => {
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+        const cur = stageSwipeRef.current;
+        if (!cur || cur.mode !== 'mouse') return;
+        stageSwipeRef.current = null;
+
+        if (cur.phase === 'dragging') {
+          if (suppressClickTimerRef.current !== null) {
+            window.clearTimeout(suppressClickTimerRef.current);
+          }
+          suppressClickTimerRef.current = window.setTimeout(() => {
+            suppressNextStageClickRef.current = false;
+            suppressClickTimerRef.current = null;
+          }, 90);
+          finishStageDrag(ev.clientY - cur.startY, Date.now() - cur.startTime, cur.candidateCount);
+        } else {
+          suppressNextStageClickRef.current = false;
+        }
+      };
+
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    },
+    [
+      applyDragVisual,
+      canStartStageDragFromTarget,
+      clearDragTimers,
+      finishStageDrag,
+      shouldDeferToInnerScroll,
+    ]
+  );
+
+  const handleStageWheel = useCallback(
+    (e: ReactWheelEvent<HTMLElement>) => {
+      if (Math.abs(e.deltaY) < 2 || Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.15) {
         return;
       }
+      if (stageSwipeRef.current?.phase === 'dragging') return;
+      const target = e.target as HTMLElement | null;
+      if (!canStartStageDragFromTarget(target)) return;
 
-      if (swipe.voiceScrollEl) {
-        const el = swipe.voiceScrollEl;
-        const isScrollable = el.scrollHeight > el.clientHeight + 4;
-        if (isScrollable) {
-          if (Math.abs(el.scrollTop - swipe.startScrollTop) >= 8) return;
-          if (dy < 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 6) {
-            return;
-          }
-          if (dy > 0 && el.scrollTop > 6) {
-            return;
-          }
+      const scrollEl = (target?.closest(
+        '[data-live-chat-scroll="true"], [data-voice-seat-scroll="true"]'
+      ) ?? null) as HTMLElement | null;
+      if (scrollEl && scrollEl.scrollHeight > scrollEl.clientHeight + 4) {
+        if (e.deltaY > 0 && scrollEl.scrollTop + scrollEl.clientHeight < scrollEl.scrollHeight - 4) {
+          return;
+        }
+        if (e.deltaY < 0 && scrollEl.scrollTop > 4) {
+          return;
         }
       }
 
-      handleSwitchLiveRoomBySwipe(dy < 0 ? 1 : -1);
+      if (stageSnapTimerRef.current !== null) {
+        window.clearTimeout(stageSnapTimerRef.current);
+        stageSnapTimerRef.current = null;
+      }
+
+      const stageH =
+        stageShellRef.current?.clientHeight ||
+        baseStageHeightRef.current ||
+        (typeof window !== 'undefined' ? window.innerHeight : 760);
+      const candidateCount = roomsRef.current.filter((r) => r.isActive).length;
+
+      if (!wheelDragRef.current) {
+        wheelDragRef.current = {
+          dy: 0,
+          startTime: Date.now(),
+          candidateCount,
+        };
+      }
+
+      const nextDy = Math.max(
+        -stageH,
+        Math.min(stageH, wheelDragRef.current.dy - e.deltaY * 0.85)
+      );
+      wheelDragRef.current.dy = nextDy;
+      wheelDragRef.current.candidateCount = candidateCount;
+
+      if (stageDragTrackRef.current) {
+        stageDragTrackRef.current.style.willChange = 'transform';
+      }
+      if (stageDragRafRef.current !== null) {
+        window.cancelAnimationFrame(stageDragRafRef.current);
+      }
+      stageDragRafRef.current = window.requestAnimationFrame(() => {
+        stageDragRafRef.current = null;
+        applyDragVisual(nextDy, candidateCount);
+      });
+
+      if (wheelIdleTimerRef.current !== null) {
+        window.clearTimeout(wheelIdleTimerRef.current);
+      }
+      wheelIdleTimerRef.current = window.setTimeout(() => {
+        wheelIdleTimerRef.current = null;
+        const w = wheelDragRef.current;
+        wheelDragRef.current = null;
+        if (!w) return;
+        finishStageDrag(w.dy, Date.now() - w.startTime, w.candidateCount);
+      }, 155);
     },
-    [handleSwitchLiveRoomBySwipe]
+    [applyDragVisual, canStartStageDragFromTarget, finishStageDrag]
+  );
+
+  const handleStageClickCapture = useCallback(
+    (e: ReactMouseEvent<HTMLElement>) => {
+      if (suppressNextStageClickRef.current) {
+        e.stopPropagation();
+        e.preventDefault();
+        suppressNextStageClickRef.current = false;
+      }
+    },
+    []
   );
 
   const handleUpdateRoomDetails = async (updates: {
@@ -4780,8 +5389,29 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       isKeyboardActuallyOpen
   );
 
-  const handleChatInputFocus = useCallback(() => setIsChatFocused(true), []);
-  const handleChatInputBlur = useCallback(() => setIsChatFocused(false), []);
+  useEffect(() => {
+    resetStageScroll();
+    const rafId = window.requestAnimationFrame(() => resetStageScroll());
+    const t1 = window.setTimeout(() => resetStageScroll(), 80);
+    const t2 = window.setTimeout(() => resetStageScroll(), 220);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [isKeyboardActuallyOpen, resetStageScroll]);
+
+  const handleChatInputFocus = useCallback(() => {
+    setIsChatFocused(true);
+    resetStageScroll();
+    window.requestAnimationFrame(() => resetStageScroll());
+    window.setTimeout(() => resetStageScroll(), 80);
+    window.setTimeout(() => resetStageScroll(), 200);
+  }, [resetStageScroll]);
+  const handleChatInputBlur = useCallback(() => {
+    setIsChatFocused(false);
+    resetStageScroll();
+  }, [resetStageScroll]);
   const handleToggleEmojiPicker = useCallback(
     () => setEmojiPickerOpen((v) => !v),
     []
@@ -4797,6 +5427,181 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setThreeLineMenuTab('hub');
     setThreeLineMenuOpen(true);
   }, []);
+  const handleOpenTimerMenu = useCallback(() => {
+    setThreeLineMenuTab('timer');
+    setThreeLineMenuOpen(true);
+  }, []);
+
+  // Live Countdown Timer ticker & sound triggers
+  useEffect(() => {
+    if (!roomTimerRecord || roomTimerRecord.status !== 'running') return;
+    const tick = () => {
+      const now = Date.now();
+      setTimerNowMs(now);
+      const endsAt = roomTimerRecordRef.current?.endsAtMs;
+      if (endsAt && now >= endsAt) {
+        setRoomTimerRecord((curr) =>
+          curr && curr.status === 'running'
+            ? {
+                ...curr,
+                endsAtMs: null,
+                pausedRemainingSec: 0,
+                status: 'finished',
+              }
+            : curr
+        );
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [roomTimerRecord?.id, roomTimerRecord?.status]);
+
+  const liveTimerDisplay = useMemo<LiveTimerDisplayState | null>(() => {
+    if (!roomTimerRecord) return null;
+    if (roomTimerRecord.status === 'finished') {
+      return {
+        id: roomTimerRecord.id,
+        label: roomTimerRecord.label,
+        durationSec: roomTimerRecord.durationSec,
+        remainingSec: 0,
+        status: 'finished',
+      };
+    }
+    if (roomTimerRecord.status === 'paused') {
+      return {
+        id: roomTimerRecord.id,
+        label: roomTimerRecord.label,
+        durationSec: roomTimerRecord.durationSec,
+        remainingSec: Math.max(0, roomTimerRecord.pausedRemainingSec ?? 0),
+        status: 'paused',
+      };
+    }
+    const rem = roomTimerRecord.endsAtMs
+      ? Math.max(0, Math.ceil((roomTimerRecord.endsAtMs - timerNowMs) / 1000))
+      : 0;
+    return {
+      id: roomTimerRecord.id,
+      label: roomTimerRecord.label,
+      durationSec: roomTimerRecord.durationSec,
+      remainingSec: rem,
+      status: rem <= 0 ? 'finished' : 'running',
+    };
+  }, [roomTimerRecord, timerNowMs]);
+
+  useEffect(() => {
+    if (!liveTimerDisplay || isSpeakerMutedRef.current) return;
+    if (
+      liveTimerDisplay.status === 'running' &&
+      liveTimerDisplay.remainingSec >= 1 &&
+      liveTimerDisplay.remainingSec <= 10
+    ) {
+      const marker = `${liveTimerDisplay.id}:sec:${liveTimerDisplay.remainingSec}`;
+      if (lastTimerSoundMarkerRef.current !== marker) {
+        lastTimerSoundMarkerRef.current = marker;
+        playTimerBassPulse(liveTimerDisplay.remainingSec);
+      }
+    } else if (
+      liveTimerDisplay.status === 'finished' ||
+      liveTimerDisplay.remainingSec === 0
+    ) {
+      const endMarker = `${liveTimerDisplay.id}:end`;
+      if (lastTimerSoundMarkerRef.current !== endMarker) {
+        lastTimerSoundMarkerRef.current = endMarker;
+        playTimerEndSound();
+      }
+    }
+  }, [
+    liveTimerDisplay?.id,
+    liveTimerDisplay?.status,
+    liveTimerDisplay?.remainingSec,
+  ]);
+
+  const handleStartLiveTimer = useCallback(
+    (durationSec: number, label: string) => {
+      const cleanSec = Math.max(1, Math.floor(durationSec));
+      const cleanLabel = label.trim();
+      const now = Date.now();
+      const id = `tmr-${now}-${Math.random().toString(36).slice(2, 6)}`;
+      const endsAtMs = now + cleanSec * 1000;
+      lastTimerSoundMarkerRef.current = '';
+      setTimerNowMs(now);
+      setRoomTimerRecord({
+        id,
+        label: cleanLabel,
+        durationSec: cleanSec,
+        endsAtMs,
+        pausedRemainingSec: null,
+        status: 'running',
+      });
+      if (isHost) {
+        void publishRoomPacket('timer_sync', '', undefined, {
+          timerId: id,
+          timerAction: 'set',
+          timerDurationSec: cleanSec,
+          timerEndsAtMs: endsAtMs,
+          timerLabel: cleanLabel,
+        });
+      }
+    },
+    [isHost, publishRoomPacket]
+  );
+
+  const handlePauseResumeLiveTimer = useCallback(() => {
+    const curr = roomTimerRecordRef.current;
+    if (!curr || curr.status === 'finished') return;
+    const now = Date.now();
+    if (curr.status === 'running') {
+      const rem = curr.endsAtMs
+        ? Math.max(0, Math.ceil((curr.endsAtMs - now) / 1000))
+        : 0;
+      const next: LiveTimerSyncRecord = {
+        ...curr,
+        endsAtMs: null,
+        pausedRemainingSec: rem,
+        status: rem <= 0 ? 'finished' : 'paused',
+      };
+      setRoomTimerRecord(next);
+      if (isHost) {
+        void publishRoomPacket('timer_sync', '', undefined, {
+          timerId: curr.id,
+          timerAction: 'pause',
+          timerDurationSec: curr.durationSec,
+          timerPausedRemainingSec: rem,
+          timerLabel: curr.label,
+        });
+      }
+    } else {
+      const rem = Math.max(1, curr.pausedRemainingSec ?? curr.durationSec);
+      const endsAtMs = now + rem * 1000;
+      setTimerNowMs(now);
+      setRoomTimerRecord({
+        ...curr,
+        endsAtMs,
+        pausedRemainingSec: null,
+        status: 'running',
+      });
+      if (isHost) {
+        void publishRoomPacket('timer_sync', '', undefined, {
+          timerId: curr.id,
+          timerAction: 'resume',
+          timerDurationSec: curr.durationSec,
+          timerEndsAtMs: endsAtMs,
+          timerLabel: curr.label,
+        });
+      }
+    }
+  }, [isHost, publishRoomPacket]);
+
+  const handleClearLiveTimer = useCallback(() => {
+    lastTimerSoundMarkerRef.current = '';
+    setRoomTimerRecord(null);
+    if (isHost) {
+      void publishRoomPacket('timer_sync', '', undefined, {
+        timerAction: 'clear',
+      });
+    }
+  }, [isHost, publishRoomPacket]);
   const handleToggleGiftDrawer = useCallback(
     () => setGiftDrawerOpen((v) => !v),
     []
@@ -5412,9 +6217,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           id="live-rooms"
           role="region"
           aria-label="HIRAYA Active Live Stage"
+          style={vvOffsetTopPx > 0 ? { paddingTop: `${vvOffsetTopPx}px` } : undefined}
           onTouchStart={handleStageTouchStart}
           onTouchEnd={handleStageTouchEnd}
-          className="fixed inset-0 z-50 bg-[#080217] text-[#F8F5FF] flex flex-col overflow-hidden select-none"
+          onTouchCancel={handleStageTouchCancel}
+          onMouseDown={handleStageMouseDown}
+          onWheel={handleStageWheel}
+          onClickCapture={handleStageClickCapture}
+          className="fixed inset-0 z-50 bg-[#080217] text-[#F8F5FF] flex flex-col overflow-hidden overscroll-none select-none"
         >
           {/* Ambient Outer Cosmic Backdrop */}
           <div
@@ -5424,11 +6234,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
           {/* Full-Screen Live Viewport (Matches LiveSetupStudio Portrait & Landscape Widths) */}
           <div
-            style={
-              {
-                '--hiraya-stage-h': `${baseStageHeightPx}px`,
-              } as Record<string, string>
-            }
+            ref={stageShellRef}
+            style={stageHeightVarStyle}
             className={`relative z-10 w-full mx-auto h-full flex flex-col justify-start overflow-hidden ${
               isFullscreen
                 ? 'max-w-none'
@@ -5449,6 +6256,95 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               activeGift={giftAnimQueue[0] ?? null}
               onComplete={handleGiftAnimComplete}
             />
+
+            {/* GPU-Composited Draggable Live Stage Track + Adjacent Room Previews */}
+            <div
+              ref={stageDragTrackRef}
+              className="relative w-full h-full flex flex-col justify-start transform-gpu"
+            >
+              {/* Previous Live Room Preview (Slides down from top on downward drag) */}
+              {adjacentSwipeRooms.prev && (
+                <div
+                  ref={prevPreviewRef}
+                  aria-hidden="true"
+                  style={{ display: 'none' }}
+                  className="pointer-events-none absolute inset-x-0 bottom-full h-full flex-col items-center justify-center overflow-hidden bg-[#080217] px-6 text-center"
+                >
+                  <img
+                    src={
+                      adjacentSwipeRooms.prev.coverUrl ||
+                      adjacentSwipeRooms.prev.hostAvatar ||
+                      '/hiraya-emblem.svg'
+                    }
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover opacity-35 scale-105"
+                  />
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(124,58,237,0.35),rgba(8,2,23,0.92)_75%)]" />
+                  <div className="relative z-10 flex flex-col items-center gap-2.5 max-w-xs">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E11D48] text-[10px] font-extrabold text-white shadow">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                      PREVIOUS LIVE
+                    </span>
+                    <img
+                      src={adjacentSwipeRooms.prev.hostAvatar || '/hiraya-emblem.svg'}
+                      alt={adjacentSwipeRooms.prev.hostName}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-20 h-20 rounded-full object-cover ring-2 ring-[#E879F9] shadow-[0_0_24px_rgba(168,85,247,0.6)]"
+                    />
+                    <p className="text-sm font-extrabold text-white truncate max-w-full">
+                      {adjacentSwipeRooms.prev.hostName}
+                    </p>
+                    <p className="text-xs font-medium text-[#E9D5FF] line-clamp-2">
+                      {adjacentSwipeRooms.prev.title}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Next Live Room Preview (Slides up from bottom on upward drag) */}
+              {adjacentSwipeRooms.next && (
+                <div
+                  ref={nextPreviewRef}
+                  aria-hidden="true"
+                  style={{ display: 'none' }}
+                  className="pointer-events-none absolute inset-x-0 top-full h-full flex-col items-center justify-center overflow-hidden bg-[#080217] px-6 text-center"
+                >
+                  <img
+                    src={
+                      adjacentSwipeRooms.next.coverUrl ||
+                      adjacentSwipeRooms.next.hostAvatar ||
+                      '/hiraya-emblem.svg'
+                    }
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover opacity-35 scale-105"
+                  />
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(124,58,237,0.35),rgba(8,2,23,0.92)_75%)]" />
+                  <div className="relative z-10 flex flex-col items-center gap-2.5 max-w-xs">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E11D48] text-[10px] font-extrabold text-white shadow">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                      NEXT LIVE
+                    </span>
+                    <img
+                      src={adjacentSwipeRooms.next.hostAvatar || '/hiraya-emblem.svg'}
+                      alt={adjacentSwipeRooms.next.hostName}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-20 h-20 rounded-full object-cover ring-2 ring-[#E879F9] shadow-[0_0_24px_rgba(168,85,247,0.6)]"
+                    />
+                    <p className="text-sm font-extrabold text-white truncate max-w-full">
+                      {adjacentSwipeRooms.next.hostName}
+                    </p>
+                    <p className="text-xs font-medium text-[#E9D5FF] line-clamp-2">
+                      {adjacentSwipeRooms.next.title}
+                    </p>
+                  </div>
+                </div>
+              )}
 
             {/* 1. BACKGROUND LAYERS BY ROOM MODE */}
             {activeRoom.roomType === 'standard_live' && (
@@ -6129,26 +7025,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
             {/* 3. CENTER STAGE BY MODE */}
             <div
-              style={
-                isMultiGuestStage
-                  ? ({
-                      '--hiraya-grid-h': `${Math.max(
-                        210,
-                        Math.min(
-                          Math.round(baseStageHeightPx * 0.48),
-                          Math.round(
-                            baseStageHeightPx *
-                              (activeRoom.maxSeats <= 4
-                                ? 0.43
-                                : activeRoom.maxSeats <= 8
-                                  ? 0.46
-                                  : 0.48)
-                          )
-                        )
-                      )}px`,
-                    } as Record<string, string>)
-                  : undefined
-              }
+              style={isMultiGuestStage ? multiGuestGridHeightStyle : undefined}
               className={`relative z-20 flex flex-col justify-start ${
                 isMultiGuestStage
                   ? 'w-full shrink-0 max-h-[var(--hiraya-grid-h)] landscape:min-[560px]:max-h-none landscape:min-[560px]:h-full landscape:min-[560px]:flex-1 landscape:min-[560px]:min-h-0'
@@ -6185,7 +7062,6 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     onToggleHostCamera={handleToggleCamera}
                     onFlipHostCamera={handleFlipCamera}
                     onHostInviteSlot={handleOpenInviteModal}
-                    onTapUserTile={handleTapUserProfile}
                   />
                   <div
                     aria-hidden="true"
@@ -7172,6 +8048,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 floatingGiftBanner={floatingGiftBanner}
                 floatingHearts={floatingHearts}
                 giftCountBadge={giftCountBadge}
+                liveTimer={liveTimerDisplay}
                 chatInput={roomChatInput}
                 emojiPickerOpen={emojiPickerOpen}
                 quickReactions={QUICK_REACTIONS}
@@ -7182,6 +8059,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 onPickQuickEmoji={handlePickQuickEmoji}
                 onSendChat={handleSendRoomChat}
                 onOpenThreeLineMenu={handleOpenThreeLineMenu}
+                onOpenTimerMenu={handleOpenTimerMenu}
+                onDismissFinishedTimer={handleClearLiveTimer}
                 onOpenGiftDrawer={handleToggleGiftDrawer}
                 onTapHeart={handleSendHeartTap}
                 onRequestPrivateSeat={handleRequestPrivateSeatFromToolbar}
@@ -7416,37 +8295,59 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   </div>
                 </div>
 
-                {/* Right Open Tap Zone for Live Heart Likes + Floating Hearts */}
-                <button
-                  type="button"
-                  onClick={handleSendHeartTap}
-                  aria-label="Tap right side to send live heart like"
-                  className={`relative w-14 sm:w-20 shrink-0 bg-transparent cursor-pointer select-none focus:outline-none active:scale-95 ${
-                    isKeyboardActuallyOpen ? 'h-14' : 'h-28'
+                {/* Right Column Below Stage: Countdown Timer Pill Near Half Screen + Open Tap Zone for Live Heart Likes */}
+                <div
+                  className={`flex flex-col items-end shrink-0 gap-1.5 ${
+                    liveTimerDisplay && !isKeyboardActuallyOpen
+                      ? 'justify-between self-stretch min-h-[168px]'
+                      : 'justify-end'
                   }`}
                 >
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-14 h-36 overflow-visible"
+                  {liveTimerDisplay && (
+                    <LiveCountdownTimerPill
+                      timer={liveTimerDisplay}
+                      canEdit={true}
+                      compact={isKeyboardActuallyOpen}
+                      onTapTimer={handleOpenTimerMenu}
+                      onDismiss={handleClearLiveTimer}
+                    />
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleSendHeartTap}
+                    aria-label="Tap right side to send live heart like"
+                    className={`relative w-14 sm:w-20 shrink-0 bg-transparent cursor-pointer select-none focus:outline-none active:scale-95 ${
+                      isKeyboardActuallyOpen
+                        ? 'h-12'
+                        : liveTimerDisplay
+                          ? 'h-20'
+                          : 'h-28'
+                    }`}
                   >
-                    {floatingHearts.map((fh) => (
-                      <span
-                        key={fh.id}
-                        style={
-                          {
-                            '--heart-drift': `${fh.drift}px`,
-                          } as Record<string, string>
-                        }
-                        className="hiraya-float-heart absolute bottom-0 left-1/2 -translate-x-1/2 text-[#C084FC] drop-shadow-[0_0_8px_rgba(192,132,252,0.85)]"
-                      >
-                        <Heart
-                          size={fh.size}
-                          className="fill-[#A855F7] text-[#F5D0FE]"
-                        />
-                      </span>
-                    ))}
-                  </div>
-                </button>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-14 h-36 overflow-visible"
+                    >
+                      {floatingHearts.map((fh) => (
+                        <span
+                          key={fh.id}
+                          style={
+                            {
+                              '--heart-drift': `${fh.drift}px`,
+                            } as Record<string, string>
+                          }
+                          className="hiraya-float-heart absolute bottom-0 left-1/2 -translate-x-1/2 text-[#C084FC] drop-shadow-[0_0_8px_rgba(192,132,252,0.85)]"
+                        >
+                          <Heart
+                            size={fh.size}
+                            className="fill-[#A855F7] text-[#F5D0FE]"
+                          />
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                </div>
               </div>
 
               {/* Optional Compact Seat Join / Step Down Strip */}
@@ -7571,6 +8472,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               </div>
             </div>
             )}
+            </div>
 
             {/* 6. ACTUAL LIVE SHEETS & DIALOGS */}
             <ThreeLineMenuSheet
@@ -7626,6 +8528,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               onOpenInviteModal={() => setInviteModalOpen(true)}
               onOpenPkModal={() => setPkModalOpen(true)}
               onMinimize={onMinimize}
+              liveTimer={liveTimerDisplay}
+              onStartTimer={handleStartLiveTimer}
+              onPauseResumeTimer={handlePauseResumeLiveTimer}
+              onClearTimer={handleClearLiveTimer}
             />
 
             <ViewerListAndProfileModal
@@ -7655,7 +8561,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
           </div>
         </section>
-        ) : joiningRoomId ? (
+        ) : (joiningRoomId || initialJoinRoomId) ? (
           <section className="fixed inset-0 z-50 bg-[#080217] flex items-center justify-center px-6">
             <div className="rounded-2xl bg-[#160736] border border-[#A855F7]/70 px-6 py-5 flex items-center gap-3 text-sm font-bold text-[#FFF7D6] shadow-[0_0_28px_rgba(168,85,247,0.45)]">
               <Loader2 size={18} className="animate-spin text-[#F4D06F]" />

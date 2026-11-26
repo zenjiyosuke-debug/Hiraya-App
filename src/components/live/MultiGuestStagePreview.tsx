@@ -25,8 +25,24 @@ export interface GridPlacement {
   compactTile: boolean;
   cols: number;
   rows: number;
+  rowCounts: readonly number[];
   equalBoxes: boolean;
   visualRatio: string;
+}
+
+export interface GridRowSlice {
+  cols: number;
+  startItemIndex: number;
+}
+
+export function computeGridRowSlices(rowCounts: readonly number[]): GridRowSlice[] {
+  const slices: GridRowSlice[] = [];
+  let cursor = 0;
+  for (const cols of rowCounts) {
+    slices.push({ cols, startItemIndex: cursor });
+    cursor += cols;
+  }
+  return slices;
 }
 
 export function getMultiGuestGridLayout(
@@ -37,133 +53,149 @@ export function getMultiGuestGridLayout(
 
   switch (count) {
     case 1:
+      // 2 total boxes (1 Host + 1 Guest) -> [2]
       return {
         gridClass: 'grid-cols-2 grid-rows-1',
         hostClass: 'col-span-1 row-span-1',
         compactTile: false,
         cols: 2,
         rows: 1,
+        rowCounts: [2],
         equalBoxes: true,
         visualRatio: '2 / 1',
       };
     case 2:
+      // 3 total boxes (Preset 2: 1 Host + 2 Guests) -> 3 equal boxes in 1 row
       return {
-        gridClass: 'grid-cols-2 grid-rows-2',
-        hostClass: 'col-span-1 row-span-2',
+        gridClass: 'grid-cols-3 grid-rows-1',
+        hostClass: 'col-span-1 row-span-1',
         compactTile: false,
-        cols: 2,
-        rows: 2,
-        equalBoxes: false,
-        visualRatio: '3 / 2',
+        cols: 3,
+        rows: 1,
+        rowCounts: [3],
+        equalBoxes: true,
+        visualRatio: '12 / 5',
       };
     case 3:
+      // 4 total boxes (1 Host + 3 Guests) -> 2x2 exact equal boxes
       return {
         gridClass: 'grid-cols-2 grid-rows-2',
         hostClass: 'col-span-1 row-span-1',
         compactTile: false,
         cols: 2,
         rows: 2,
+        rowCounts: [2, 2],
         equalBoxes: true,
-        visualRatio: '2 / 2',
+        visualRatio: '6 / 5',
       };
     case 4:
+      // 5 total boxes (Preset 4: 1 Host + 4 Guests) -> 2 top + 3 bottom uniform boxes, 0 empty
       return {
-        gridClass: 'grid-cols-4 grid-rows-2',
-        hostClass: 'col-span-2 row-span-2',
+        gridClass: 'grid-cols-3 grid-rows-2',
+        hostClass: 'col-span-1 row-span-1',
         compactTile: false,
-        cols: 4,
+        cols: 3,
         rows: 2,
+        rowCounts: [2, 3],
         equalBoxes: false,
-        visualRatio: '4 / 2',
+        visualRatio: '5 / 4',
       };
     case 5:
-      // 6 total boxes (1 Host + 5 Guests) -> 3x2 exact squares, 0 empty
+      // 6 total boxes (1 Host + 5 Guests) -> 3x2 exact equal boxes
       return {
         gridClass: 'grid-cols-3 grid-rows-2',
         hostClass: 'col-span-1 row-span-1',
         compactTile: true,
         cols: 3,
         rows: 2,
+        rowCounts: [3, 3],
         equalBoxes: true,
         visualRatio: '3 / 2',
       };
     case 6:
-      // Legacy fallback: Host spans 2 cols + 6 guests = 4x2 full grid, 0 empty
-      return {
-        gridClass: 'grid-cols-4 grid-rows-2',
-        hostClass: 'col-span-2 row-span-1',
-        compactTile: true,
-        cols: 4,
-        rows: 2,
-        equalBoxes: false,
-        visualRatio: '4 / 2',
-      };
-    case 7:
-      // 8 total boxes (1 Host + 7 Guests) -> 4x2 exact squares, 0 empty
+      // 7 total boxes (Preset 6: 1 Host + 6 Guests) -> 3 top + 4 bottom uniform boxes, 0 empty
       return {
         gridClass: 'grid-cols-4 grid-rows-2',
         hostClass: 'col-span-1 row-span-1',
         compactTile: true,
         cols: 4,
         rows: 2,
-        equalBoxes: true,
-        visualRatio: '4 / 2',
+        rowCounts: [3, 4],
+        equalBoxes: false,
+        visualRatio: '4 / 3',
       };
-    case 8:
-      // 9 total boxes (1 Host + 8 Guests) -> 3x3 exact squares, 0 empty
+    case 7:
+      // 8 total boxes (1 Host + 7 Guests) -> 2 + 3 + 3 large boxes, 0 empty
       return {
         gridClass: 'grid-cols-3 grid-rows-3',
         hostClass: 'col-span-1 row-span-1',
         compactTile: true,
         cols: 3,
         rows: 3,
+        rowCounts: [2, 3, 3],
+        equalBoxes: false,
+        visualRatio: '6 / 5',
+      };
+    case 8:
+      // 9 total boxes (Preset 8: 1 Host + 8 Guests) -> 3x3 exact equal square boxes, 0 empty
+      return {
+        gridClass: 'grid-cols-3 grid-rows-3',
+        hostClass: 'col-span-1 row-span-1',
+        compactTile: true,
+        cols: 3,
+        rows: 3,
+        rowCounts: [3, 3, 3],
         equalBoxes: true,
-        visualRatio: '3 / 3',
+        visualRatio: '6 / 5',
       };
     case 9:
-      // 10 total boxes (1 Host + 9 Guests) -> 5x2 exact squares, 0 empty
+      // 10 total boxes (1 Host + 9 Guests) -> 3 + 3 + 4 uniform boxes, 0 empty
       return {
-        gridClass: 'grid-cols-5 grid-rows-2',
+        gridClass: 'grid-cols-4 grid-rows-3',
         hostClass: 'col-span-1 row-span-1',
         compactTile: true,
-        cols: 5,
-        rows: 2,
-        equalBoxes: true,
-        visualRatio: '5 / 2',
+        cols: 4,
+        rows: 3,
+        rowCounts: [3, 3, 4],
+        equalBoxes: false,
+        visualRatio: '6 / 5',
       };
     case 10:
-      // Legacy fallback: Host spans 2 cols + 10 guests = 4x3 full grid, 0 empty
-      return {
-        gridClass: 'grid-cols-4 grid-rows-3',
-        hostClass: 'col-span-2 row-span-1',
-        compactTile: true,
-        cols: 4,
-        rows: 3,
-        equalBoxes: false,
-        visualRatio: '4 / 3',
-      };
-    case 11:
-      // 12 total boxes (1 Host + 11 Guests) -> 4x3 exact squares, 0 empty
+      // 11 total boxes (Preset 10: 1 Host + 10 Guests) -> 3 + 4 + 4 uniform boxes, 0 empty
       return {
         gridClass: 'grid-cols-4 grid-rows-3',
         hostClass: 'col-span-1 row-span-1',
         compactTile: true,
         cols: 4,
         rows: 3,
+        rowCounts: [3, 4, 4],
+        equalBoxes: false,
+        visualRatio: '6 / 5',
+      };
+    case 11:
+      // 12 total boxes (1 Host + 11 Guests) -> 4x3 exact equal boxes
+      return {
+        gridClass: 'grid-cols-4 grid-rows-3',
+        hostClass: 'col-span-1 row-span-1',
+        compactTile: true,
+        cols: 4,
+        rows: 3,
+        rowCounts: [4, 4, 4],
         equalBoxes: true,
-        visualRatio: '4 / 3',
+        visualRatio: '6 / 5',
       };
     case 12:
     default:
-      // Legacy fallback: Host 2x2 + 12 guests = 4x4 full grid, 0 empty
+      // 13 total boxes (Preset 12: 1 Host + 12 Guests) -> 4 + 4 + 5 uniform boxes, 0 empty
       return {
-        gridClass: 'grid-cols-4 grid-rows-4',
-        hostClass: 'col-span-2 row-span-2',
+        gridClass: 'grid-cols-5 grid-rows-3',
+        hostClass: 'col-span-1 row-span-1',
         compactTile: true,
-        cols: 4,
-        rows: 4,
+        cols: 5,
+        rows: 3,
+        rowCounts: [4, 4, 5],
         equalBoxes: false,
-        visualRatio: '4 / 4',
+        visualRatio: '6 / 5',
       };
   }
 }
@@ -221,30 +253,18 @@ export function MultiGuestStagePreview({
 }: MultiGuestStagePreviewProps) {
   const safeGuestCount = Math.max(1, Math.min(12, maxSeats));
   const layout = getMultiGuestGridLayout(safeGuestCount, isLandscape);
+  const rowSlices = computeGridRowSlices(layout.rowCounts);
   const hostName = myAccount.displayName || myAccount.username || 'Host';
   const hostAvatar =
     myAccount.profilePicture || roomCoverUrl || '/hiraya-emblem.svg';
   const micActive = previewMicLevel > 12;
   const denseTile = layout.cols >= 5;
 
-  return (
+  const renderHostTile = () => (
     <div
-      style={{ containerType: 'size' }}
-      className="w-full h-full px-0 py-0 flex items-center justify-center min-h-0"
+      key="host-box"
+      className="relative rounded-md overflow-hidden bg-[#150633] min-w-0 min-h-0 w-full h-full"
     >
-      <div
-        style={{
-          width: `min(100cqw, calc(100cqh * (${layout.visualRatio})))`,
-          height: `min(100cqh, calc(100cqw / (${layout.visualRatio})))`,
-          gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`,
-          gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`,
-        }}
-        className="relative overflow-hidden bg-[#09021A] grid gap-0.5"
-      >
-        {/* PERMANENT SEPARATE HOST VIDEO BOX */}
-        <div
-          className={`${layout.hostClass} relative rounded-md overflow-hidden bg-[#150633] min-w-0 min-h-0 w-full h-full`}
-        >
           {/* Faded Self-Avatar Background When Off-Cam */}
           {(!previewCamOn || Boolean(previewError)) && (
             <div className={`absolute inset-0 ${backdropGradient}`}>
@@ -353,80 +373,117 @@ export function MultiGuestStagePreview({
               {previewError ? <MicOff size={10} /> : <Mic size={10} />}
             </span>
           </div>
-        </div>
+    </div>
+  );
 
-        {/* EXACT N GUEST SLOTS (BORDERLESS, NUMBERS & ICONS ONLY) */}
-        {Array.from({ length: safeGuestCount }, (_, slotIdx) => {
-          const assignedUid = invitedGuestUids[slotIdx];
-          const guest = assignedUid ? memberByUid.get(assignedUid) : undefined;
-          const guestAvatar = guest?.profilePicture || '/hiraya-emblem.svg';
+  const renderGuestTile = (slotIdx: number) => {
+    const assignedUid = invitedGuestUids[slotIdx];
+    const guest = assignedUid ? memberByUid.get(assignedUid) : undefined;
+    const guestAvatar = guest?.profilePicture || '/hiraya-emblem.svg';
 
-          return (
-            <button
-              key={`guest-slot-${slotIdx}`}
-              type="button"
-              onClick={() => onOpenInviteSlot(slotIdx)}
-              aria-label={
-                guest
-                  ? `Seat ${slotIdx + 1}: ${guest.displayName}`
-                  : `Seat ${slotIdx + 1}`
-              }
-              className="relative rounded-md overflow-hidden flex items-center justify-center p-1 cursor-pointer active:scale-[0.98] min-w-0 min-h-0 w-full h-full bg-[#150633] hover:bg-[#1E0A46]"
+    return (
+      <button
+        key={`guest-slot-${slotIdx}`}
+        type="button"
+        onClick={() => onOpenInviteSlot(slotIdx)}
+        aria-label={
+          guest
+            ? `Seat ${slotIdx + 1}: ${guest.displayName}`
+            : `Seat ${slotIdx + 1}`
+        }
+        className="relative rounded-md overflow-hidden flex items-center justify-center p-1 cursor-pointer active:scale-[0.98] min-w-0 min-h-0 w-full h-full bg-[#150633] hover:bg-[#1E0A46]"
+      >
+        {guest ? (
+          <>
+            <img
+              src={guestAvatar}
+              alt=""
+              className="absolute inset-0 w-full h-full object-cover opacity-25 scale-105 pointer-events-none"
+            />
+            <div className="absolute inset-0 bg-[#0D0322]/45 pointer-events-none" />
+            <img
+              src={guestAvatar}
+              alt={guest.displayName}
+              className={`relative z-10 rounded-full object-cover ring-1 ring-[#E879F9]/70 ${
+                denseTile
+                  ? 'w-9 h-9 sm:w-11 sm:h-11'
+                  : layout.compactTile
+                    ? 'w-10 h-10 sm:w-12 sm:h-12'
+                    : 'w-12 h-12 sm:w-14 sm:h-14'
+              }`}
+            />
+
+            <div className="absolute top-1 left-1 right-1 z-10 flex items-center justify-between gap-1">
+              <span className="min-w-[16px] h-4 px-1 rounded-full bg-black/55 text-[8.5px] font-extrabold text-[#F4D06F] flex items-center justify-center tabular-nums">
+                {slotIdx + 1}
+              </span>
+              <span className="w-4 h-4 rounded-full bg-black/55 text-[#E9D5FF] flex items-center justify-center">
+                <VideoOff size={8} />
+              </span>
+            </div>
+
+            <span className="absolute bottom-1 right-1 z-10 w-4.5 h-4.5 rounded-full bg-black/60 text-[#E879F9] flex items-center justify-center">
+              <Mic size={9} />
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="absolute top-1 left-1 min-w-[16px] h-4 px-1 rounded-full bg-black/38 text-[8.5px] font-bold text-[#C4B5FD] flex items-center justify-center tabular-nums">
+              {slotIdx + 1}
+            </span>
+            <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-black/35 text-[#A78BFA]/80 flex items-center justify-center">
+              <MicOff size={8} />
+            </span>
+
+            <div
+              className={`rounded-full bg-[#3B147E]/70 flex items-center justify-center text-white/95 ${
+                layout.compactTile ? 'w-7 h-7' : 'w-9 h-9'
+              }`}
             >
-              {guest ? (
-                <>
-                  <img
-                    src={guestAvatar}
-                    alt=""
-                    className="absolute inset-0 w-full h-full object-cover opacity-25 scale-105 pointer-events-none"
-                  />
-                  <div className="absolute inset-0 bg-[#0D0322]/45 pointer-events-none" />
-                  <img
-                    src={guestAvatar}
-                    alt={guest.displayName}
-                    className={`relative z-10 rounded-full object-cover ring-1 ring-[#E879F9]/70 ${
-                      denseTile
-                        ? 'w-9 h-9 sm:w-11 sm:h-11'
-                        : layout.compactTile
-                          ? 'w-10 h-10 sm:w-12 sm:h-12'
-                          : 'w-12 h-12 sm:w-14 sm:h-14'
-                    }`}
-                  />
+              <Plus size={layout.compactTile ? 14 : 18} />
+            </div>
+          </>
+        )}
+      </button>
+    );
+  };
 
-                  <div className="absolute top-1 left-1 right-1 z-10 flex items-center justify-between gap-1">
-                    <span className="min-w-[16px] h-4 px-1 rounded-full bg-black/55 text-[8.5px] font-extrabold text-[#F4D06F] flex items-center justify-center tabular-nums">
-                      {slotIdx + 1}
-                    </span>
-                    <span className="w-4 h-4 rounded-full bg-black/55 text-[#E9D5FF] flex items-center justify-center">
-                      <VideoOff size={8} />
-                    </span>
-                  </div>
-
-                  <span className="absolute bottom-1 right-1 z-10 w-4.5 h-4.5 rounded-full bg-black/60 text-[#E879F9] flex items-center justify-center">
-                    <Mic size={9} />
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="absolute top-1 left-1 min-w-[16px] h-4 px-1 rounded-full bg-black/38 text-[8.5px] font-bold text-[#C4B5FD] flex items-center justify-center tabular-nums">
-                    {slotIdx + 1}
-                  </span>
-                  <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-black/35 text-[#A78BFA]/80 flex items-center justify-center">
-                    <MicOff size={8} />
-                  </span>
-
-                  <div
-                    className={`rounded-full bg-[#3B147E]/70 flex items-center justify-center text-white/95 ${
-                      layout.compactTile ? 'w-7 h-7' : 'w-9 h-9'
-                    }`}
-                  >
-                    <Plus size={layout.compactTile ? 14 : 18} />
-                  </div>
-                </>
-              )}
-            </button>
-          );
-        })}
+  return (
+    <div
+      style={{ containerType: 'size' }}
+      className="w-full h-full px-0 py-0 flex items-center justify-center min-h-0"
+    >
+      <div
+        style={
+          isLandscape
+            ? {
+                width: `min(100cqw, calc(100cqh * (${layout.visualRatio})))`,
+                height: `min(100cqh, calc(100cqw / (${layout.visualRatio})))`,
+                gridTemplateRows: `repeat(${layout.rowCounts.length}, minmax(0, 1fr))`,
+              }
+            : {
+                width: `min(100cqw, calc(min(100cqh, 48dvh) * (${layout.visualRatio})))`,
+                height: `min(100cqh, 48dvh, calc(100cqw / (${layout.visualRatio})))`,
+                gridTemplateRows: `repeat(${layout.rowCounts.length}, minmax(0, 1fr))`,
+              }
+        }
+        className="relative overflow-hidden bg-[#09021A] grid gap-0.5"
+      >
+        {rowSlices.map((row, rowIdx) => (
+          <div
+            key={`preview-row-${rowIdx}`}
+            style={{ gridTemplateColumns: `repeat(${row.cols}, minmax(0, 1fr))` }}
+            className="grid gap-0.5 min-w-0 min-h-0 w-full h-full"
+          >
+            {Array.from({ length: row.cols }, (_, colIdx) => {
+              const globalIdx = row.startItemIndex + colIdx;
+              if (globalIdx === 0) return renderHostTile();
+              const slotIdx = globalIdx - 1;
+              if (slotIdx >= safeGuestCount) return null;
+              return renderGuestTile(slotIdx);
+            })}
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -24,7 +24,11 @@ import {
   Mic,
   MicOff,
   Minimize2,
+  Minus,
   Music,
+  Pause,
+  Play,
+  Plus,
   RotateCcw,
   Search,
   Settings,
@@ -32,9 +36,11 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Square,
   Sticker,
   SwitchCamera,
   Swords,
+  Timer,
   Trash2,
   Unlock,
   UserMinus,
@@ -47,6 +53,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import type { LiveTimerDisplayState } from './ActualLiveChatAndToolbar';
 import type {
   LiveRoom,
   LiveRoomSeat,
@@ -85,6 +92,7 @@ import { LIVE_AMBIENT_TRACKS, type LiveAmbientTrack } from '../../../utils/liveS
 
 export type ThreeLineMenuTab =
   | 'hub'
+  | 'timer'
   | 'guests'
   | 'make_admin'
   | 'background'
@@ -153,6 +161,10 @@ interface ThreeLineMenuSheetProps {
   onOpenInviteModal: () => void;
   onOpenPkModal: () => void;
   onMinimize: () => void;
+  liveTimer?: LiveTimerDisplayState | null;
+  onStartTimer?: (durationSec: number, label: string) => void;
+  onPauseResumeTimer?: () => void;
+  onClearTimer?: () => void;
 }
 
 export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
@@ -206,6 +218,10 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   onOpenInviteModal,
   onOpenPkModal,
   onMinimize,
+  liveTimer = null,
+  onStartTimer,
+  onPauseResumeTimer,
+  onClearTimer,
 }: ThreeLineMenuSheetProps) {
   const [tab, setTab] = useState<ThreeLineMenuTab>(initialTab);
   const [adminSearch, setAdminSearch] = useState('');
@@ -217,6 +233,11 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   const [pendingShrinkPreset, setPendingShrinkPreset] = useState<number | null>(
     null
   );
+
+  // Custom Countdown Timer local form
+  const [timerHoursInput, setTimerHoursInput] = useState<number>(0);
+  const [timerMinutesInput, setTimerMinutesInput] = useState<number>(5);
+  const [timerLabelInput, setTimerLabelInput] = useState<string>('');
 
   // Room settings local form
   const [draftTitle, setDraftTitle] = useState(room.title);
@@ -483,8 +504,25 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
       ? seats.filter((s) => s.seatIndex >= pendingShrinkPreset)
       : [];
 
+  const formatTimerDigits = (totalSeconds: number) => {
+    const safe = Math.max(0, Math.floor(totalSeconds));
+    const hrs = Math.floor(safe / 3600);
+    const mins = Math.floor((safe % 3600) / 60);
+    const secs = safe % 60;
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(
+      2,
+      '0'
+    )}:${String(secs).padStart(2, '0')}`;
+  };
+
+  const totalDraftTimerSeconds = Math.max(
+    0,
+    Math.min(12, timerHoursInput) * 3600 + Math.min(59, timerMinutesInput) * 60
+  );
+
   const titleByTab: Record<ThreeLineMenuTab, string> = {
     hub: 'Live Menu & Controls',
+    timer: 'Live Countdown Timer',
     guests: `Guests & Requests (${seats.length}/${room.maxSeats})`,
     make_admin: `Make Admin (${(room.adminIds ?? []).length})`,
     background: 'Stage Background',
@@ -543,256 +581,291 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
         {/* Body */}
         <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5">
           {tab === 'hub' && (
-            <div className="space-y-2.5">
-              {/* Row 1: Mic, Camera, Flip Camera, Speaker */}
-              <div className="grid grid-cols-4 gap-2">
-                <button
-                  type="button"
-                  disabled={!canBroadcastMedia}
-                  onClick={onToggleMic}
-                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors ${
-                    isMicEnabled && canBroadcastMedia
-                      ? 'bg-[#072B1C]/85 border-[#34D399]/60 text-[#6EE7B7]'
-                      : 'bg-[#170738] border-[#7C3AED]/45 text-white'
-                  }`}
-                >
-                  {isMicEnabled && canBroadcastMedia ? (
-                    <Mic size={16} />
-                  ) : (
-                    <MicOff size={16} className="text-[#FDA4AF]" />
-                  )}
-                  <span className="text-[10px] font-bold">
-                    {isMicEnabled && canBroadcastMedia ? 'Mic On' : 'Mic Off'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={!canBroadcastMedia || !isCameraCapable}
-                  onClick={onToggleCamera}
-                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors ${
-                    isCameraEnabled && canBroadcastMedia
-                      ? 'bg-[#072B1C]/85 border-[#34D399]/60 text-[#6EE7B7]'
-                      : 'bg-[#170738] border-[#7C3AED]/45 text-white'
-                  }`}
-                >
-                  {isCameraEnabled && canBroadcastMedia ? (
-                    <Video size={16} />
-                  ) : (
-                    <VideoOff size={16} className="text-[#FDA4AF]" />
-                  )}
-                  <span className="text-[10px] font-bold">
-                    {isCameraEnabled && canBroadcastMedia ? 'Cam On' : 'Cam Off'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={!canBroadcastMedia || !isCameraCapable || flippingCamera}
-                  onClick={onFlipCamera}
-                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors"
-                >
-                  <SwitchCamera size={16} className="text-[#F4D06F]" />
-                  <span className="text-[10px] font-bold">Flip Cam</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onToggleSpeaker}
-                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-                    isSpeakerMuted
-                      ? 'bg-[#360E20] border-[#F43F5E]/60 text-[#FDA4AF]'
-                      : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
-                  }`}
-                >
-                  {isSpeakerMuted ? <VolumeX size={16} /> : <Volume2 size={16} className="text-[#34D399]" />}
-                  <span className="text-[10px] font-bold">
-                    {isSpeakerMuted ? 'Spk Muted' : 'Speaker'}
-                  </span>
-                </button>
-              </div>
-
-              {/* Row 2: Guests, Share LIVE, Background, Filter */}
-              <div className="grid grid-cols-4 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTab('guests')}
-                  className="relative py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                >
-                  {isHost && seatRequests.length > 0 && (
-                    <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#EC4899] text-[9px] font-extrabold text-white flex items-center justify-center">
-                      {seatRequests.length}
-                    </span>
-                  )}
-                  <Users size={16} className="text-[#C084FC]" />
-                  <span className="text-[10px] font-bold">Guests</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void handleCopyShareLink()}
-                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                >
-                  {copiedLink ? (
-                    <Check size={16} className="text-[#34D399]" />
-                  ) : (
-                    <Share2 size={16} className="text-[#38BDF8]" />
-                  )}
-                  <span className="text-[10px] font-bold">
-                    {copiedLink ? 'Copied' : 'Share LIVE'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTab('background')}
-                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                >
-                  <ImageIcon size={16} className="text-[#A78BFA]" />
-                  <span className="text-[10px] font-bold">Background</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTab('filter')}
-                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-                    beautyConfig.enabled
-                      ? 'bg-[#2C105B] border-[#F4D06F]/55 text-white'
-                      : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
-                  }`}
-                >
-                  <Sparkles size={16} className="text-[#F4D06F]" />
-                  <span className="text-[10px] font-bold">Filter</span>
-                </button>
-              </div>
-
-              {/* Row 3: Effects, Sticker, Seat Adjustment, Multi-Guest LIVE */}
-              <div className="grid grid-cols-4 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTab('effects')}
-                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-                    effectConfig.enabled && effectConfig.id !== 'none'
-                      ? 'bg-[#2C105B] border-[#E879F9]/60 text-white'
-                      : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
-                  }`}
-                >
-                  <Wand2 size={16} className="text-[#E879F9]" />
-                  <span className="text-[10px] font-bold">Effects</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTab('sticker')}
-                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-                    stickerConfig.enabled && stickerConfig.id
-                      ? 'bg-[#2C105B] border-[#F472B6]/60 text-white'
-                      : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
-                  }`}
-                >
-                  <Sticker size={16} className="text-[#F472B6]" />
-                  <span className="text-[10px] font-bold">Sticker</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTab('seats')}
-                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                >
-                  <Grid2x2 size={16} className="text-[#F4D06F]" />
-                  <span className="text-[10px] font-bold">Seat Adjust</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTab('multi_guest')}
-                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                >
-                  <Crown size={16} className="text-[#F4D06F]" />
-                  <span className="text-[10px] font-bold text-center leading-tight">
-                    Multi-Guest
-                  </span>
-                </button>
-              </div>
-
-              {/* Row 4: Settings, Live Information + Host Invite / PK */}
-              <div className="grid grid-cols-4 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTab('settings')}
-                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                >
-                  <Settings size={16} className="text-[#C4B5FD]" />
-                  <span className="text-[10px] font-bold">Settings</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTab('live_info')}
-                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                >
-                  <Info size={16} className="text-[#93C5FD]" />
-                  <span className="text-[10px] font-bold">Live Info</span>
-                </button>
-
-                {isHost ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenInviteModal();
-                    }}
-                    className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <UserPlus size={16} className="text-[#34D399]" />
-                    <span className="text-[10px] font-bold">Invite</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onMinimize();
-                    }}
-                    className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Minimize2 size={16} className="text-[#F4D06F]" />
-                    <span className="text-[10px] font-bold">Minimize</span>
-                  </button>
-                )}
-
-                {isHost ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenPkModal();
-                    }}
-                    className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Swords size={16} className="text-[#F4D06F]" />
-                    <span className="text-[10px] font-bold">PK Battle</span>
-                  </button>
-                ) : (
-                  <div />
-                )}
-              </div>
-
-              {/* Row 5 (Host Only): Make Admin + Minimize */}
-              {isHost && (
+            <div className="space-y-3">
+              {/* Category 1: Audio & Camera */}
+              <div className="rounded-2xl bg-[#100428]/90 border border-[#7C3AED]/30 p-2.5 space-y-2">
+                <p className="px-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
+                  Audio &amp; Camera
+                </p>
                 <div className="grid grid-cols-4 gap-2">
                   <button
                     type="button"
-                    onClick={() => setTab('make_admin')}
-                    className="relative py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#F4D06F]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                    disabled={!canBroadcastMedia}
+                    onClick={onToggleMic}
+                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors ${
+                      isMicEnabled && canBroadcastMedia
+                        ? 'bg-[#072B1C]/85 border-[#34D399]/60 text-[#6EE7B7]'
+                        : 'bg-[#170738] border-[#7C3AED]/45 text-white'
+                    }`}
                   >
-                    {(room.adminIds?.length ?? 0) > 0 && (
-                      <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-[#F4D06F] flex items-center justify-center">
-                        {room.adminIds?.length}
+                    {isMicEnabled && canBroadcastMedia ? (
+                      <Mic size={16} />
+                    ) : (
+                      <MicOff size={16} className="text-[#FDA4AF]" />
+                    )}
+                    <span className="text-[10px] font-bold">
+                      {isMicEnabled && canBroadcastMedia ? 'Mic On' : 'Mic Off'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!canBroadcastMedia || !isCameraCapable}
+                    onClick={onToggleCamera}
+                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors ${
+                      isCameraEnabled && canBroadcastMedia
+                        ? 'bg-[#072B1C]/85 border-[#34D399]/60 text-[#6EE7B7]'
+                        : 'bg-[#170738] border-[#7C3AED]/45 text-white'
+                    }`}
+                  >
+                    {isCameraEnabled && canBroadcastMedia ? (
+                      <Video size={16} />
+                    ) : (
+                      <VideoOff size={16} className="text-[#FDA4AF]" />
+                    )}
+                    <span className="text-[10px] font-bold">
+                      {isCameraEnabled && canBroadcastMedia ? 'Cam On' : 'Cam Off'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!canBroadcastMedia || !isCameraCapable || flippingCamera}
+                    onClick={onFlipCamera}
+                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors"
+                  >
+                    <SwitchCamera size={16} className="text-[#F4D06F]" />
+                    <span className="text-[10px] font-bold">Flip Cam</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleSpeaker}
+                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                      isSpeakerMuted
+                        ? 'bg-[#360E20] border-[#F43F5E]/60 text-[#FDA4AF]'
+                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                    }`}
+                  >
+                    {isSpeakerMuted ? <VolumeX size={16} /> : <Volume2 size={16} className="text-[#34D399]" />}
+                    <span className="text-[10px] font-bold">
+                      {isSpeakerMuted ? 'Spk Muted' : 'Speaker'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Category 2: Stage & Guests */}
+              <div className="rounded-2xl bg-[#100428]/90 border border-[#7C3AED]/30 p-2.5 space-y-2">
+                <p className="px-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
+                  Stage &amp; Guests
+                </p>
+                <div className="grid grid-cols-4 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTab('guests')}
+                    className="relative py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    {isHost && seatRequests.length > 0 && (
+                      <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#EC4899] text-[9px] font-extrabold text-white flex items-center justify-center">
+                        {seatRequests.length}
                       </span>
                     )}
-                    <ShieldCheck size={16} className="text-[#F4D06F]" />
-                    <span className="text-[10px] font-bold">Make Admin</span>
+                    <Users size={16} className="text-[#C084FC]" />
+                    <span className="text-[10px] font-bold">Guests</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('seats')}
+                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Grid2x2 size={16} className="text-[#F4D06F]" />
+                    <span className="text-[10px] font-bold">Seat Adjust</span>
+                  </button>
+
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenInviteModal();
+                      }}
+                      className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <UserPlus size={16} className="text-[#34D399]" />
+                      <span className="text-[10px] font-bold">Invite</span>
+                    </button>
+                  )}
+
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={() => setTab('make_admin')}
+                      className="relative py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#F4D06F]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                    >
+                      {(room.adminIds?.length ?? 0) > 0 && (
+                        <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-[#F4D06F] flex items-center justify-center">
+                          {room.adminIds?.length}
+                        </span>
+                      )}
+                      <ShieldCheck size={16} className="text-[#F4D06F]" />
+                      <span className="text-[10px] font-bold">Make Admin</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Category 3: Studio Look & Effects */}
+              <div className="rounded-2xl bg-[#100428]/90 border border-[#7C3AED]/30 p-2.5 space-y-2">
+                <p className="px-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
+                  Studio Look &amp; Effects
+                </p>
+                <div className="grid grid-cols-4 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTab('background')}
+                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <ImageIcon size={16} className="text-[#A78BFA]" />
+                    <span className="text-[10px] font-bold">Background</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('filter')}
+                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                      beautyConfig.enabled
+                        ? 'bg-[#2C105B] border-[#F4D06F]/55 text-white'
+                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                    }`}
+                  >
+                    <Sparkles size={16} className="text-[#F4D06F]" />
+                    <span className="text-[10px] font-bold">Filter</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('effects')}
+                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                      effectConfig.enabled && effectConfig.id !== 'none'
+                        ? 'bg-[#2C105B] border-[#E879F9]/60 text-white'
+                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                    }`}
+                  >
+                    <Wand2 size={16} className="text-[#E879F9]" />
+                    <span className="text-[10px] font-bold">Effects</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('sticker')}
+                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                      stickerConfig.enabled && stickerConfig.id
+                        ? 'bg-[#2C105B] border-[#F472B6]/60 text-white'
+                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                    }`}
+                  >
+                    <Sticker size={16} className="text-[#F472B6]" />
+                    <span className="text-[10px] font-bold">Sticker</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Category 4: Room Tools & Timer */}
+              <div className="rounded-2xl bg-[#100428]/90 border border-[#7C3AED]/30 p-2.5 space-y-2">
+                <p className="px-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
+                  Room Tools &amp; Timer
+                </p>
+                <div className="grid grid-cols-4 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTab('timer')}
+                    className={`relative py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                      liveTimer
+                        ? 'bg-[#2C105B] border-[#F4D06F]/65 text-white'
+                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                    }`}
+                  >
+                    {liveTimer && (
+                      <span
+                        className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${
+                          liveTimer.status === 'running'
+                            ? 'bg-[#34D399] animate-pulse'
+                            : liveTimer.status === 'paused'
+                              ? 'bg-[#FBBF24]'
+                              : 'bg-[#FB7185]'
+                        }`}
+                      />
+                    )}
+                    <Timer size={16} className="text-[#F4D06F]" />
+                    <span className="text-[10px] font-bold">Timer</span>
+                  </button>
+
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenPkModal();
+                      }}
+                      className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Swords size={16} className="text-[#F4D06F]" />
+                      <span className="text-[10px] font-bold">PK Battle</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyShareLink()}
+                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    {copiedLink ? (
+                      <Check size={16} className="text-[#34D399]" />
+                    ) : (
+                      <Share2 size={16} className="text-[#38BDF8]" />
+                    )}
+                    <span className="text-[10px] font-bold">
+                      {copiedLink ? 'Copied' : 'Share LIVE'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('settings')}
+                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Settings size={16} className="text-[#C4B5FD]" />
+                    <span className="text-[10px] font-bold">Settings</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Category 5: Info & View */}
+              <div className="rounded-2xl bg-[#100428]/90 border border-[#7C3AED]/30 p-2.5 space-y-2">
+                <p className="px-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
+                  Info &amp; View
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTab('multi_guest')}
+                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Crown size={16} className="text-[#F4D06F]" />
+                    <span className="text-[10px] font-bold text-center leading-tight">
+                      Multi-Guest
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('live_info')}
+                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Info size={16} className="text-[#93C5FD]" />
+                    <span className="text-[10px] font-bold">Live Info</span>
                   </button>
 
                   <button
@@ -801,13 +874,252 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                       onClose();
                       onMinimize();
                     }}
-                    className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
                   >
                     <Minimize2 size={16} className="text-[#F4D06F]" />
                     <span className="text-[10px] font-bold">Minimize</span>
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* SUB-PANEL: LIVE COUNTDOWN TIMER */}
+          {tab === 'timer' && (
+            <div className="space-y-3.5">
+              {liveTimer && (
+                <div className="rounded-2xl bg-[#18073B] border border-[#F4D06F]/55 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#FFF7D6]">
+                      <Timer size={13} className="text-[#F4D06F]" />
+                      <span>{liveTimer.label || 'Active Countdown Timer'}</span>
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
+                        liveTimer.status === 'finished'
+                          ? 'bg-[#F43F5E]/25 text-[#FDA4AF]'
+                          : liveTimer.status === 'paused'
+                            ? 'bg-[#F59E0B]/25 text-[#FDE68A]'
+                            : 'bg-[#10B981]/25 text-[#6EE7B7]'
+                      }`}
+                    >
+                      {liveTimer.status === 'finished'
+                        ? 'Time Up'
+                        : liveTimer.status === 'paused'
+                          ? 'Paused'
+                          : 'Running'}
+                    </span>
+                  </div>
+
+                  <p className="text-center text-3xl font-black text-white tabular-nums tracking-wider py-1">
+                    {formatTimerDigits(liveTimer.remainingSec)}
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {liveTimer.status !== 'finished' ? (
+                      <button
+                        type="button"
+                        onClick={() => onPauseResumeTimer?.()}
+                        className="h-9 rounded-xl bg-[#7C3AED] hover:bg-[#8B5CF6] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        {liveTimer.status === 'paused' ? (
+                          <>
+                            <Play size={13} />
+                            <span>Resume</span>
+                          </>
+                        ) : (
+                          <>
+                            <Pause size={13} />
+                            <span>Pause</span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onStartTimer?.(liveTimer.durationSec, liveTimer.label)
+                        }
+                        className="h-9 rounded-xl bg-[#7C3AED] hover:bg-[#8B5CF6] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw size={13} />
+                        <span>Restart</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => onClearTimer?.()}
+                      className="h-9 rounded-xl bg-[#3A0C18] hover:bg-[#4F1022] border border-[#F43F5E]/40 text-xs font-extrabold text-[#FDA4AF] flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Square size={12} />
+                      <span>Reset / Hide</span>
+                    </button>
+                  </div>
+                </div>
               )}
+
+              <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/45 p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-extrabold text-[#F4D06F]">
+                    Set Custom Hours &amp; Minutes
+                  </p>
+                  <span className="text-[11px] font-extrabold text-[#E9D5FF] tabular-nums">
+                    {formatTimerDigits(totalDraftTimerSeconds)}
+                  </span>
+                </div>
+
+                {/* Hours & Minutes Steppers */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl bg-[#160738] border border-white/12 p-2.5 space-y-1.5">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#C4B5FD] text-center">
+                      Hours (0–12)
+                    </span>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTimerHoursInput((h) => Math.max(0, h - 1))
+                        }
+                        aria-label="Decrease hours"
+                        className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <input
+                        type="number"
+                        min={0}
+                        max={12}
+                        value={timerHoursInput}
+                        onChange={(e) => {
+                          const v = Math.max(
+                            0,
+                            Math.min(12, Math.floor(Number(e.target.value) || 0))
+                          );
+                          setTimerHoursInput(v);
+                        }}
+                        aria-label="Timer hours"
+                        className="w-12 text-center bg-transparent text-lg font-black text-white tabular-nums focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTimerHoursInput((h) => Math.min(12, h + 1))
+                        }
+                        aria-label="Increase hours"
+                        className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-[#160738] border border-white/12 p-2.5 space-y-1.5">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#C4B5FD] text-center">
+                      Minutes (0–59)
+                    </span>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTimerMinutesInput((m) => Math.max(0, m - 1))
+                        }
+                        aria-label="Decrease minutes"
+                        className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <input
+                        type="number"
+                        min={0}
+                        max={59}
+                        value={timerMinutesInput}
+                        onChange={(e) => {
+                          const v = Math.max(
+                            0,
+                            Math.min(59, Math.floor(Number(e.target.value) || 0))
+                          );
+                          setTimerMinutesInput(v);
+                        }}
+                        aria-label="Timer minutes"
+                        className="w-12 text-center bg-transparent text-lg font-black text-white tabular-nums focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTimerMinutesInput((m) => Math.min(59, m + 1))
+                        }
+                        aria-label="Increase minutes"
+                        className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Quick Presets */}
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: '1m', hrs: 0, mins: 1 },
+                    { label: '3m', hrs: 0, mins: 3 },
+                    { label: '5m', hrs: 0, mins: 5 },
+                    { label: '10m', hrs: 0, mins: 10 },
+                    { label: '15m', hrs: 0, mins: 15 },
+                    { label: '30m', hrs: 0, mins: 30 },
+                    { label: '1h', hrs: 1, mins: 0 },
+                  ].map((p) => {
+                    const selected =
+                      timerHoursInput === p.hrs && timerMinutesInput === p.mins;
+                    return (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() => {
+                          setTimerHoursInput(p.hrs);
+                          setTimerMinutesInput(p.mins);
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                          selected
+                            ? 'bg-[#7C3AED] border-[#F4D06F]/70 text-white'
+                            : 'bg-[#160738] border-white/12 text-[#DDD6FE]'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <input
+                  type="text"
+                  value={timerLabelInput}
+                  onChange={(e) => setTimerLabelInput(e.target.value)}
+                  maxLength={24}
+                  placeholder="Optional label (e.g. Round 1, Break)"
+                  className="w-full h-9 px-3 rounded-xl bg-[#160738] border border-white/15 text-xs text-white placeholder-white/45 focus:outline-none focus:border-[#F4D06F]"
+                />
+
+                <p className="text-[10px] text-[#C4B5FD] leading-snug">
+                  Plays a deep bass beat every second during the final 10 seconds and an end alarm sound when time runs out.
+                </p>
+
+                <button
+                  type="button"
+                  disabled={totalDraftTimerSeconds <= 0}
+                  onClick={() => {
+                    if (totalDraftTimerSeconds <= 0) return;
+                    onStartTimer?.(totalDraftTimerSeconds, timerLabelInput.trim());
+                    onClose();
+                  }}
+                  className="w-full h-10 rounded-xl bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#EC4899] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 shadow-[0_6px_18px_rgba(168,85,247,0.4)]"
+                >
+                  <Play size={14} />
+                  <span>
+                    {liveTimer ? 'Restart Timer on Stage' : 'Start Countdown Timer'}
+                  </span>
+                </button>
+              </div>
             </div>
           )}
 

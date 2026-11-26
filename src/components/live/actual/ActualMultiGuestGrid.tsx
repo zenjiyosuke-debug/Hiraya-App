@@ -1,10 +1,11 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Crown,
   Loader2,
   Lock,
   Mic,
   MicOff,
+  Minimize2,
   Plus,
   ShieldCheck,
   SwitchCamera,
@@ -15,7 +16,10 @@ import {
 } from 'lucide-react';
 import type { VideoTrack } from 'livekit-client';
 import type { LiveRoom, LiveRoomSeat, MemberDirectoryProfile } from '../../../types/community';
-import { getMultiGuestGridLayout } from '../MultiGuestStagePreview';
+import {
+  computeGridRowSlices,
+  getMultiGuestGridLayout,
+} from '../MultiGuestStagePreview';
 
 type VoiceLevel = 0 | 1 | 2 | 3;
 
@@ -24,7 +28,7 @@ export const LiveTrackVideoSurface = memo(function LiveTrackVideoSurface({
   isLocal,
   mirror,
   filterCss,
-  fit = 'contain',
+  fit = 'cover',
 }: {
   track: VideoTrack;
   isLocal: boolean;
@@ -53,12 +57,48 @@ export const LiveTrackVideoSurface = memo(function LiveTrackVideoSurface({
       playsInline
       muted={isLocal}
       style={filterCss && filterCss !== 'none' ? { filter: filterCss } : undefined}
-      className={`w-full h-full transform-gpu ${
-        fit === 'cover' ? 'object-cover' : 'object-contain bg-transparent'
+      className={`pointer-events-none w-full h-full transform-gpu ${
+        fit === 'cover' ? 'object-cover object-center' : 'object-contain bg-transparent'
       } ${mirror ? '-scale-x-100' : ''}`}
     />
   );
 });
+
+function getSpotlightOtherRowCounts(otherCount: number): readonly number[] {
+  switch (Math.max(1, Math.min(12, otherCount))) {
+    case 1:
+      return [1];
+    case 2:
+      return [2];
+    case 3:
+      return [3];
+    case 4:
+      return [4];
+    case 5:
+      return [2, 3];
+    case 6:
+      return [3, 3];
+    case 7:
+      return [3, 4];
+    case 8:
+      return [4, 4];
+    case 9:
+      return [4, 5];
+    case 10:
+      return [5, 5];
+    case 11:
+      return [5, 6];
+    case 12:
+    default:
+      return [6, 6];
+  }
+}
+
+function getSpotlightHeightPct(otherCount: number): number {
+  if (otherCount <= 4) return 72;
+  if (otherCount <= 8) return 64;
+  return 58;
+}
 
 export const computeMultiGuestGridLayout = getMultiGuestGridLayout;
 
@@ -87,7 +127,7 @@ interface ActualMultiGuestGridProps {
   onToggleHostCamera?: () => void;
   onFlipHostCamera?: () => void;
   onHostInviteSlot?: (seatIndex: number) => void;
-  onTapUserTile: (uid: string) => void;
+  onTapUserTile?: (uid: string) => void;
 }
 
 export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
@@ -115,7 +155,6 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   onToggleHostCamera,
   onFlipHostCamera,
   onHostInviteSlot,
-  onTapUserTile,
 }: ActualMultiGuestGridProps) {
   const [isLandscape, setIsLandscape] = useState(() =>
     typeof window !== 'undefined'
@@ -153,6 +192,10 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
 
   const safeGuestCount = Math.max(1, Math.min(12, room.maxSeats));
   const layout = getMultiGuestGridLayout(safeGuestCount, isLandscape);
+  const rowSlices = useMemo(
+    () => computeGridRowSlices(layout.rowCounts),
+    [layout.rowCounts]
+  );
   const hostLevel = memberByUid.get(room.hostUid)?.userLevel;
   const hostHasVideo = Boolean(
     hostVideoTrack && !hostVideoTrack.isMuted && (!isHost || isLocalCameraOn)
@@ -165,50 +208,196 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   const hostAvatar =
     room.hostAvatar || room.coverUrl || '/hiraya-emblem.svg';
   const denseTile = layout.cols >= 5;
+  const [zoomedUid, setZoomedUid] = useState<string | null>(null);
+  const tapTrackerRef = useRef<{ uid: string; at: number } | null>(null);
+  const lastDoubleToggleAtRef = useRef<number>(0);
 
-  return (
-    <div
-      style={isLandscape ? { containerType: 'size' } : undefined}
-      className={
-        isLandscape
-          ? 'w-full flex-1 px-0 py-0 flex items-center justify-center min-h-0'
-          : 'w-full px-0 py-0 flex flex-col items-center'
-      }
-    >
-      <div
-        style={
-          isLandscape
-            ? {
-                width: `min(100cqw, calc(100cqh * (${layout.visualRatio})))`,
-                height: `min(100cqh, calc(100cqw / (${layout.visualRatio})))`,
-                gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`,
-                gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`,
-              }
-            : {
-                aspectRatio: layout.visualRatio,
-                width: '100%',
-                maxHeight: 'var(--hiraya-grid-h, 48dvh)',
-                maxWidth: `calc(var(--hiraya-grid-h, 48dvh) * (${layout.visualRatio}))`,
-                gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`,
-                gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`,
-              }
+  useEffect(() => {
+    setZoomedUid(null);
+    tapTrackerRef.current = null;
+    lastDoubleToggleAtRef.current = 0;
+  }, [room.id]);
+
+  const effectiveZoomedState = useMemo(() => {
+    if (!zoomedUid) return null;
+    if (zoomedUid === room.hostUid) {
+      return hostHasVideo && hostVideoTrack
+        ? { uid: room.hostUid, globalIdx: 0 }
+        : null;
+    }
+    const targetSeat = seats.find((s) => s.uid === zoomedUid);
+    if (!targetSeat || targetSeat.seatIndex < 0 || targetSeat.seatIndex >= safeGuestCount) {
+      return null;
+    }
+    const targetTrack = videoTracksByUid[targetSeat.uid];
+    const targetCamActive = Boolean(
+      targetTrack &&
+        !targetTrack.isMuted &&
+        (targetSeat.uid === myUid ? isLocalCameraOn : targetSeat.isCameraOn !== false)
+    );
+    if (!targetCamActive) return null;
+    return { uid: targetSeat.uid, globalIdx: targetSeat.seatIndex + 1 };
+  }, [
+    zoomedUid,
+    room.hostUid,
+    hostHasVideo,
+    hostVideoTrack,
+    seats,
+    safeGuestCount,
+    videoTracksByUid,
+    myUid,
+    isLocalCameraOn,
+  ]);
+
+  useEffect(() => {
+    if (zoomedUid && !effectiveZoomedState) {
+      setZoomedUid(null);
+    }
+  }, [zoomedUid, effectiveZoomedState]);
+
+  const isZoomActive = Boolean(effectiveZoomedState);
+  const zoomedGlobalIdx = effectiveZoomedState?.globalIdx ?? -1;
+  const totalBoxes = 1 + safeGuestCount;
+  const otherCount = Math.max(1, totalBoxes - 1);
+  const spotlightHeightPct = getSpotlightHeightPct(otherCount);
+  const otherRowSlices = useMemo(
+    () => computeGridRowSlices(getSpotlightOtherRowCounts(otherCount)),
+    [otherCount]
+  );
+
+  const getSlotWrapperStyle = useCallback(
+    (globalIdx: number) => {
+      if (isZoomActive) {
+        if (globalIdx === zoomedGlobalIdx) {
+          return {
+            order: -1,
+            width: '100%',
+            height: `${spotlightHeightPct}%`,
+          } as const;
         }
-        className="relative overflow-hidden bg-[#09021A] grid gap-0.5 mx-auto"
-      >
-        {/* PERMANENT SEPARATE HOST VIDEO BOX */}
+        const compactIdx = globalIdx < zoomedGlobalIdx ? globalIdx : globalIdx - 1;
+        const slice =
+          otherRowSlices.find(
+            (s) => compactIdx >= s.startItemIndex && compactIdx < s.startItemIndex + s.cols
+          ) ?? otherRowSlices[0];
+        const rowCols = slice?.cols ?? 1;
+        return {
+          order: compactIdx,
+          width: rowCols === 1 ? '100%' : `calc((100% - 0.5px) / ${rowCols})`,
+          height: `calc((100% - ${spotlightHeightPct}% - 0.5px) / ${otherRowSlices.length})`,
+        } as const;
+      }
+
+      const slice =
+        rowSlices.find(
+          (s) => globalIdx >= s.startItemIndex && globalIdx < s.startItemIndex + s.cols
+        ) ?? rowSlices[0];
+      const rowCols = slice?.cols ?? 1;
+      const totalRows = rowSlices.length;
+      return {
+        order: globalIdx,
+        width: rowCols === 1 ? '100%' : `calc((100% - 0.5px) / ${rowCols})`,
+        height: totalRows === 1 ? '100%' : `calc((100% - 0.5px) / ${totalRows})`,
+      } as const;
+    },
+    [isZoomActive, zoomedGlobalIdx, spotlightHeightPct, otherRowSlices, rowSlices]
+  );
+
+  const handleUserTileDoubleTap = useCallback(
+    (uid: string, hasOpenCamera: boolean, fromNativeDblClick = false) => {
+      const now = Date.now();
+      if (!hasOpenCamera) {
+        tapTrackerRef.current = null;
+        if (zoomedUid === uid) {
+          setZoomedUid(null);
+        }
+        return;
+      }
+
+      if (fromNativeDblClick) {
+        if (now - lastDoubleToggleAtRef.current < 180) return;
+        lastDoubleToggleAtRef.current = now;
+        tapTrackerRef.current = null;
+        setZoomedUid((curr) => (curr === uid ? null : uid));
+        return;
+      }
+
+      const prev = tapTrackerRef.current;
+      if (prev && prev.uid === uid && now - prev.at <= 420) {
+        tapTrackerRef.current = null;
+        if (now - lastDoubleToggleAtRef.current < 180) return;
+        lastDoubleToggleAtRef.current = now;
+        setZoomedUid((curr) => (curr === uid ? null : uid));
+        return;
+      }
+
+      tapTrackerRef.current = { uid, at: now };
+    },
+    [zoomedUid]
+  );
+
+  const gridStyle = useMemo(
+    () =>
+      isZoomActive
+        ? isLandscape
+          ? {
+              width: '100%',
+              height: '100%',
+            }
+          : {
+              width: '100%',
+              height: 'var(--hiraya-grid-h, 48vh)',
+              maxHeight: 'var(--hiraya-grid-h, 48vh)',
+            }
+        : isLandscape
+          ? {
+              width: `min(100cqw, calc(100cqh * (${layout.visualRatio})))`,
+              height: `min(100cqh, calc(100cqw / (${layout.visualRatio})))`,
+            }
+          : {
+              width: `min(100cqw, calc(var(--hiraya-grid-h, 48vh) * (${layout.visualRatio})))`,
+              height: `min(var(--hiraya-grid-h, 48vh), calc(100cqw / (${layout.visualRatio})))`,
+            },
+    [isZoomActive, isLandscape, layout.visualRatio]
+  );
+
+  const renderHostTile = (isZoomedSelf: boolean, isStripCompact: boolean) => (
         <div
+          key="host-box"
           data-seat-slot-box="true"
-          onClick={() => onTapUserTile(room.hostUid)}
+          onClick={() =>
+            handleUserTileDoubleTap(
+              room.hostUid,
+              Boolean(hostHasVideo && hostVideoTrack),
+              false
+            )
+          }
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            handleUserTileDoubleTap(
+              room.hostUid,
+              Boolean(hostHasVideo && hostVideoTrack),
+              true
+            );
+          }}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              onTapUserTile(room.hostUid);
+              handleUserTileDoubleTap(
+                room.hostUid,
+                Boolean(hostHasVideo && hostVideoTrack),
+                true
+              );
             }
           }}
-          className={`${layout.hostClass} relative rounded-md overflow-hidden bg-[#150633] min-w-0 min-h-0 w-full h-full cursor-pointer select-none ${
-            isHostSpeaking ? 'ring-1 ring-inset ring-[#34D399]/85' : ''
+          className={`relative rounded-md overflow-hidden bg-[#150633] min-w-0 min-h-0 w-full h-full cursor-pointer select-none touch-manipulation [contain:layout_paint] ${
+            isHostSpeaking
+              ? 'ring-1 ring-inset ring-[#34D399]/85'
+              : isZoomedSelf
+                ? 'ring-1 ring-inset ring-[#C084FC]/80'
+                : ''
           }`}
         >
           {/* Faded Self-Avatar Background When Host Camera Is Off */}
@@ -217,6 +406,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               <img
                 src={hostAvatar}
                 alt=""
+                decoding="async"
                 className="absolute inset-0 w-full h-full object-cover opacity-25 scale-105 pointer-events-none"
               />
               <div className="absolute inset-0 bg-[#0D0322]/45 pointer-events-none" />
@@ -237,12 +427,15 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               <img
                 src={hostAvatar}
                 alt={room.hostName}
+                decoding="async"
                 className={`${
-                  denseTile
-                    ? 'w-9 h-9 sm:w-11 sm:h-11'
-                    : layout.compactTile
-                      ? 'w-11 h-11 sm:w-13 sm:h-13'
-                      : 'w-13 h-13 sm:w-16 sm:h-16'
+                  isStripCompact
+                    ? 'w-7 h-7 sm:w-9 sm:h-9'
+                    : denseTile
+                      ? 'w-9 h-9 sm:w-11 sm:h-11'
+                      : layout.compactTile
+                        ? 'w-11 h-11 sm:w-13 sm:h-13'
+                        : 'w-13 h-13 sm:w-16 sm:h-16'
                 } rounded-full object-cover ${
                   isHostSpeaking
                     ? 'ring-2 ring-[#34D399]'
@@ -280,50 +473,75 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               )}
             </div>
 
-            {isHost && onToggleHostCamera ? (
-              <div className="flex items-center gap-1 pointer-events-auto">
+            <div className="flex items-center gap-1 pointer-events-auto">
+              {isHost && onToggleHostCamera ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleHostCamera();
+                    }}
+                    aria-label={hostHasVideo ? 'Turn Camera Off' : 'Turn Camera On'}
+                    className="w-6 h-6 rounded-full bg-black/55 text-white hover:text-[#F4D06F] flex items-center justify-center cursor-pointer"
+                  >
+                    {hostHasVideo ? (
+                      <Video size={11} />
+                    ) : (
+                      <VideoOff size={11} className="text-[#FDA4AF]" />
+                    )}
+                  </button>
+                  {onFlipHostCamera && (
+                    <button
+                      type="button"
+                      disabled={flippingCamera}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onFlipHostCamera();
+                      }}
+                      aria-label="Flip Front or Back Camera"
+                      className="w-6 h-6 rounded-full bg-black/55 text-white hover:text-[#F4D06F] disabled:opacity-50 flex items-center justify-center cursor-pointer"
+                    >
+                      <SwitchCamera size={11} />
+                    </button>
+                  )}
+                </>
+              ) : (
+                <span
+                  className={`w-5 h-5 rounded-full flex items-center justify-center ${
+                    hostHasVideo
+                      ? 'bg-[#07271A]/85 text-[#34D399]'
+                      : 'bg-black/55 text-[#C4B5FD]'
+                  }`}
+                >
+                  {hostHasVideo ? <Video size={10} /> : <VideoOff size={10} />}
+                </span>
+              )}
+
+              {isZoomedSelf && (
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onToggleHostCamera();
+                    setZoomedUid(null);
                   }}
-                  aria-label={hostHasVideo ? 'Turn Camera Off' : 'Turn Camera On'}
-                  className="w-6 h-6 rounded-full bg-black/55 text-white hover:text-[#F4D06F] flex items-center justify-center cursor-pointer"
+                  aria-label="Restore grid view"
+                  title="Restore grid"
+                  className="w-6 h-6 rounded-full bg-black/65 text-[#F4D06F] hover:text-white flex items-center justify-center cursor-pointer"
                 >
-                  {hostHasVideo ? (
-                    <Video size={11} />
-                  ) : (
-                    <VideoOff size={11} className="text-[#FDA4AF]" />
-                  )}
+                  <Minimize2 size={11} />
                 </button>
-                {onFlipHostCamera && (
-                  <button
-                    type="button"
-                    disabled={flippingCamera}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onFlipHostCamera();
-                    }}
-                    aria-label="Flip Front or Back Camera"
-                    className="w-6 h-6 rounded-full bg-black/55 text-white hover:text-[#F4D06F] disabled:opacity-50 flex items-center justify-center cursor-pointer"
-                  >
-                    <SwitchCamera size={11} />
-                  </button>
-                )}
-              </div>
-            ) : (
-              <span
-                className={`w-5 h-5 rounded-full flex items-center justify-center ${
-                  hostHasVideo
-                    ? 'bg-[#07271A]/85 text-[#34D399]'
-                    : 'bg-black/55 text-[#C4B5FD]'
-                }`}
-              >
-                {hostHasVideo ? <Video size={10} /> : <VideoOff size={10} />}
-              </span>
-            )}
+              )}
+            </div>
           </div>
+
+          {isZoomedSelf && (
+            <div className="absolute bottom-1.5 left-1.5 z-30 pointer-events-none max-w-[65%]">
+              <span className="inline-block px-2 py-0.5 rounded-full bg-black/60 text-[10px] font-bold text-white truncate max-w-full">
+                {room.hostName}
+              </span>
+            </div>
+          )}
 
           {/* Bottom-Right Mic Icon Only */}
           <div className="absolute bottom-1.5 right-1.5 z-30 pointer-events-none">
@@ -341,9 +559,9 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
             </span>
           </div>
         </div>
+  );
 
-        {/* EXACT N GUEST SLOTS (BORDERLESS, NUMBERS & ICONS ONLY) */}
-        {Array.from({ length: safeGuestCount }, (_, idx) => {
+  const renderGuestTile = (idx: number, isZoomedSelf: boolean, isStripCompact: boolean) => {
           const seat = seatByIndex.get(idx);
           const isMe = seat?.uid === myUid;
           const videoTrack = seat ? videoTracksByUid[seat.uid] : undefined;
@@ -351,7 +569,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
             seat &&
               videoTrack &&
               !videoTrack.isMuted &&
-              (isMe ? isLocalCameraOn : seat.isCameraOn)
+              (isMe ? isLocalCameraOn : seat.isCameraOn !== false)
           );
           const voiceLevel = seat ? speakingLevels[seat.uid] ?? 0 : 0;
           const isSpeaking = voiceLevel > 0 && Boolean(seat?.isMicOn);
@@ -370,21 +588,41 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               <div
                 key={`guest-slot-${idx}`}
                 data-seat-slot-box="true"
-                onClick={() => onTapUserTile(seat.uid)}
+                onClick={() =>
+                  handleUserTileDoubleTap(
+                    seat.uid,
+                    Boolean(isCamActive && videoTrack),
+                    false
+                  )
+                }
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  handleUserTileDoubleTap(
+                    seat.uid,
+                    Boolean(isCamActive && videoTrack),
+                    true
+                  );
+                }}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    onTapUserTile(seat.uid);
+                    handleUserTileDoubleTap(
+                      seat.uid,
+                      Boolean(isCamActive && videoTrack),
+                      true
+                    );
                   }
                 }}
-                className={`relative rounded-md overflow-hidden flex flex-col items-center justify-center p-1 cursor-pointer select-none min-w-0 min-h-0 w-full h-full bg-[#150633] ${
+                className={`relative rounded-md overflow-hidden flex flex-col items-center justify-center p-1 cursor-pointer select-none touch-manipulation min-w-0 min-h-0 w-full h-full bg-[#150633] [contain:layout_paint] ${
                   isSpeaking
                     ? 'ring-1 ring-inset ring-[#34D399]/85'
-                    : isMe
-                      ? 'ring-1 ring-inset ring-[#F4D06F]/55'
-                      : ''
+                    : isZoomedSelf
+                      ? 'ring-1 ring-inset ring-[#C084FC]/80'
+                      : isMe
+                        ? 'ring-1 ring-inset ring-[#F4D06F]/55'
+                        : ''
                 }`}
               >
                 {isCamActive && videoTrack ? (
@@ -401,18 +639,22 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                     <img
                       src={seatAvatar}
                       alt=""
+                      decoding="async"
                       className="absolute inset-0 w-full h-full object-cover opacity-25 scale-105 pointer-events-none"
                     />
                     <div className="absolute inset-0 bg-[#0D0322]/45 pointer-events-none" />
                     <img
                       src={seatAvatar}
                       alt={seat.displayName}
+                      decoding="async"
                       className={`relative z-10 rounded-full object-cover ${
-                        denseTile
-                          ? 'w-9 h-9 sm:w-11 sm:h-11'
-                          : layout.compactTile
-                            ? 'w-10 h-10 sm:w-12 sm:h-12'
-                            : 'w-12 h-12 sm:w-14 sm:h-14'
+                        isStripCompact
+                          ? 'w-7 h-7 sm:w-9 sm:h-9'
+                          : denseTile
+                            ? 'w-9 h-9 sm:w-11 sm:h-11'
+                            : layout.compactTile
+                              ? 'w-10 h-10 sm:w-12 sm:h-12'
+                              : 'w-12 h-12 sm:w-14 sm:h-14'
                       } ${
                         isSpeaking
                           ? 'ring-2 ring-[#34D399]'
@@ -476,8 +718,31 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                         <UserMinus size={8} />
                       </button>
                     )}
+
+                    {isZoomedSelf && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setZoomedUid(null);
+                        }}
+                        aria-label="Restore grid view"
+                        title="Restore grid"
+                        className="w-5.5 h-5.5 rounded-full bg-black/65 text-[#F4D06F] hover:text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <Minimize2 size={10} />
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                {isZoomedSelf && (
+                  <div className="absolute bottom-1.5 left-1.5 z-25 pointer-events-none max-w-[65%]">
+                    <span className="inline-block px-2 py-0.5 rounded-full bg-black/60 text-[10px] font-bold text-white truncate max-w-full">
+                      {seat.displayName}
+                    </span>
+                  </div>
+                )}
 
                 {/* Bottom-Right Mic Icon Only */}
                 <span
@@ -555,15 +820,60 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                     isLocked
                       ? 'bg-[#311026]/80 text-[#FDA4AF]'
                       : 'bg-[#3B147E]/70 text-white/95'
-                  } ${layout.compactTile ? 'w-7 h-7' : 'w-9 h-9'}`}
+                  } ${
+                    isStripCompact
+                      ? 'w-5.5 h-5.5'
+                      : layout.compactTile
+                        ? 'w-7 h-7'
+                        : 'w-9 h-9'
+                  }`}
                 >
                   {isLocked ? (
-                    <Lock size={layout.compactTile ? 12 : 14} />
+                    <Lock size={isStripCompact ? 10 : layout.compactTile ? 12 : 14} />
                   ) : (
-                    <Plus size={layout.compactTile ? 14 : 18} />
+                    <Plus size={isStripCompact ? 12 : layout.compactTile ? 14 : 18} />
                   )}
                 </div>
               </button>
+            </div>
+          );
+  };
+
+  return (
+    <div
+      style={{ containerType: isLandscape ? 'size' : 'inline-size' }}
+      className={
+        isLandscape
+          ? 'w-full flex-1 px-0 py-0 flex items-center justify-center min-h-0'
+          : 'w-full px-0 py-0 flex flex-col items-center'
+      }
+    >
+      <div
+        style={gridStyle}
+        className="relative overflow-hidden bg-[#09021A] flex flex-wrap content-start mx-auto"
+      >
+        <div
+          key="host-slot-wrap"
+          style={getSlotWrapperStyle(0)}
+          className="box-border p-[1px] min-w-0 min-h-0 shrink-0 grow-0"
+        >
+          {renderHostTile(
+            isZoomActive && zoomedGlobalIdx === 0,
+            isZoomActive && zoomedGlobalIdx !== 0 && otherCount >= 5
+          )}
+        </div>
+
+        {Array.from({ length: safeGuestCount }, (_, slotIdx) => {
+          const globalIdx = slotIdx + 1;
+          const isZoomedSelf = isZoomActive && globalIdx === zoomedGlobalIdx;
+          const isStripCompact = isZoomActive && !isZoomedSelf && otherCount >= 5;
+          return (
+            <div
+              key={`guest-slot-wrap-${slotIdx}`}
+              style={getSlotWrapperStyle(globalIdx)}
+              className="box-border p-[1px] min-w-0 min-h-0 shrink-0 grow-0"
+            >
+              {renderGuestTile(slotIdx, isZoomedSelf, isStripCompact)}
             </div>
           );
         })}

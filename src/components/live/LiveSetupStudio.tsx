@@ -774,18 +774,18 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     onStartLive();
   };
 
-  // Shared camera canvas element rendered with natural uncropped POV (object-contain)
+  // Shared camera canvas element rendered full-bleed inside its box (object-cover object-center)
   const renderedCameraCanvas = (
     <div className="relative w-full h-full bg-[#090218]/65">
       {!webglUnavailable ? (
         <canvas
           ref={beautyCanvasRef}
-          className="w-full h-full block object-contain"
+          className="w-full h-full block object-cover object-center"
         />
       ) : (
         <canvas
           ref={fallback2dCanvasRef}
-          className="w-full h-full block object-contain"
+          className="w-full h-full block object-cover object-center"
         />
       )}
 

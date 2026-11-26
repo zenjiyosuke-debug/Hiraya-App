@@ -533,7 +533,7 @@ void main() {
 `;
 
 const FRAGMENT_SHADER_SRC = `#version 300 es
-precision highp float;
+precision mediump float;
 
 in vec2 vUv;
 in vec2 vRawUv;
@@ -544,6 +544,7 @@ uniform float uMirror;
 uniform float uRawMode;
 uniform float uSplitX; // < 0 means off, 0..1 means split line
 uniform float uHasFace;
+uniform vec3 uColorGain; // x = brightness, y = contrast, z = saturation
 
 uniform vec2 uFaceCenter;
 uniform float uFaceWidth;
@@ -581,12 +582,26 @@ float ellipseMask(vec2 uv, vec2 center, vec2 radii, float feather) {
   return 1.0 - smoothstep(1.0 - feather, 1.0, dist);
 }
 
+vec3 applyColorGain(vec3 col, vec3 gain) {
+  if (abs(gain.x - 1.0) > 0.005) {
+    col *= gain.x;
+  }
+  if (abs(gain.y - 1.0) > 0.005) {
+    col = (col - 0.5) * gain.y + 0.5;
+  }
+  if (abs(gain.z - 1.0) > 0.005) {
+    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(vec3(luma), col, gain.z);
+  }
+  return clamp(col, 0.0, 1.0);
+}
+
 void main() {
   // Reconstruct screen X in 0..1 regardless of mirror
   float screenX = uMirror > 0.5 ? (1.0 - vRawUv.x) : vRawUv.x;
 
   if (uRawMode > 0.5) {
-    outColor = vec4(texture(uTex, vRawUv).rgb, 1.0);
+    outColor = vec4(applyColorGain(texture(uTex, vRawUv).rgb, uColorGain), 1.0);
     return;
   }
 
@@ -606,13 +621,14 @@ void main() {
   vec3 center = texture(uTex, vUv).rgb;
   vec3 col = center;
 
-  // 1. Adaptive edge-preserving bilateral skin smoothing + blemish reduction
+  // 1. Fast 4-tap edge-preserving bilateral skin smoothing + blemish reduction
   float smoothAmt = clamp(uSkinSmooth * 0.72 + uBlemish * 0.48 + uFoundation * 0.25, 0.0, 1.0);
   if (smoothAmt > 0.01) {
-    vec2 stepUv = uTexelSize * (1.8 + smoothAmt * 2.2);
+    vec2 stepUv = uTexelSize * (1.8 + smoothAmt * 2.4);
     vec3 sum = center;
     float wSum = 1.0;
-    float invSigmaSq = 1.0 / pow(0.09 + smoothAmt * 0.14, 2.0);
+    float sigma = 0.09 + smoothAmt * 0.14;
+    float invSigmaSq = 1.0 / (sigma * sigma);
 
     vec2 diagOffsets[4] = vec2[4](
       vec2(-1.0, -1.0), vec2(1.0, -1.0),
@@ -624,20 +640,6 @@ void main() {
       float w = exp(-(diff * diff) * invSigmaSq);
       sum += s * w;
       wSum += w;
-    }
-
-    if (smoothAmt > 0.45) {
-      vec2 axisOffsets[4] = vec2[4](
-        vec2(0.0, -1.0), vec2(-1.0, 0.0),
-        vec2(1.0,  0.0), vec2( 0.0, 1.0)
-      );
-      for (int i = 0; i < 4; i++) {
-        vec3 s = texture(uTex, clamp(vUv + axisOffsets[i] * stepUv, 0.001, 0.999)).rgb;
-        float diff = dot(abs(s - center), vec3(0.3333));
-        float w = exp(-(diff * diff) * invSigmaSq);
-        sum += s * w;
-        wSum += w;
-      }
     }
 
     vec3 blurred = sum / wSum;
@@ -743,7 +745,7 @@ void main() {
     }
   }
 
-  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  outColor = vec4(applyColorGain(col, uColorGain), 1.0);
 }
 `;
 
@@ -792,6 +794,8 @@ export class BeautyWebGLRenderer {
   private vao: WebGLVertexArrayObject | null = null;
   private vbo: WebGLBuffer | null = null;
   private ibo: WebGLBuffer | null = null;
+  private quadVao: WebGLVertexArrayObject | null = null;
+  private quadVbo: WebGLBuffer | null = null;
   private texture: WebGLTexture | null = null;
   private indexCount = 0;
   private uniforms: Record<string, WebGLUniformLocation | null> = {};
@@ -839,32 +843,53 @@ export class BeautyWebGLRenderer {
     const vao = gl.createVertexArray();
     const vbo = gl.createBuffer();
     const ibo = gl.createBuffer();
+    const quadVao = gl.createVertexArray();
+    const quadVbo = gl.createBuffer();
     const tex = gl.createTexture();
-    if (!vao || !vbo || !ibo || !tex) {
+    if (!vao || !vbo || !ibo || !quadVao || !quadVbo || !tex) {
       throw new Error('WebGL resource allocation failed');
     }
     this.vao = vao;
     this.vbo = vbo;
     this.ibo = ibo;
+    this.quadVao = quadVao;
+    this.quadVbo = quadVbo;
     this.texture = tex;
+
+    const aPos = gl.getAttribLocation(this.program, 'aPos');
+    const aTex = gl.getAttribLocation(this.program, 'aTex');
 
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
-
-    const aPos = gl.getAttribLocation(this.program, 'aPos');
-    const aTex = gl.getAttribLocation(this.program, 'aTex');
     gl.enableVertexAttribArray(aPos);
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 16, 0);
     gl.enableVertexAttribArray(aTex);
     gl.vertexAttribPointer(aTex, 2, gl.FLOAT, false, 16, 8);
-
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
     gl.bufferData(
       gl.ELEMENT_ARRAY_BUFFER,
       new Uint16Array(indices),
       gl.STATIC_DRAW
     );
+
+    // Lightweight 2-triangle strip quad when no face-mesh warp is active
+    gl.bindVertexArray(quadVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([
+        -1,  1, 0, 0,
+        -1, -1, 0, 1,
+         1,  1, 1, 0,
+         1, -1, 1, 1,
+      ]),
+      gl.STATIC_DRAW
+    );
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 16, 0);
+    gl.enableVertexAttribArray(aTex);
+    gl.vertexAttribPointer(aTex, 2, gl.FLOAT, false, 16, 8);
 
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -880,6 +905,7 @@ export class BeautyWebGLRenderer {
       'uRawMode',
       'uSplitX',
       'uHasFace',
+      'uColorGain',
       'uFaceCenter',
       'uFaceWidth',
       'uFaceHeight',
@@ -932,13 +958,15 @@ export class BeautyWebGLRenderer {
     beauty: BeautyFilterConfig,
     anchors: FaceAnchors,
     beforeAfter: BeforeAfterMode,
-    splitPosition = 0.5
+    splitPosition = 0.5,
+    colorGain: readonly [number, number, number] = [1, 1, 1]
   ): void {
     if (
       this.disposed ||
       !this.gl ||
       !this.program ||
       !this.vao ||
+      !this.quadVao ||
       !this.texture ||
       video.readyState < 2 ||
       video.videoWidth === 0 ||
@@ -950,7 +978,6 @@ export class BeautyWebGLRenderer {
     const gl = this.gl;
     gl.viewport(0, 0, canvasWidth, canvasHeight);
     gl.useProgram(this.program);
-    gl.bindVertexArray(this.vao);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
@@ -976,61 +1003,77 @@ export class BeautyWebGLRenderer {
     );
     gl.uniform2f(u.uCoverScale, scaleX, scaleY);
     gl.uniform1f(u.uMirror, mirror ? 1 : 0);
+    gl.uniform3f(u.uColorGain, colorGain[0], colorGain[1], colorGain[2]);
 
     const rawOnly =
       beforeAfter === 'original' || !beauty.enabled || isBeautyFilterNeutral(beauty)
         ? 1
         : 0;
+    const hasFace = anchors.detected || anchors.confidence > 0.2 ? 1 : 0;
+    const needsWarpMesh = rawOnly === 0 && hasFace === 1 && hasActiveFaceFeatures(beauty);
+
     gl.uniform1f(u.uRawMode, rawOnly);
     gl.uniform1f(
       u.uSplitX,
       beforeAfter === 'split' && beauty.enabled ? splitPosition : -1
     );
-    gl.uniform1f(u.uHasFace, anchors.detected || anchors.confidence > 0.2 ? 1 : 0);
+    gl.uniform1f(u.uHasFace, hasFace);
 
-    gl.uniform2f(u.uFaceCenter, anchors.faceCenter.x, anchors.faceCenter.y);
-    gl.uniform1f(u.uFaceWidth, anchors.faceWidth);
-    gl.uniform1f(u.uFaceHeight, anchors.faceHeight);
-    gl.uniform2f(u.uLeftEye, anchors.leftEye.x, anchors.leftEye.y);
-    gl.uniform2f(u.uRightEye, anchors.rightEye.x, anchors.rightEye.y);
-    gl.uniform1f(u.uEyeWidth, anchors.eyeWidth);
-    gl.uniform2f(u.uLeftBrow, anchors.leftBrow.x, anchors.leftBrow.y);
-    gl.uniform2f(u.uRightBrow, anchors.rightBrow.x, anchors.rightBrow.y);
-    gl.uniform2f(u.uNoseTip, anchors.noseTip.x, anchors.noseTip.y);
-    gl.uniform2f(u.uMouthCenter, anchors.mouthCenter.x, anchors.mouthCenter.y);
-    gl.uniform2f(u.uLeftCheek, anchors.leftCheek.x, anchors.leftCheek.y);
-    gl.uniform2f(u.uRightCheek, anchors.rightCheek.x, anchors.rightCheek.y);
-    gl.uniform2f(u.uChin, anchors.chin.x, anchors.chin.y);
+    if (rawOnly === 0) {
+      if (hasFace === 1) {
+        gl.uniform2f(u.uFaceCenter, anchors.faceCenter.x, anchors.faceCenter.y);
+        gl.uniform1f(u.uFaceWidth, anchors.faceWidth);
+        gl.uniform1f(u.uFaceHeight, anchors.faceHeight);
+        gl.uniform2f(u.uLeftEye, anchors.leftEye.x, anchors.leftEye.y);
+        gl.uniform2f(u.uRightEye, anchors.rightEye.x, anchors.rightEye.y);
+        gl.uniform1f(u.uEyeWidth, anchors.eyeWidth);
+        gl.uniform2f(u.uLeftBrow, anchors.leftBrow.x, anchors.leftBrow.y);
+        gl.uniform2f(u.uRightBrow, anchors.rightBrow.x, anchors.rightBrow.y);
+        gl.uniform2f(u.uNoseTip, anchors.noseTip.x, anchors.noseTip.y);
+        gl.uniform2f(u.uMouthCenter, anchors.mouthCenter.x, anchors.mouthCenter.y);
+        gl.uniform2f(u.uLeftCheek, anchors.leftCheek.x, anchors.leftCheek.y);
+        gl.uniform2f(u.uRightCheek, anchors.rightCheek.x, anchors.rightCheek.y);
+        gl.uniform2f(u.uChin, anchors.chin.x, anchors.chin.y);
+      }
 
-    const v = beauty.values;
-    gl.uniform1f(u.uFaceSlim, v.faceSlimming / 100);
-    gl.uniform1f(u.uFaceWidthAdj, (v.faceWidth - 50) / 100);
-    gl.uniform1f(u.uJawline, v.jawline / 100);
-    gl.uniform1f(u.uChinShape, (v.chinShape - 50) / 100);
-    gl.uniform1f(u.uCheekAdj, v.cheekAdjustment / 100);
-    gl.uniform1f(u.uEyeEnlarge, v.eyeEnlargement / 100);
-    gl.uniform1f(u.uEyeShape, (v.eyeShape - 50) / 100);
-    gl.uniform1f(u.uNoseSlim, v.noseSlimming / 100);
-    gl.uniform1f(u.uNoseShape, (v.noseShape - 50) / 100);
-    gl.uniform1f(u.uLipSize, (v.lipSize - 50) / 100);
-    gl.uniform1f(u.uLipShape, (v.lipShape - 50) / 100);
+      const v = beauty.values;
+      if (needsWarpMesh) {
+        gl.uniform1f(u.uFaceSlim, v.faceSlimming / 100);
+        gl.uniform1f(u.uFaceWidthAdj, (v.faceWidth - 50) / 100);
+        gl.uniform1f(u.uJawline, v.jawline / 100);
+        gl.uniform1f(u.uChinShape, (v.chinShape - 50) / 100);
+        gl.uniform1f(u.uCheekAdj, v.cheekAdjustment / 100);
+        gl.uniform1f(u.uEyeEnlarge, v.eyeEnlargement / 100);
+        gl.uniform1f(u.uEyeShape, (v.eyeShape - 50) / 100);
+        gl.uniform1f(u.uNoseSlim, v.noseSlimming / 100);
+        gl.uniform1f(u.uNoseShape, (v.noseShape - 50) / 100);
+        gl.uniform1f(u.uLipSize, (v.lipSize - 50) / 100);
+        gl.uniform1f(u.uLipShape, (v.lipShape - 50) / 100);
+      }
 
-    gl.uniform1f(u.uSkinSmooth, v.skinSmoothing / 100);
-    gl.uniform1f(u.uSkinBright, v.skinBrightness / 100);
-    gl.uniform1f(u.uSkinTone, (v.skinTone - 50) / 100);
-    gl.uniform1f(u.uBlemish, v.blemishRemoval / 100);
-    gl.uniform1f(u.uSoftGlow, v.softGlow / 100);
-    gl.uniform1f(u.uEyeBright, v.eyeBrightness / 100);
-    gl.uniform1f(u.uBrowEnhance, v.eyebrowEnhancement / 100);
-    gl.uniform1f(u.uFoundation, v.foundation / 100);
-    gl.uniform1f(u.uBlush, v.blush / 100);
-    gl.uniform1f(u.uEyeliner, v.eyeliner / 100);
-    gl.uniform1f(u.uEyeshadow, v.eyeshadow / 100);
-    gl.uniform1f(u.uLipstick, v.lipstick / 100);
-    gl.uniform1f(u.uNaturalMakeup, v.naturalMakeup / 100);
-    gl.uniform1f(u.uGlamourMakeup, v.glamourMakeup / 100);
+      gl.uniform1f(u.uSkinSmooth, v.skinSmoothing / 100);
+      gl.uniform1f(u.uSkinBright, v.skinBrightness / 100);
+      gl.uniform1f(u.uSkinTone, (v.skinTone - 50) / 100);
+      gl.uniform1f(u.uBlemish, v.blemishRemoval / 100);
+      gl.uniform1f(u.uSoftGlow, v.softGlow / 100);
+      gl.uniform1f(u.uEyeBright, v.eyeBrightness / 100);
+      gl.uniform1f(u.uBrowEnhance, v.eyebrowEnhancement / 100);
+      gl.uniform1f(u.uFoundation, v.foundation / 100);
+      gl.uniform1f(u.uBlush, v.blush / 100);
+      gl.uniform1f(u.uEyeliner, v.eyeliner / 100);
+      gl.uniform1f(u.uEyeshadow, v.eyeshadow / 100);
+      gl.uniform1f(u.uLipstick, v.lipstick / 100);
+      gl.uniform1f(u.uNaturalMakeup, v.naturalMakeup / 100);
+      gl.uniform1f(u.uGlamourMakeup, v.glamourMakeup / 100);
+    }
 
-    gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0);
+    if (needsWarpMesh) {
+      gl.bindVertexArray(this.vao);
+      gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0);
+    } else {
+      gl.bindVertexArray(this.quadVao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
   }
 
   dispose(): void {
@@ -1042,12 +1085,16 @@ export class BeautyWebGLRenderer {
       if (this.vbo) gl.deleteBuffer(this.vbo);
       if (this.ibo) gl.deleteBuffer(this.ibo);
       if (this.vao) gl.deleteVertexArray(this.vao);
+      if (this.quadVbo) gl.deleteBuffer(this.quadVbo);
+      if (this.quadVao) gl.deleteVertexArray(this.quadVao);
       if (this.program) gl.deleteProgram(this.program);
     }
     this.texture = null;
     this.vbo = null;
     this.ibo = null;
     this.vao = null;
+    this.quadVbo = null;
+    this.quadVao = null;
     this.program = null;
     this.gl = null;
   }

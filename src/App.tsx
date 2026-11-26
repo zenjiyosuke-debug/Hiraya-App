@@ -1090,8 +1090,15 @@ export default function App() {
     [syncSectionUrl, hasActiveLiveRoom]
   );
 
+  useEffect(() => {
+    if (liveRooms.length > 0) {
+      void import('./components/LiveRoomsSection');
+    }
+  }, [liveRooms.length]);
+
   const handleOpenRoomFromAny = useCallback(
     (roomId: string, preferredMode: 'live' | 'voice' | 'video' = 'live') => {
+      void import('./components/LiveRoomsSection');
       setHasActivatedLiveStage(true);
       setPendingJoinRoomId(roomId);
       setIsLiveMinimized(false);
@@ -1196,6 +1203,12 @@ export default function App() {
     () => switchSection('home'),
     [switchSection]
   );
+  const handleActiveLiveRoomChange = useCallback((active: boolean) => {
+    setHasActiveLiveRoom(active);
+    if (!active) {
+      setIsLiveMinimized(false);
+    }
+  }, []);
   const handleNavigateWallet = useCallback(
     () => switchSection('wallet'),
     [switchSection]
@@ -1919,6 +1932,7 @@ export default function App() {
             isVisible={isLiveVisible}
             isMinimized={isLiveMinimized}
             filterMode={liveFilterMode}
+            preloadedRooms={liveRooms}
             initialJoinRoomId={pendingJoinRoomId}
             onConsumeInitialRoom={handleConsumeInitialRoom}
             openSetupTrigger={liveSetupTrigger}
@@ -1937,7 +1951,7 @@ export default function App() {
             onBackFromLiveSetup={handleMinimizeLiveRoom}
             onMinimize={handleMinimizeLiveRoom}
             onMaximize={handleMaximizeLiveRoom}
-            onActiveRoomChange={setHasActiveLiveRoom}
+            onActiveRoomChange={handleActiveLiveRoomChange}
             onOpenAuth={handleOpenAuthLogin}
           />
         )}
