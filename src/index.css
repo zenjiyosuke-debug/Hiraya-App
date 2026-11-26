@@ -59,6 +59,15 @@
   }
 }
 
+@keyframes hiraya-marquee-right {
+  0% {
+    transform: translate3d(-105%, 0, 0);
+  }
+  100% {
+    transform: translate3d(105%, 0, 0);
+  }
+}
+
 @keyframes tno-neon-runner-x {
   0% {
     transform: translate3d(-85%, 0, 0);
@@ -563,23 +572,24 @@
 
 @keyframes hiraya-heart-rise {
   0% {
-    transform: translate3d(0, 0, 0) scale(0.75);
-    opacity: 0;
-  }
-  18% {
+    transform: translate3d(0, 0, 0) scale(0.68);
     opacity: 0.95;
   }
+  16% {
+    transform: translate3d(calc(var(--heart-drift, 0px) * 0.25), -34px, 0) scale(1.12);
+    opacity: 1;
+  }
   75% {
-    opacity: 0.85;
+    opacity: 0.88;
   }
   100% {
-    transform: translate3d(var(--heart-drift, 0px), -148px, 0) scale(1.18);
+    transform: translate3d(var(--heart-drift, 0px), -210px, 0) scale(1.2);
     opacity: 0;
   }
 }
 
 .hiraya-float-heart {
-  animation: hiraya-heart-rise 1.65s cubic-bezier(0.22, 0.72, 0.3, 1) forwards;
+  animation: hiraya-heart-rise 1.55s cubic-bezier(0.22, 0.72, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 

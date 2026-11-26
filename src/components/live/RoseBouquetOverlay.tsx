@@ -518,6 +518,13 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
     video.addEventListener('canplay', handleCanPlay);
 
     const startPlayback = async () => {
+      if (video.readyState === 0) {
+        try {
+          video.load();
+        } catch {
+          // Ignore preload trigger error
+        }
+      }
       try {
         if (video.currentTime > 0.04) {
           video.currentTime = 0;
@@ -579,7 +586,7 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
   return (
     <div
       aria-hidden={!activeGift}
-      className={`pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center overflow-hidden transition-opacity duration-200 ${
+      className={`pointer-events-none absolute inset-0 z-[55] flex flex-col items-center justify-center overflow-hidden transition-opacity duration-200 ${
         activeGift ? 'opacity-100 visible' : 'opacity-0 invisible'
       }`}
     >
@@ -602,7 +609,11 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
         playsInline
         muted
         preload="auto"
-        className="opacity-0 w-[2px] h-[2px] pointer-events-none absolute -z-10"
+        className={
+          useFallbackBlend && activeGift && isSupercar
+            ? 'w-full aspect-[9/16] max-w-[480px] object-contain mix-blend-screen brightness-110 contrast-110 pointer-events-none'
+            : 'opacity-0 w-[2px] h-[2px] pointer-events-none absolute -z-10'
+        }
       />
 
       {!useFallbackBlend && (

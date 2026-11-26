@@ -14,9 +14,11 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from 'react';
 import {
+  AudioPresets,
   ConnectionQuality,
   ConnectionState,
   DisconnectReason,
+  LocalAudioTrack,
   LocalVideoTrack,
   LogLevel,
   LoggerNames,
@@ -172,8 +174,10 @@ import {
   EndLiveConfirmationDialog,
   LeaveLiveConfirmationDialog,
   LiveCountdownTimerPill,
+  LiveMusicDiscPill,
   PostLiveSummaryModal,
   type ActualLiveChatItem,
+  type LiveMusicDisplayState,
   type LiveTimerDisplayState,
   type PostLiveSummaryData,
 } from './live/actual/ActualLiveChatAndToolbar';
@@ -188,13 +192,32 @@ import {
 } from './live/RoseBouquetOverlay';
 import {
   LIVE_AMBIENT_TRACKS,
+  addPhoneMusicFiles,
+  getLivePlaybackAudioContext,
+  getPhoneMusicBroadcastTrack,
+  getPhoneMusicSnapshot,
+  nextPhoneMusicTrack,
+  playPhoneMusicTrack,
   playSeatJoinChime,
   playTimerBassPulse,
   playTimerEndSound,
+  prevPhoneMusicTrack,
+  removePhoneMusicTrack,
+  resumeLivePlaybackAudioContext,
+  seekPhoneMusicTo,
   setLiveAmbientMusicMuted,
+  setPhoneMusicLoop,
+  setPhoneMusicMonitorMuted,
+  setPhoneMusicMuted,
+  setPhoneMusicVolume,
   startLiveAmbientMusic,
   stopLiveAmbientMusic,
+  stopPhoneMusic,
+  subscribePhoneMusicSnapshot,
+  syncBrowserAudioSessionMode,
+  togglePhoneMusicPlayPause,
   type LiveAmbientTrack,
+  type LivePhoneMusicSnapshot,
 } from '../utils/liveSound';
 
 const MAX_SEATS_LIMIT = 12;
@@ -224,7 +247,14 @@ function getGiftOverlayEffect(
 
 interface RoomChatPacket {
   id: string;
-  type: 'chat' | 'reaction' | 'join' | 'gift' | 'room_ended' | 'timer_sync';
+  type:
+    | 'chat'
+    | 'reaction'
+    | 'join'
+    | 'gift'
+    | 'room_ended'
+    | 'timer_sync'
+    | 'music_sync';
   uid: string;
   name: string;
   avatar: string;
@@ -242,6 +272,12 @@ interface RoomChatPacket {
   timerEndsAtMs?: number;
   timerPausedRemainingSec?: number | null;
   timerLabel?: string;
+  musicAction?: 'update' | 'clear';
+  musicTitle?: string;
+  musicPlaying?: boolean;
+  musicCurrentSec?: number;
+  musicDurationSec?: number;
+  musicSource?: 'phone' | 'ambient';
   ts: number;
 }
 
@@ -381,24 +417,101 @@ const LiveRemoteAudioElement = memo(function LiveRemoteAudioElement({
   isMuted: boolean;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const isMutedRef = useRef(isMuted);
+  isMutedRef.current = isMuted;
 
   useEffect(() => {
     const el = audioRef.current;
     if (!el) return;
+
+    const webAudioCtx = getLivePlaybackAudioContext();
+    const isMusicTrack = track.source === Track.Source.ScreenShareAudio;
+
+    if (webAudioCtx && webAudioCtx.state !== 'closed') {
+      try {
+        const plugins: AudioNode[] = [];
+        if (!isMusicTrack) {
+          // Warm vocal fullness + presence for voice rooms over phone speakers
+          const lowWarmth = webAudioCtx.createBiquadFilter();
+          lowWarmth.type = 'lowshelf';
+          lowWarmth.frequency.value = 135;
+          lowWarmth.gain.value = 2.4;
+
+          const presence = webAudioCtx.createBiquadFilter();
+          presence.type = 'peaking';
+          presence.frequency.value = 3200;
+          presence.Q.value = 1.1;
+          presence.gain.value = 1.6;
+          plugins.push(lowWarmth, presence);
+        }
+
+        const speakerCompressor = webAudioCtx.createDynamicsCompressor();
+        speakerCompressor.threshold.value = isMusicTrack ? -8 : -16;
+        speakerCompressor.knee.value = 16;
+        speakerCompressor.ratio.value = isMusicTrack ? 2.0 : 2.8;
+        speakerCompressor.attack.value = 0.005;
+        speakerCompressor.release.value = 0.14;
+        plugins.push(speakerCompressor);
+
+        track.setWebAudioPlugins(plugins);
+      } catch {
+        // Proceed with direct Web Audio mix without plugins
+      }
+    }
+
     track.attach(el);
-    el.muted = isMuted;
+
+    if (webAudioCtx) {
+      // LiveKit webAudioMix plays through AudioContext.destination (STREAM_MUSIC);
+      // keep the underlying <audio> element muted so there is zero double-playback or Call-mode routing.
+      el.volume = 0;
+      el.muted = true;
+      track.setVolume(isMutedRef.current ? 0 : 1);
+      if (!isMutedRef.current) {
+        void resumeLivePlaybackAudioContext();
+      }
+      void el.play().catch(() => {});
+    } else {
+      el.volume = 1;
+      el.muted = isMutedRef.current;
+      if (!isMutedRef.current) {
+        void el.play().catch(() => {});
+      }
+    }
+
     return () => {
       track.detach(el);
+      if (webAudioCtx) {
+        try {
+          track.setWebAudioPlugins([]);
+        } catch {
+          // Ignore teardown errors
+        }
+      }
     };
   }, [track]);
 
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.muted = isMuted;
+    const el = audioRef.current;
+    if (!el) return;
+    const webAudioCtx = getLivePlaybackAudioContext();
+    if (webAudioCtx) {
+      el.volume = 0;
+      el.muted = true;
+      track.setVolume(isMuted ? 0 : 1);
+      if (!isMuted) {
+        void resumeLivePlaybackAudioContext();
+      }
+    } else {
+      el.muted = isMuted;
+      if (!isMuted) {
+        el.volume = 1;
+        void el.play().catch(() => {});
+      }
     }
-  }, [isMuted]);
+  }, [track, isMuted]);
 
-  return <audio ref={audioRef} autoPlay playsInline muted={isMuted} className="hidden" />;
+  return <audio ref={audioRef} autoPlay playsInline muted className="hidden" />;
 });
 
 interface LiveSeatTileProps {
@@ -847,7 +960,16 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       if (typeof saved.roomCoverUrl === 'string') {
         setNewRoomCoverUrl(saved.roomCoverUrl);
       }
-      if (typeof saved.maxSeats === 'number') setNewRoomMaxSeats(saved.maxSeats);
+      if (typeof saved.maxSeats === 'number') {
+        const needsFourMin =
+          saved.roomType === 'multi_guest' ||
+          saved.roomType === 'video' ||
+          saved.roomType === 'camera' ||
+          saved.roomType === 'voice';
+        setNewRoomMaxSeats(
+          needsFourMin && saved.maxSeats < 4 ? 4 : saved.maxSeats
+        );
+      }
       if (saved.accessMode === 'public' || saved.accessMode === 'private') {
         setLiveAccessMode(saved.accessMode);
       }
@@ -990,6 +1112,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     null | 'music' | 'effects' | 'guests' | 'more' | 'ranking'
   >(null);
   const [activeMusicId, setActiveMusicId] = useState<LiveAmbientTrack['id'] | null>(null);
+  const [phoneMusic, setPhoneMusic] = useState<LivePhoneMusicSnapshot>(() =>
+    getPhoneMusicSnapshot()
+  );
+  const [remoteLiveMusic, setRemoteLiveMusic] = useState<
+    (LiveMusicDisplayState & { updatedAtMs: number }) | null
+  >(null);
+  const [musicTickNowMs, setMusicTickNowMs] = useState(() => Date.now());
+  const musicPubRef = useRef<LocalTrackPublication | null>(null);
+  const musicLocalTrackRef = useRef<LocalAudioTrack | null>(null);
+  const musicSyncInFlightRef = useRef(false);
+  const displayedLiveMusicRef = useRef<LiveMusicDisplayState | null>(null);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [followingBusy, setFollowingBusy] = useState(false);
   const [joinPromptState, setJoinPromptState] = useState<{
@@ -1023,6 +1156,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const [isChatFocused, setIsChatFocused] = useState(false);
   const isChatFocusedRef = useRef(false);
   isChatFocusedRef.current = isChatFocused;
+  const [isKeyboardClosing, setIsKeyboardClosing] = useState(false);
+  const isKeyboardClosingRef = useRef(false);
+  const keyboardClosingTimerRef = useRef<number | null>(null);
   const [roomTimerRecord, setRoomTimerRecord] =
     useState<LiveTimerSyncRecord | null>(null);
   const roomTimerRecordRef = useRef<LiveTimerSyncRecord | null>(null);
@@ -1074,6 +1210,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const baseStageHeightRef = useRef<number>(
     typeof window !== 'undefined' ? window.innerHeight : 760
   );
+  const measureViewportRef = useRef<(() => void) | null>(null);
   const autoJoinTargetRef = useRef<string | null>(null);
   const mediaProcessorRef = useRef<LiveStreamMediaProcessor | null>(null);
   const pendingHeartBatchRef = useRef(0);
@@ -1506,9 +1643,49 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     }
   }, []);
 
+  const clearKeyboardClosingCooldown = useCallback(() => {
+    if (keyboardClosingTimerRef.current !== null) {
+      window.clearTimeout(keyboardClosingTimerRef.current);
+      keyboardClosingTimerRef.current = null;
+    }
+    if (isKeyboardClosingRef.current) {
+      isKeyboardClosingRef.current = false;
+      setIsKeyboardClosing(false);
+    }
+  }, []);
+
+  const beginKeyboardClosingCooldown = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const vv = window.visualViewport;
+    const visibleHeight = Math.round(vv?.height ?? window.innerHeight);
+    const visibleBottom = Math.round((vv?.offsetTop ?? 0) + visibleHeight);
+    const inset = Math.max(0, window.innerHeight - visibleBottom);
+    const heightDrop = Math.max(0, baseStageHeightRef.current - visibleHeight);
+
+    if (inset <= 24 && heightDrop <= 40) {
+      clearKeyboardClosingCooldown();
+      return;
+    }
+
+    if (keyboardClosingTimerRef.current !== null) {
+      window.clearTimeout(keyboardClosingTimerRef.current);
+    }
+    isKeyboardClosingRef.current = true;
+    setIsKeyboardClosing(true);
+
+    keyboardClosingTimerRef.current = window.setTimeout(() => {
+      keyboardClosingTimerRef.current = null;
+      isKeyboardClosingRef.current = false;
+      setIsKeyboardClosing(false);
+      measureViewportRef.current?.();
+    }, 450);
+  }, [clearKeyboardClosingCooldown]);
+
   // Track pre-keyboard screen height for BIGO-style seat grid & track visualViewport inset for floating comment bar
   useEffect(() => {
     if (!activeRoom || typeof window === 'undefined') {
+      clearKeyboardClosingCooldown();
+      measureViewportRef.current = null;
       setVvKeyboardInsetPx(0);
       setVvOffsetTopPx(0);
       if (typeof window !== 'undefined') {
@@ -1523,6 +1700,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       const visibleHeight = Math.round(vv?.height ?? window.innerHeight);
       const offsetTop = Math.max(0, Math.round(vv?.offsetTop ?? 0));
       const visibleBottom = Math.round((vv?.offsetTop ?? 0) + visibleHeight);
+      const inset = Math.max(0, window.innerHeight - visibleBottom);
+      const currentHeightCandidate = Math.max(window.innerHeight, visibleHeight);
       const activeEl =
         typeof document !== 'undefined' ? document.activeElement : null;
       const inputFocused =
@@ -1532,42 +1711,69 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             activeEl.tagName === 'TEXTAREA' ||
             activeEl.isContentEditable));
 
+      if (
+        isKeyboardClosingRef.current &&
+        !inputFocused &&
+        inset <= 24 &&
+        currentHeightCandidate >= baseStageHeightRef.current - 36
+      ) {
+        clearKeyboardClosingCooldown();
+      }
+
+      const keyboardGuarded =
+        inputFocused || isKeyboardClosingRef.current || inset > 60;
+
       if (Math.abs(widthNow - lastStageWidthRef.current) > 40) {
         lastStageWidthRef.current = widthNow;
-        if (!inputFocused) {
-          baseStageHeightRef.current = Math.max(window.innerHeight, visibleHeight);
+        if (!keyboardGuarded) {
+          baseStageHeightRef.current = currentHeightCandidate;
           setBaseStageHeightPx(baseStageHeightRef.current);
         }
       }
 
-      if (!inputFocused) {
-        if (visibleHeight >= baseStageHeightRef.current - 80) {
-          baseStageHeightRef.current = Math.max(window.innerHeight, visibleHeight);
-          setBaseStageHeightPx(baseStageHeightRef.current);
-        } else if (visibleHeight > baseStageHeightRef.current) {
-          baseStageHeightRef.current = visibleHeight;
-          setBaseStageHeightPx(visibleHeight);
-        }
+      if (!keyboardGuarded) {
+        baseStageHeightRef.current = currentHeightCandidate;
+        setBaseStageHeightPx(baseStageHeightRef.current);
+      } else if (currentHeightCandidate > baseStageHeightRef.current) {
+        baseStageHeightRef.current = currentHeightCandidate;
+        setBaseStageHeightPx(baseStageHeightRef.current);
       }
 
-      const inset = Math.max(0, window.innerHeight - visibleBottom);
       setVvKeyboardInsetPx(inset);
       setVvOffsetTopPx(offsetTop);
       setVvHeightPx(visibleHeight);
       resetStageScroll();
     };
 
+    const syncFullscreenState = () => {
+      if (typeof document !== 'undefined') {
+        const doc = document as Document & {
+          webkitFullscreenElement?: Element | null;
+        };
+        setIsFullscreen(Boolean(doc.fullscreenElement || doc.webkitFullscreenElement));
+      }
+      clearKeyboardClosingCooldown();
+      measureViewportForKeyboard();
+    };
+
+    measureViewportRef.current = measureViewportForKeyboard;
     measureViewportForKeyboard();
     const vv = window.visualViewport;
     window.addEventListener('resize', measureViewportForKeyboard);
     vv?.addEventListener('resize', measureViewportForKeyboard);
     vv?.addEventListener('scroll', measureViewportForKeyboard);
+    document.addEventListener('fullscreenchange', syncFullscreenState);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenState);
     return () => {
+      measureViewportRef.current = null;
+      clearKeyboardClosingCooldown();
       window.removeEventListener('resize', measureViewportForKeyboard);
       vv?.removeEventListener('resize', measureViewportForKeyboard);
       vv?.removeEventListener('scroll', measureViewportForKeyboard);
+      document.removeEventListener('fullscreenchange', syncFullscreenState);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreenState);
     };
-  }, [activeRoom?.id, resetStageScroll]);
+  }, [activeRoom?.id, clearKeyboardClosingCooldown, resetStageScroll]);
 
   // Clamp draggable mini-player position on viewport resize
   useEffect(() => {
@@ -1687,11 +1893,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         return;
       }
       try {
+        const previewAudioConstraints: MediaTrackConstraints = {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: 2,
+          sampleRate: 48000,
+        };
         let stream: MediaStream;
         if (wantPreviewVideo) {
           try {
             stream = await navigator.mediaDevices.getUserMedia({
-              audio: true,
+              audio: previewAudioConstraints,
               video: {
                 facingMode: previewFacingMode,
                 width: { ideal: 640 },
@@ -1701,13 +1914,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             });
           } catch {
             stream = await navigator.mediaDevices.getUserMedia({
-              audio: true,
+              audio: previewAudioConstraints,
               video: { facingMode: previewFacingMode },
             });
           }
         } else {
           stream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
+            audio: previewAudioConstraints,
             video: false,
           });
         }
@@ -2018,9 +2231,6 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       try {
         existing.source.disconnect();
         existing.analyser.disconnect();
-        if (existing.ctx.state !== 'closed') {
-          existing.ctx.close().catch(() => {});
-        }
       } catch {
         // Ignore teardown issues
       }
@@ -2031,12 +2241,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     (mediaTrack: MediaStreamTrack) => {
       cleanupLocalAnalyser();
       try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
+        const ctx = getLivePlaybackAudioContext();
+        if (!ctx) return;
         if (ctx.state === 'suspended') {
           ctx.resume().catch(() => {});
         }
@@ -2347,7 +2553,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         ts: Date.now(),
         ...extra,
       };
-      if (type !== 'room_ended' && type !== 'gift' && type !== 'timer_sync') {
+      if (
+        type !== 'room_ended' &&
+        type !== 'gift' &&
+        type !== 'timer_sync' &&
+        type !== 'music_sync'
+      ) {
         pushRoomPacket(packet);
       }
       try {
@@ -2357,7 +2568,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             type === 'chat' ||
             type === 'room_ended' ||
             type === 'gift' ||
-            type === 'timer_sync',
+            type === 'timer_sync' ||
+            type === 'music_sync',
           topic: ROOM_CHAT_TOPIC,
         });
       } catch {
@@ -2501,6 +2713,21 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       }
       cleanupLocalAnalyser();
       stopMediaProcessor();
+      if (musicLocalTrackRef.current) {
+        try {
+          musicLocalTrackRef.current.stop();
+        } catch {
+          // Ignore
+        }
+        musicLocalTrackRef.current = null;
+      }
+      musicPubRef.current = null;
+      if (!options?.preserveAttempt) {
+        stopPhoneMusic(false);
+        stopLiveAmbientMusic();
+        setActiveMusicId(null);
+        setRemoteLiveMusic(null);
+      }
       activeSpeakersRef.current.clear();
       holdUntilRef.current = {};
       prevLevelsRef.current = {};
@@ -2765,6 +2992,16 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             }
           });
 
+          participant.audioTrackPublications.forEach((pub) => {
+            if (pub.isSubscribed && pub.audioTrack) {
+              const at = pub.audioTrack as RemoteAudioTrack;
+              const sid = at.sid || pub.trackSid || `${participant.identity}-audio`;
+              setRemoteAudioTracks((prev) =>
+                prev[sid] === at ? prev : { ...prev, [sid]: at }
+              );
+            }
+          });
+
           if (participant.identity === roomDoc.hostUid) {
             participant.on(ParticipantEvent.TrackMuted, () =>
               syncHostRemoteAudioState(room, roomDoc.hostUid)
@@ -2857,6 +3094,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               timerLabel: currentTimer.label,
             });
           }
+          const currentMusic = displayedLiveMusicRef.current;
+          if (currentMusic && roomDoc.hostUid === myAccountRef.current?.uid) {
+            void publishRoomPacket('music_sync', '', room, {
+              musicAction: 'update',
+              musicTitle: currentMusic.title,
+              musicPlaying: currentMusic.isPlaying,
+              musicCurrentSec: currentMusic.currentTimeSec,
+              musicDurationSec: currentMusic.durationSec,
+              musicSource: currentMusic.source ?? 'phone',
+            });
+          }
         });
 
         room.on(RoomEvent.ParticipantDisconnected, (participant) => {
@@ -2918,7 +3166,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 });
                 if (participant.isLocal) setIsCameraEnabled(false);
               }
-            } else if (pub.kind === Track.Kind.Audio) {
+            } else if (
+              pub.kind === Track.Kind.Audio &&
+              pub.source === Track.Source.Microphone
+            ) {
               if (participant.isLocal) {
                 setIsMicEnabled(false);
               } else if (participant.identity === roomDoc.hostUid) {
@@ -2953,7 +3204,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 }
                 if (participant.isLocal) setIsCameraEnabled(true);
               }
-            } else if (pub.kind === Track.Kind.Audio) {
+            } else if (
+              pub.kind === Track.Kind.Audio &&
+              pub.source === Track.Source.Microphone
+            ) {
               if (participant.isLocal) {
                 setIsMicEnabled(true);
               } else if (participant.identity === roomDoc.hostUid) {
@@ -3046,6 +3300,31 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     status: remaining <= 0 ? 'finished' : 'running',
                   });
                 }
+                return;
+              }
+
+              if (parsed.type === 'music_sync') {
+                const senderUid = participant?.identity || parsed.uid;
+                if (senderUid === myAccountRef.current?.uid) return;
+                if (
+                  senderUid !== roomDoc.hostUid ||
+                  (participant && participant.identity !== roomDoc.hostUid)
+                ) {
+                  return;
+                }
+                if (parsed.musicAction === 'clear' || !parsed.musicTitle) {
+                  setRemoteLiveMusic(null);
+                  return;
+                }
+                setMusicTickNowMs(Date.now());
+                setRemoteLiveMusic({
+                  title: parsed.musicTitle,
+                  isPlaying: Boolean(parsed.musicPlaying),
+                  currentTimeSec: Math.max(0, Number(parsed.musicCurrentSec ?? 0)),
+                  durationSec: Math.max(0, Number(parsed.musicDurationSec ?? 0)),
+                  source: parsed.musicSource ?? 'phone',
+                  updatedAtMs: Date.now(),
+                });
                 return;
               }
 
@@ -3172,7 +3451,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 setIsCameraEnabled(true);
               }
             }
-          } else if (pub.kind === Track.Kind.Audio) {
+          } else if (
+            pub.kind === Track.Kind.Audio &&
+            pub.source === Track.Source.Microphone
+          ) {
             setIsMicEnabled(true);
             if (pub.track?.mediaStreamTrack) {
               attachLocalAudioAnalyser(pub.track.mediaStreamTrack);
@@ -3201,7 +3483,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               });
               setIsCameraEnabled(false);
             }
-          } else if (pub.kind === Track.Kind.Audio) {
+          } else if (
+            pub.kind === Track.Kind.Audio &&
+            pub.source === Track.Source.Microphone
+          ) {
             setIsMicEnabled(false);
             cleanupLocalAnalyser();
           }
@@ -3268,15 +3553,24 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           return wireRemoteParticipant;
         };
 
-        const createRoomInstance = () =>
-          new Room({
+        const createRoomInstance = () => {
+          const playbackAudioCtx = getLivePlaybackAudioContext();
+          if (playbackAudioCtx && playbackAudioCtx.state === 'suspended') {
+            void playbackAudioCtx.resume().catch(() => {});
+          }
+          return new Room({
             adaptiveStream: true,
             dynacast: true,
             singlePeerConnection: true,
+            webAudioMix: playbackAudioCtx
+              ? { audioContext: playbackAudioCtx }
+              : true,
             audioCaptureDefaults: {
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+              channelCount: 2,
+              sampleRate: 48000,
             },
             videoCaptureDefaults: {
               facingMode: chosenFacing,
@@ -3287,6 +3581,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               },
             },
             publishDefaults: {
+              audioPreset: AudioPresets.musicHighQuality,
+              stopMicTrackOnMute: true,
               dtx: true,
               red: true,
               simulcast: false,
@@ -3297,6 +3593,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               degradationPreference: 'maintain-framerate',
             },
           });
+        };
 
         const connectOptions = {
           autoSubscribe: true,
@@ -3908,7 +4205,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     const minSeats =
       activeRoom.roomType === 'standard_live' || activeRoom.roomType === 'game_live'
         ? 0
-        : 1;
+        : 4;
     const maxAllowed = MODE_META[activeRoom.roomType]?.maxAllowed ?? MAX_SEATS_LIMIT;
     const clamped = Math.max(minSeats, Math.min(maxAllowed, nextCount));
     if (clamped === activeRoom.maxSeats) return;
@@ -4519,6 +4816,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     cleanupLocalAnalyser();
     stopMediaProcessor();
     stopLiveAmbientMusic();
+    stopPhoneMusic(false);
+    setActiveMusicId(null);
+    setRemoteLiveMusic(null);
     setLeaveConfirmOpen(false);
     setEndLiveConfirmOpen(false);
     setThreeLineMenuOpen(false);
@@ -4559,6 +4859,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     cleanupLocalAnalyser();
     stopMediaProcessor();
     stopLiveAmbientMusic();
+    stopPhoneMusic(false);
+    setActiveMusicId(null);
+    setRemoteLiveMusic(null);
     setEndLiveConfirmOpen(false);
     setLeaveConfirmOpen(false);
     setThreeLineMenuOpen(false);
@@ -4608,10 +4911,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     const id = `h_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const drift = Math.round((Math.random() - 0.5) * 34);
     const size = 20 + Math.floor(Math.random() * 10);
-    setFloatingHearts((prev) => [...prev.slice(-11), { id, drift, size }]);
+    setFloatingHearts((prev) => [...prev.slice(-17), { id, drift, size }]);
     window.setTimeout(() => {
       setFloatingHearts((prev) => prev.filter((item) => item.id !== id));
-    }, 1700);
+    }, 1650);
     void publishRoomPacket('reaction', '💜');
   }, [flushPendingHearts, publishRoomPacket]);
 
@@ -5304,6 +5607,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handleToggleAmbientTrack = (trackId: LiveAmbientTrack['id']) => {
+    if (!activeRoomRef.current || activeRoomRef.current.hostUid !== myAccountRef.current?.uid) {
+      return;
+    }
     if (activeMusicId === trackId) {
       stopLiveAmbientMusic();
       setActiveMusicId(null);
@@ -5312,6 +5618,395 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       setActiveMusicId(trackId);
     }
   };
+
+  // Subscribe to phone music player state & sync speaker mute
+  useEffect(() => {
+    return subscribePhoneMusicSnapshot((snap) => {
+      setPhoneMusic(snap);
+    });
+  }, []);
+
+  useEffect(() => {
+    setPhoneMusicMuted(isSpeakerMuted);
+    setLiveAmbientMusicMuted(isSpeakerMuted);
+  }, [isSpeakerMuted]);
+
+  // Publish/unpublish music stream (Phone Music or Built-in Ambient) into LiveKit room as 'hiraya-bgm'
+  useEffect(() => {
+    const room = livekitRoomRef.current;
+    const active = Boolean(phoneMusic.activeTrackId || activeMusicId);
+    const shouldBroadcast = Boolean(
+      room &&
+        connState === ConnectionState.Connected &&
+        canPublishMedia &&
+        (phoneMusic.isPlaying || Boolean(activeMusicId)) &&
+        active
+    );
+
+    if (!room || connState !== ConnectionState.Connected || !active || !canPublishMedia) {
+      if (musicPubRef.current && room && room.state === ConnectionState.Connected) {
+        const pubToRemove = musicPubRef.current;
+        musicPubRef.current = null;
+        if (pubToRemove.track) {
+          void room.localParticipant.unpublishTrack(pubToRemove.track).catch(() => {});
+        }
+      }
+      if (musicLocalTrackRef.current && !active) {
+        try {
+          musicLocalTrackRef.current.stop();
+        } catch {
+          // Ignore
+        }
+        musicLocalTrackRef.current = null;
+      }
+      return;
+    }
+
+    if (musicSyncInFlightRef.current) return;
+
+    if (shouldBroadcast) {
+      const existingTrack = musicLocalTrackRef.current;
+      if (
+        musicPubRef.current &&
+        existingTrack &&
+        existingTrack.mediaStreamTrack.readyState !== 'ended'
+      ) {
+        if (existingTrack.isMuted) {
+          void existingTrack.unmute().catch(() => {});
+        }
+        return;
+      }
+
+      if (musicPubRef.current && room.state === ConnectionState.Connected) {
+        const stalePub = musicPubRef.current;
+        musicPubRef.current = null;
+        if (stalePub.track) {
+          void room.localParticipant.unpublishTrack(stalePub.track).catch(() => {});
+        }
+      }
+      musicLocalTrackRef.current = null;
+
+      const rawTrack = getPhoneMusicBroadcastTrack();
+      if (!rawTrack || rawTrack.readyState === 'ended') return;
+
+      musicSyncInFlightRef.current = true;
+      const lkTrack = new LocalAudioTrack(
+        rawTrack,
+        {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: 2,
+          sampleRate: 48000,
+        },
+        true
+      );
+      musicLocalTrackRef.current = lkTrack;
+      void room.localParticipant
+        .publishTrack(lkTrack, {
+          name: 'hiraya-bgm',
+          source: Track.Source.ScreenShareAudio,
+          audioPreset: AudioPresets.musicHighQualityStereo,
+          forceStereo: true,
+          dtx: false,
+          red: false,
+        })
+        .then((pub) => {
+          musicPubRef.current = pub;
+        })
+        .catch(() => {
+          try {
+            lkTrack.stop();
+          } catch {
+            // Ignore
+          }
+          if (musicLocalTrackRef.current === lkTrack) {
+            musicLocalTrackRef.current = null;
+          }
+        })
+        .finally(() => {
+          musicSyncInFlightRef.current = false;
+        });
+    } else if (musicLocalTrackRef.current && !musicLocalTrackRef.current.isMuted) {
+      void musicLocalTrackRef.current.mute().catch(() => {});
+    }
+  }, [
+    connState,
+    canPublishMedia,
+    phoneMusic.activeTrackId,
+    phoneMusic.isPlaying,
+    activeMusicId,
+  ]);
+
+  // Interpolate remote viewer progress every 1s while remote music is playing
+  useEffect(() => {
+    if (!remoteLiveMusic || !remoteLiveMusic.isPlaying) return;
+    const id = window.setInterval(() => {
+      setMusicTickNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [remoteLiveMusic?.title, remoteLiveMusic?.isPlaying]);
+
+  const localMusicDisplay = useMemo<LiveMusicDisplayState | null>(() => {
+    if (phoneMusic.activeTrackId && (phoneMusic.isPlaying || !activeMusicId)) {
+      return {
+        title: phoneMusic.activeTitle || 'Phone Music',
+        isPlaying: phoneMusic.isPlaying,
+        currentTimeSec: phoneMusic.currentTimeSec,
+        durationSec: phoneMusic.durationSec,
+        source: 'phone',
+      };
+    }
+    if (activeMusicId) {
+      const tr = LIVE_AMBIENT_TRACKS.find((t) => t.id === activeMusicId);
+      return {
+        title: tr?.label || 'Ambient Music',
+        isPlaying: true,
+        currentTimeSec: 0,
+        durationSec: 0,
+        source: 'ambient',
+      };
+    }
+    return null;
+  }, [
+    phoneMusic.activeTrackId,
+    phoneMusic.activeTitle,
+    phoneMusic.isPlaying,
+    phoneMusic.currentTimeSec,
+    phoneMusic.durationSec,
+    activeMusicId,
+  ]);
+
+  const displayedLiveMusic = useMemo<LiveMusicDisplayState | null>(() => {
+    if (localMusicDisplay) return localMusicDisplay;
+    if (!remoteLiveMusic) return null;
+    if (!remoteLiveMusic.isPlaying) {
+      return {
+        title: remoteLiveMusic.title,
+        isPlaying: false,
+        currentTimeSec: remoteLiveMusic.currentTimeSec,
+        durationSec: remoteLiveMusic.durationSec,
+        source: remoteLiveMusic.source,
+      };
+    }
+    const elapsed = Math.max(0, (musicTickNowMs - remoteLiveMusic.updatedAtMs) / 1000);
+    const estCurrent =
+      remoteLiveMusic.durationSec > 0
+        ? Math.min(remoteLiveMusic.durationSec, remoteLiveMusic.currentTimeSec + elapsed)
+        : remoteLiveMusic.currentTimeSec + elapsed;
+    return {
+      title: remoteLiveMusic.title,
+      isPlaying: true,
+      currentTimeSec: estCurrent,
+      durationSec: remoteLiveMusic.durationSec,
+      source: remoteLiveMusic.source,
+    };
+  }, [localMusicDisplay, remoteLiveMusic, musicTickNowMs]);
+
+  displayedLiveMusicRef.current = displayedLiveMusic;
+
+  // Broadcast host music state changes & periodic sync packets so viewers see rotating disc + progress
+  const lastBroadcastMusicKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (!activeRoom || activeRoom.hostUid !== myAccount?.uid) return;
+    if (connState !== ConnectionState.Connected) return;
+
+    if (!localMusicDisplay) {
+      if (lastBroadcastMusicKeyRef.current !== 'cleared') {
+        lastBroadcastMusicKeyRef.current = 'cleared';
+        void publishRoomPacket('music_sync', '', undefined, {
+          musicAction: 'clear',
+        });
+      }
+      return;
+    }
+
+    const syncKey = `${localMusicDisplay.title}|${localMusicDisplay.isPlaying}|${Math.floor(localMusicDisplay.durationSec)}`;
+    if (lastBroadcastMusicKeyRef.current !== syncKey) {
+      lastBroadcastMusicKeyRef.current = syncKey;
+      void publishRoomPacket('music_sync', '', undefined, {
+        musicAction: 'update',
+        musicTitle: localMusicDisplay.title,
+        musicPlaying: localMusicDisplay.isPlaying,
+        musicCurrentSec: localMusicDisplay.currentTimeSec,
+        musicDurationSec: localMusicDisplay.durationSec,
+        musicSource: localMusicDisplay.source ?? 'phone',
+      });
+    }
+  }, [activeRoom, myAccount?.uid, connState, localMusicDisplay, publishRoomPacket]);
+
+  useEffect(() => {
+    if (!activeRoom || activeRoom.hostUid !== myAccount?.uid) return;
+    if (connState !== ConnectionState.Connected) return;
+    if (!localMusicDisplay || !localMusicDisplay.isPlaying) return;
+    const id = window.setInterval(() => {
+      const curr = displayedLiveMusicRef.current;
+      if (!curr || !curr.isPlaying) return;
+      void publishRoomPacket('music_sync', '', undefined, {
+        musicAction: 'update',
+        musicTitle: curr.title,
+        musicPlaying: true,
+        musicCurrentSec: curr.currentTimeSec,
+        musicDurationSec: curr.durationSec,
+        musicSource: curr.source ?? 'phone',
+      });
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, [
+    activeRoom?.id,
+    activeRoom?.hostUid,
+    myAccount?.uid,
+    connState,
+    localMusicDisplay?.title,
+    localMusicDisplay?.isPlaying,
+    publishRoomPacket,
+  ]);
+
+  const handlePickPhoneMusicFiles = useCallback((files: FileList) => {
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid !== myAccountRef.current?.uid
+    ) {
+      return;
+    }
+    const added = addPhoneMusicFiles(files);
+    if (added.length > 0) {
+      setActiveMusicId(null);
+      void playPhoneMusicTrack(added[0].id);
+    }
+  }, []);
+
+  const handlePlayPhoneMusicTrack = useCallback((trackId: string) => {
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid !== myAccountRef.current?.uid
+    ) {
+      return;
+    }
+    setActiveMusicId(null);
+    void playPhoneMusicTrack(trackId);
+  }, []);
+
+  const handleTogglePhoneMusicPlayPause = useCallback(() => {
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid !== myAccountRef.current?.uid
+    ) {
+      return;
+    }
+    setActiveMusicId(null);
+    void togglePhoneMusicPlayPause();
+  }, []);
+
+  const handleNextPhoneMusicTrack = useCallback(() => {
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid !== myAccountRef.current?.uid
+    ) {
+      return;
+    }
+    setActiveMusicId(null);
+    void nextPhoneMusicTrack();
+  }, []);
+
+  const handlePrevPhoneMusicTrack = useCallback(() => {
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid !== myAccountRef.current?.uid
+    ) {
+      return;
+    }
+    setActiveMusicId(null);
+    void prevPhoneMusicTrack();
+  }, []);
+
+  const handleSeekPhoneMusic = useCallback((seconds: number) => {
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid !== myAccountRef.current?.uid
+    ) {
+      return;
+    }
+    seekPhoneMusicTo(seconds);
+    const snap = getPhoneMusicSnapshot();
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid === myAccountRef.current?.uid &&
+      snap.activeTrackId
+    ) {
+      void publishRoomPacket('music_sync', '', undefined, {
+        musicAction: 'update',
+        musicTitle: snap.activeTitle,
+        musicPlaying: snap.isPlaying,
+        musicCurrentSec: seconds,
+        musicDurationSec: snap.durationSec,
+        musicSource: 'phone',
+      });
+    }
+  }, [publishRoomPacket]);
+
+  const handleChangePhoneMusicVolume = useCallback((vol: number) => {
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid !== myAccountRef.current?.uid
+    ) {
+      return;
+    }
+    setPhoneMusicVolume(vol);
+  }, []);
+
+  const handleTogglePhoneMusicLoop = useCallback(() => {
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid !== myAccountRef.current?.uid
+    ) {
+      return;
+    }
+    const snap = getPhoneMusicSnapshot();
+    setPhoneMusicLoop(!snap.loop);
+  }, []);
+
+  const handleRemovePhoneMusicTrack = useCallback((trackId: string) => {
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid !== myAccountRef.current?.uid
+    ) {
+      return;
+    }
+    removePhoneMusicTrack(trackId);
+  }, []);
+
+  const handleStopPhoneMusic = useCallback(() => {
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid !== myAccountRef.current?.uid
+    ) {
+      return;
+    }
+    stopPhoneMusic(false);
+    const snap = getPhoneMusicSnapshot();
+    if (!snap.activeTrackId) {
+      if (
+        activeRoomRef.current &&
+        activeRoomRef.current.hostUid === myAccountRef.current?.uid
+      ) {
+        void publishRoomPacket('music_sync', '', undefined, {
+          musicAction: 'clear',
+        });
+      }
+    }
+  }, [publishRoomPacket]);
+
+  const handleTogglePhoneMusicMonitorMuted = useCallback(() => {
+    if (
+      activeRoomRef.current &&
+      activeRoomRef.current.hostUid !== myAccountRef.current?.uid
+    ) {
+      return;
+    }
+    const snap = getPhoneMusicSnapshot();
+    setPhoneMusicMonitorMuted(!snap.localMonitorMuted);
+  }, []);
 
   const handleToggleRoomAdmin = async (targetUid: string) => {
     if (!activeRoom || !isHost || targetUid === activeRoom.hostUid || togglingAdminUid) {
@@ -5425,7 +6120,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   );
   const viewportHeightDropPx = Math.max(0, baseStageHeightPx - vvHeightPx);
   const isKeyboardActuallyOpen =
-    vvKeyboardInsetPx > 60 || viewportHeightDropPx > 100;
+    vvKeyboardInsetPx > 60 ||
+    (isChatFocused && viewportHeightDropPx > 80) ||
+    (isKeyboardClosing && viewportHeightDropPx > 36);
 
   useEffect(() => {
     if (standardJustSentRef.current || !standardChatScrolledUpRef.current) {
@@ -5490,16 +6187,20 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   }, [isKeyboardActuallyOpen, resetStageScroll]);
 
   const handleChatInputFocus = useCallback(() => {
+    clearKeyboardClosingCooldown();
+    isChatFocusedRef.current = true;
     setIsChatFocused(true);
     resetStageScroll();
     window.requestAnimationFrame(() => resetStageScroll());
     window.setTimeout(() => resetStageScroll(), 80);
     window.setTimeout(() => resetStageScroll(), 200);
-  }, [resetStageScroll]);
+  }, [clearKeyboardClosingCooldown, resetStageScroll]);
   const handleChatInputBlur = useCallback(() => {
+    beginKeyboardClosingCooldown();
+    isChatFocusedRef.current = false;
     setIsChatFocused(false);
     resetStageScroll();
-  }, [resetStageScroll]);
+  }, [beginKeyboardClosingCooldown, resetStageScroll]);
   const handleToggleEmojiPicker = useCallback(
     () => setEmojiPickerOpen((v) => !v),
     []
@@ -5513,6 +6214,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   );
   const handleOpenThreeLineMenu = useCallback(() => {
     setThreeLineMenuTab('hub');
+    setThreeLineMenuOpen(true);
+  }, []);
+  const handleOpenMusicMenu = useCallback(() => {
+    if (!activeRoomRef.current || activeRoomRef.current.hostUid !== myAccountRef.current?.uid) {
+      return;
+    }
+    setThreeLineMenuTab('music');
     setThreeLineMenuOpen(true);
   }, []);
   const handleOpenTimerMenu = useCallback(() => {
@@ -5732,12 +6440,45 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     const room = livekitRoomRef.current;
     if (!room) return;
     try {
+      await resumeLivePlaybackAudioContext();
       await room.startAudio();
       setAudioPlaybackBlocked(false);
     } catch {
       setPermissionError('Tap anywhere in the room to enable audio playback.');
     }
   };
+
+  useEffect(() => {
+    if (!activeRoom) {
+      syncBrowserAudioSessionMode('auto');
+      return;
+    }
+    syncBrowserAudioSessionMode(isMicEnabled ? 'play-and-record' : 'playback');
+    return () => {
+      syncBrowserAudioSessionMode('auto');
+    };
+  }, [activeRoom?.id, isMicEnabled]);
+
+  useEffect(() => {
+    if (!activeRoom || !audioPlaybackBlocked) return;
+    const unlock = () => {
+      const room = livekitRoomRef.current;
+      if (!room) return;
+      void resumeLivePlaybackAudioContext();
+      void room
+        .startAudio()
+        .then(() => {
+          setAudioPlaybackBlocked(!room.canPlaybackAudio);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+    window.addEventListener('keydown', unlock, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock, { capture: true });
+      window.removeEventListener('keydown', unlock, { capture: true });
+    };
+  }, [activeRoom?.id, audioPlaybackBlocked]);
 
   const handleSendRoomChat = useCallback(
     async (e: FormEvent) => {
@@ -5748,6 +6489,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       if (!clean || !currentRoom || !me) return;
       standardJustSentRef.current = true;
       standardChatScrolledUpRef.current = false;
+      beginKeyboardClosingCooldown();
+      isChatFocusedRef.current = false;
       setRoomChatInput('');
       setEmojiPickerOpen(false);
       setIsChatFocused(false);
@@ -5771,7 +6514,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         type: 'chat',
       }).catch(() => {});
     },
-    [publishRoomPacket, snapStandardChatToBottom]
+    [beginKeyboardClosingCooldown, publishRoomPacket, snapStandardChatToBottom]
   );
 
   // Virtual Gift Sending
@@ -6557,7 +7300,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               activeRoom.roomType === 'camera') && (
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-x-0 top-0 h-[var(--hiraya-stage-h)] z-0 ${studioSettings.backdropGradient}`}
+                className={`pointer-events-none absolute inset-0 z-0 ${studioSettings.backdropGradient}`}
               >
                 {activeRoom.coverUrl && (
                   <img
@@ -6565,15 +7308,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     alt=""
                     style={{
                       WebkitMaskImage:
-                        'radial-gradient(ellipse 96% 74% at 50% 34%, #000 38%, rgba(0,0,0,0.45) 72%, transparent 100%)',
+                        'radial-gradient(ellipse 98% 82% at 50% 36%, #000 44%, rgba(0,0,0,0.55) 78%, transparent 100%)',
                       maskImage:
-                        'radial-gradient(ellipse 96% 74% at 50% 34%, #000 38%, rgba(0,0,0,0.45) 72%, transparent 100%)',
+                        'radial-gradient(ellipse 98% 82% at 50% 36%, #000 44%, rgba(0,0,0,0.55) 78%, transparent 100%)',
                     }}
-                    className="w-full h-full object-cover opacity-22"
+                    className="w-full h-full object-cover opacity-36"
                   />
                 )}
-                <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#080217]/85 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-[#080217] via-[#080217]/48 to-transparent" />
+                <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#080217]/52 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-[#080217]/82 via-[#080217]/28 to-transparent" />
               </div>
             )}
 
@@ -6917,7 +7660,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                           (activeRoom.roomType === 'standard_live' ||
                           activeRoom.roomType === 'game_live'
                             ? 0
-                            : 1)
+                            : 4)
                       }
                       onClick={() => handleAdjustSeatCount(activeRoom.maxSeats - 1)}
                       aria-label="Decrease guest seats"
@@ -7142,7 +7885,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   />
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-[#09021A] to-transparent z-30"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-[#09021A]/35 to-transparent z-30"
                   />
                 </div>
               )}
@@ -7744,7 +8487,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                               (activeRoom.roomType === 'standard_live' ||
                               activeRoom.roomType === 'game_live'
                                 ? 0
-                                : 1))
+                                : 4))
                         }
                         onClick={() => {
                           if (isMultiGuestStage) {
@@ -8126,6 +8869,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 floatingHearts={floatingHearts}
                 giftCountBadge={giftCountBadge}
                 liveTimer={liveTimerDisplay}
+                liveMusic={displayedLiveMusic}
                 chatInput={roomChatInput}
                 emojiPickerOpen={emojiPickerOpen}
                 quickReactions={QUICK_REACTIONS}
@@ -8138,6 +8882,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 onOpenThreeLineMenu={handleOpenThreeLineMenu}
                 onOpenTimerMenu={isHost ? handleOpenTimerMenu : undefined}
                 onDismissFinishedTimer={isHost ? handleClearLiveTimer : undefined}
+                onTapMusic={isHost ? handleOpenMusicMenu : undefined}
                 onOpenGiftDrawer={handleToggleGiftDrawer}
                 onTapHeart={handleSendHeartTap}
                 onRequestPrivateSeat={handleRequestPrivateSeatFromToolbar}
@@ -8187,9 +8932,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       }
                     : undefined
                 }
-                className={`relative flex items-end justify-between gap-2 ${
-                  isKeyboardActuallyOpen ? 'flex-none overflow-hidden' : ''
-                }`}
+                onClick={(e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (
+                    target?.closest(
+                      'button, a, input, select, textarea, form, [data-live-timer-pill="true"], [data-live-music-pill="true"]'
+                    )
+                  ) {
+                    return;
+                  }
+                  handleSendHeartTap();
+                }}
+                className="relative flex items-end justify-between gap-2 overflow-visible"
               >
                 <div className="min-w-0 flex-1 h-full max-w-[78%] flex flex-col justify-end space-y-1 overflow-hidden">
                   {recentGiftToasts.length > 0 && !isKeyboardActuallyOpen && (
@@ -8253,10 +9007,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             }px`,
                           }
                         : undefined),
-                      WebkitMaskImage:
-                        'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 14%, rgba(0,0,0,0.92) 30%, #000 42%, #000 100%)',
-                      maskImage:
-                        'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 14%, rgba(0,0,0,0.92) 30%, #000 42%, #000 100%)',
+                      WebkitMaskImage: isKeyboardActuallyOpen
+                        ? 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.55) 8px, #000 18px, #000 100%)'
+                        : 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.65) 10px, #000 24px, #000 100%)',
+                      maskImage: isKeyboardActuallyOpen
+                        ? 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.55) 8px, #000 18px, #000 100%)'
+                        : 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.65) 10px, #000 24px, #000 100%)',
                     }}
                     className={`${
                       isKeyboardActuallyOpen
@@ -8372,39 +9128,51 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   </div>
                 </div>
 
-                {/* Right Column Below Stage: Countdown Timer Pill Near Half Screen + Open Tap Zone for Live Heart Likes */}
+                {/* Right Column Below Stage: Countdown Timer + Rotating Music Disc Pill + Open Tap Zone for Live Heart Likes */}
                 <div
-                  className={`flex flex-col items-end shrink-0 gap-1.5 ${
-                    liveTimerDisplay && !isKeyboardActuallyOpen
+                  className={`flex flex-col items-end shrink-0 gap-1.5 overflow-visible ${
+                    (liveTimerDisplay || displayedLiveMusic) && !isKeyboardActuallyOpen
                       ? 'justify-between self-stretch min-h-[168px]'
                       : 'justify-end'
                   }`}
                 >
-                  {liveTimerDisplay && (
-                    <LiveCountdownTimerPill
-                      timer={liveTimerDisplay}
-                      canEdit={isHost}
-                      compact={isKeyboardActuallyOpen}
-                      onTapTimer={isHost ? handleOpenTimerMenu : undefined}
-                      onDismiss={isHost ? handleClearLiveTimer : undefined}
-                    />
+                  {(liveTimerDisplay || displayedLiveMusic) && (
+                    <div className="flex flex-col items-end gap-1.5">
+                      {liveTimerDisplay && (
+                        <LiveCountdownTimerPill
+                          timer={liveTimerDisplay}
+                          canEdit={isHost}
+                          compact={isKeyboardActuallyOpen}
+                          onTapTimer={isHost ? handleOpenTimerMenu : undefined}
+                          onDismiss={isHost ? handleClearLiveTimer : undefined}
+                        />
+                      )}
+                      {displayedLiveMusic && (
+                        <LiveMusicDiscPill
+                          music={displayedLiveMusic}
+                          canEdit={isHost}
+                          compact={isKeyboardActuallyOpen}
+                          onTapMusic={isHost ? handleOpenMusicMenu : undefined}
+                        />
+                      )}
+                    </div>
                   )}
 
                   <button
                     type="button"
                     onClick={handleSendHeartTap}
                     aria-label="Tap right side to send live heart like"
-                    className={`relative w-14 sm:w-20 shrink-0 bg-transparent cursor-pointer select-none focus:outline-none active:scale-95 ${
+                    className={`relative w-16 sm:w-20 shrink-0 bg-transparent cursor-pointer select-none focus:outline-none active:scale-95 overflow-visible ${
                       isKeyboardActuallyOpen
                         ? 'h-12'
-                        : liveTimerDisplay
-                          ? 'h-20'
-                          : 'h-28'
+                        : liveTimerDisplay || displayedLiveMusic
+                          ? 'h-24'
+                          : 'h-32'
                     }`}
                   >
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-14 h-36 overflow-visible"
+                      className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-16 h-44 overflow-visible"
                     >
                       {floatingHearts.map((fh) => (
                         <span
@@ -8492,8 +9260,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     enterKeyHint="send"
                     value={roomChatInput}
                     onChange={(e) => setRoomChatInput(e.target.value)}
-                    onFocus={() => setIsChatFocused(true)}
-                    onBlur={() => setIsChatFocused(false)}
+                    onFocus={handleChatInputFocus}
+                    onBlur={handleChatInputBlur}
                     maxLength={160}
                     placeholder="Comment..."
                     className="flex-1 bg-transparent text-[11px] text-white placeholder-white/65 focus:outline-none min-w-0"
@@ -8609,6 +9377,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               onStartTimer={handleStartLiveTimer}
               onPauseResumeTimer={handlePauseResumeLiveTimer}
               onClearTimer={handleClearLiveTimer}
+              phoneMusic={phoneMusic}
+              onPickPhoneMusicFiles={handlePickPhoneMusicFiles}
+              onPlayPhoneMusicTrack={handlePlayPhoneMusicTrack}
+              onTogglePhoneMusicPlayPause={handleTogglePhoneMusicPlayPause}
+              onNextPhoneMusicTrack={handleNextPhoneMusicTrack}
+              onPrevPhoneMusicTrack={handlePrevPhoneMusicTrack}
+              onSeekPhoneMusic={handleSeekPhoneMusic}
+              onChangePhoneMusicVolume={handleChangePhoneMusicVolume}
+              onTogglePhoneMusicLoop={handleTogglePhoneMusicLoop}
+              onRemovePhoneMusicTrack={handleRemovePhoneMusicTrack}
+              onStopPhoneMusic={handleStopPhoneMusic}
+              onTogglePhoneMusicMonitor={handleTogglePhoneMusicMonitorMuted}
             />
 
             <ViewerListAndProfileModal

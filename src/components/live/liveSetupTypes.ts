@@ -23,20 +23,19 @@ export const LIVE_CATEGORIES = [
 ] as const;
 
 /** Guest slot presets strictly represent Guest seats ONLY (Host is always separate). */
-export const GUEST_SLOT_PRESETS = [2, 4, 6, 8, 10, 12] as const;
+export const GUEST_SLOT_PRESETS = [4, 6, 8, 10, 12] as const;
 export type GuestSlotPreset = (typeof GUEST_SLOT_PRESETS)[number];
 export const SEAT_COUNT_PRESETS = GUEST_SLOT_PRESETS;
 
 /** Multi-Guest stage presets: exact guest seat counts (1 Host + N Guests) with balanced zero-gap rows. */
 export const MULTI_GUEST_STAGE_PRESETS = [
-  { boxLabel: 2, guestSeats: 2, sublabel: '1 Host + 2' },
   { boxLabel: 4, guestSeats: 4, sublabel: '1 Host + 4' },
   { boxLabel: 6, guestSeats: 6, sublabel: '1 Host + 6' },
   { boxLabel: 8, guestSeats: 8, sublabel: '1 Host + 8' },
   { boxLabel: 10, guestSeats: 10, sublabel: '1 Host + 10' },
   { boxLabel: 12, guestSeats: 12, sublabel: '1 Host + 12' },
 ] as const;
-export const MULTI_GUEST_STEP_SEATS = [2, 4, 6, 8, 10, 12] as const;
+export const MULTI_GUEST_STEP_SEATS = [4, 6, 8, 10, 12] as const;
 
 export const VIDEO_FILTERS = [
   { id: 'none', label: 'Normal', css: 'none' },

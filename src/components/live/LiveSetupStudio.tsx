@@ -935,10 +935,10 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
 
     if (
       normalizedTabType === 'multi_guest' &&
-      (maxSeats < 2 || maxSeats > 12 || !Number.isFinite(maxSeats))
+      (maxSeats < 4 || maxSeats > 12 || !Number.isFinite(maxSeats))
     ) {
       setValidationError(
-        'Please choose a valid Guest Slot preset (2, 4, 6, 8, 10, or 12).'
+        'Please choose a valid Guest Slot preset (4, 6, 8, 10, or 12).'
       );
       return;
     }

@@ -1167,7 +1167,7 @@ service cloud.firestore {
           || (
             isApprovedMember()
             && incoming().diff(existing()).affectedKeys().hasOnly(['diamondScore', 'updatedAt'])
-            && incoming().diamondScore >= existing().diamondScore
+            && incoming().diamondScore >= existing().get('diamondScore', 0)
           )
           || (
             isApprovedMember()
@@ -1322,7 +1322,7 @@ service cloud.firestore {
     }
 
     match /wallets/{uid} {
-      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow get: if isValidId(uid) && (isOwner(uid) || isApprovedMember() || isAdmin());
       allow list: if isAdmin();
       allow create: if isValidId(uid)
         && isValidWallet(incoming(), uid)
@@ -1357,24 +1357,24 @@ service cloud.firestore {
             // Authenticated user spending their own diamonds ONLY with matching giftTransactions doc
             isOwner(uid)
             && isApprovedMember()
-            && incoming().earningsDiamonds == existing().earningsDiamonds
-            && incoming().totalRecharged == existing().totalRecharged
-            && incoming().diamondBalance < existing().diamondBalance
-            && incoming().totalSpent == existing().totalSpent + (existing().diamondBalance - incoming().diamondBalance)
+            && incoming().earningsDiamonds == existing().get('earningsDiamonds', 0)
+            && incoming().totalRecharged == existing().get('totalRecharged', 0)
+            && incoming().diamondBalance < existing().get('diamondBalance', 0)
+            && incoming().totalSpent == existing().get('totalSpent', 0) + (existing().get('diamondBalance', 0) - incoming().diamondBalance)
             && ('lastTxId' in incoming())
             && existsAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId))
             && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.senderUid == request.auth.uid
-            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.diamondCost == (existing().diamondBalance - incoming().diamondBalance)
+            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.diamondCost == (existing().get('diamondBalance', 0) - incoming().diamondBalance)
           )
           || (
             // Authenticated user claiming a bounded mission reward once
             isOwner(uid)
             && isApprovedMember()
-            && incoming().earningsDiamonds == existing().earningsDiamonds
-            && incoming().totalRecharged == existing().totalRecharged
-            && incoming().totalSpent == existing().totalSpent
-            && incoming().diamondBalance > existing().diamondBalance
-            && (incoming().diamondBalance - existing().diamondBalance) <= 100
+            && incoming().earningsDiamonds == existing().get('earningsDiamonds', 0)
+            && incoming().totalRecharged == existing().get('totalRecharged', 0)
+            && incoming().totalSpent == existing().get('totalSpent', 0)
+            && incoming().diamondBalance > existing().get('diamondBalance', 0)
+            && (incoming().diamondBalance - existing().get('diamondBalance', 0)) <= 100
             && ('lastTxId' in incoming())
             && existsAfter(/databases/$(database)/documents/userMissions/$(incoming().lastTxId))
             && getAfter(/databases/$(database)/documents/userMissions/$(incoming().lastTxId)).data.uid == request.auth.uid
@@ -1383,16 +1383,16 @@ service cloud.firestore {
           || (
             // Sender crediting recipient creator earnings in atomic gift batch
             isApprovedMember()
-            && incoming().diamondBalance == existing().diamondBalance
-            && incoming().totalRecharged == existing().totalRecharged
-            && incoming().totalSpent == existing().totalSpent
-            && incoming().earningsDiamonds > existing().earningsDiamonds
-            && (incoming().earningsDiamonds - existing().earningsDiamonds) <= 50000
+            && incoming().diamondBalance == existing().get('diamondBalance', 0)
+            && incoming().totalRecharged == existing().get('totalRecharged', 0)
+            && incoming().totalSpent == existing().get('totalSpent', 0)
+            && incoming().earningsDiamonds > existing().get('earningsDiamonds', 0)
+            && (incoming().earningsDiamonds - existing().get('earningsDiamonds', 0)) <= 50000
             && ('lastTxId' in incoming())
             && existsAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId))
             && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.senderUid == request.auth.uid
             && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.receiverUid == uid
-            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.creatorShare == (incoming().earningsDiamonds - existing().earningsDiamonds)
+            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.creatorShare == (incoming().earningsDiamonds - existing().get('earningsDiamonds', 0))
           )
         );
       allow delete: if false;

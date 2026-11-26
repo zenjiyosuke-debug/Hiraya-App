@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'reac
 import {
   ArrowDown,
   Crown,
+  Disc3,
   Gem,
   Gift,
   Heart,
@@ -144,6 +145,148 @@ export const LiveCountdownTimerPill = memo(function LiveCountdownTimerPill({
   );
 });
 
+export interface LiveMusicDisplayState {
+  title: string;
+  isPlaying: boolean;
+  currentTimeSec: number;
+  durationSec: number;
+  source?: 'phone' | 'ambient';
+}
+
+export const LiveMusicDiscPill = memo(function LiveMusicDiscPill({
+  music,
+  canEdit = false,
+  compact = false,
+  onTapMusic,
+}: {
+  music: LiveMusicDisplayState;
+  canEdit?: boolean;
+  compact?: boolean;
+  onTapMusic?: () => void;
+}) {
+  const safeDuration = Math.max(0, Number(music.durationSec || 0));
+  const safeCurrent = Math.max(0, Number(music.currentTimeSec || 0));
+  const progress =
+    safeDuration > 0
+      ? Math.max(0, Math.min(1, safeCurrent / safeDuration))
+      : music.isPlaying
+        ? 0.35
+        : 0;
+
+  const ringSize = compact ? 30 : 36;
+  const radius = (ringSize - 3) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - progress);
+  const canHostTap = Boolean(canEdit && onTapMusic);
+
+  const innerContent = (
+    <>
+      {/* Spinning Vinyl Disc with Circular Progress Ring Around the Edge */}
+      <div
+        className="relative flex items-center justify-center shrink-0"
+        style={{ width: ringSize, height: ringSize }}
+      >
+        <svg
+          width={ringSize}
+          height={ringSize}
+          viewBox={`0 0 ${ringSize} ${ringSize}`}
+          className="absolute inset-0 -rotate-90 pointer-events-none"
+          aria-hidden="true"
+        >
+          <circle
+            cx={ringSize / 2}
+            cy={ringSize / 2}
+            r={radius}
+            fill="none"
+            stroke="rgba(255,255,255,0.22)"
+            strokeWidth={2.2}
+          />
+          <circle
+            cx={ringSize / 2}
+            cy={ringSize / 2}
+            r={radius}
+            fill="none"
+            stroke="url(#hirayaMusicProgressGrad)"
+            strokeWidth={2.4}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+            style={{ transition: 'stroke-dashoffset 0.35s linear' }}
+          />
+          <defs>
+            <linearGradient
+              id="hirayaMusicProgressGrad"
+              x1="0%"
+              y1="0%"
+              x2="100%"
+              y2="100%"
+            >
+              <stop offset="0%" stopColor="#F4D06F" />
+              <stop offset="50%" stopColor="#E879F9" />
+              <stop offset="100%" stopColor="#34D399" />
+            </linearGradient>
+          </defs>
+        </svg>
+
+        <div
+          className={`rounded-full bg-gradient-to-br from-[#2B0E61]/90 via-[#12042B]/90 to-[#080217]/95 border border-[#F4D06F]/65 flex items-center justify-center shadow-[0_2px_10px_rgba(0,0,0,0.65)] ${
+            compact ? 'w-[22px] h-[22px]' : 'w-[27px] h-[27px]'
+          } ${music.isPlaying ? 'animate-[spin_3.2s_linear_infinite]' : ''}`}
+        >
+          <Disc3
+            size={compact ? 14 : 17}
+            className={music.isPlaying ? 'text-[#F4D06F]' : 'text-[#C4B5FD]'}
+          />
+        </div>
+      </div>
+
+      {/* Tiny Transparent Song Title Moving Toward the Right Below the Disc */}
+      <div
+        className={`mt-0.5 overflow-hidden pointer-events-none text-center ${
+          compact ? 'w-12' : 'w-14'
+        }`}
+      >
+        <span
+          className={`text-[8.5px] font-semibold leading-tight whitespace-nowrap drop-shadow-[0_1px_3px_rgba(0,0,0,0.92)] ${
+            music.isPlaying
+              ? 'inline-block text-white/75 animate-[hiraya-marquee-right_5.5s_linear_infinite]'
+              : 'block truncate text-white/55'
+          }`}
+        >
+          {music.title || 'Live Music'}
+        </span>
+      </div>
+    </>
+  );
+
+  if (canHostTap) {
+    return (
+      <button
+        type="button"
+        data-live-music-pill="true"
+        onClick={(e) => {
+          e.stopPropagation();
+          onTapMusic?.();
+        }}
+        aria-label="Open live music player"
+        className="pointer-events-auto flex flex-col items-center bg-transparent border-0 p-0 select-none cursor-pointer active:scale-95 transition-transform focus:outline-none"
+      >
+        {innerContent}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      data-live-music-pill="true"
+      aria-label="Now playing music"
+      className="pointer-events-none flex flex-col items-center bg-transparent border-0 p-0 select-none"
+    >
+      {innerContent}
+    </div>
+  );
+});
+
 interface ActualLiveChatAndToolbarProps {
   room: LiveRoom;
   isHost: boolean;
@@ -173,6 +316,7 @@ interface ActualLiveChatAndToolbarProps {
   floatingHearts: Array<{ id: string; drift: number; size: number }>;
   giftCountBadge: number;
   liveTimer?: LiveTimerDisplayState | null;
+  liveMusic?: LiveMusicDisplayState | null;
   chatInput: string;
   emojiPickerOpen: boolean;
   quickReactions: readonly string[];
@@ -185,6 +329,7 @@ interface ActualLiveChatAndToolbarProps {
   onOpenThreeLineMenu: () => void;
   onOpenTimerMenu?: () => void;
   onDismissFinishedTimer?: () => void;
+  onTapMusic?: () => void;
   onOpenGiftDrawer: () => void;
   onTapHeart: () => void;
   onRequestPrivateSeat: () => void;
@@ -220,6 +365,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   floatingHearts,
   giftCountBadge,
   liveTimer = null,
+  liveMusic = null,
   chatInput,
   emojiPickerOpen,
   quickReactions,
@@ -232,6 +378,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   onOpenThreeLineMenu,
   onOpenTimerMenu,
   onDismissFinishedTimer,
+  onTapMusic,
   onOpenGiftDrawer,
   onTapHeart,
   onRequestPrivateSeat,
@@ -471,11 +618,22 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
       className={
         isKeyboardOpen
           ? 'fixed left-0 right-0 z-[35] mx-auto w-full max-w-[540px] flex flex-col justify-end px-2 pb-1.5 pt-1.5 rounded-t-3xl bg-gradient-to-t from-[#080217]/95 via-[#09021A]/78 to-transparent gap-1'
-          : 'relative z-30 flex-1 min-h-0 flex flex-col justify-end px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 bg-gradient-to-t from-[#080217]/92 via-[#080217]/42 to-transparent gap-1.5'
+          : 'relative z-30 flex-1 min-h-0 flex flex-col px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-0 bg-gradient-to-t from-[#080217]/92 via-[#080217]/42 to-transparent gap-1.5'
       }
     >
-      {/* Compact 2-3 Line Scrollable Comments During Typing / Spacious Feed When Closed */}
+      {/* Compact 2-3 Line Scrollable Comments During Typing / Full-Height Feed Flush to Grid When Closed */}
       <div
+        onClick={(e) => {
+          const target = e.target as HTMLElement | null;
+          if (
+            target?.closest(
+              'button, a, input, select, textarea, form, [data-live-timer-pill="true"], [data-live-music-pill="true"]'
+            )
+          ) {
+            return;
+          }
+          onTapHeart();
+        }}
         style={
           isKeyboardOpen
             ? {
@@ -486,11 +644,11 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
         }
         className={
           isKeyboardOpen
-            ? 'relative flex-none min-h-0 flex items-stretch justify-between gap-2 overflow-hidden'
-            : 'relative flex-1 min-h-0 flex items-stretch justify-between gap-2'
+            ? 'relative flex-none min-h-0 flex items-stretch justify-between gap-2 overflow-visible'
+            : 'relative flex-1 min-h-0 flex items-stretch justify-between gap-2 overflow-visible'
         }
       >
-        <div className="min-w-0 flex-1 h-full max-w-[82%] flex flex-col justify-end space-y-1 relative overflow-hidden">
+        <div className="min-w-0 flex-1 self-stretch min-h-0 max-w-[82%] flex flex-col justify-end space-y-1 relative overflow-hidden">
           {recentGiftToasts.length > 0 && !isKeyboardOpen && (
             <div className="flex flex-col items-start gap-1 shrink-0">
               {recentGiftToasts.map((toast) => (
@@ -539,18 +697,16 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               ...(isKeyboardOpen
                 ? { maxHeight: `${dockedChatHeightPx}px` }
                 : undefined),
-              WebkitMaskImage:
-                'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 14%, rgba(0,0,0,0.92) 30%, #000 42%, #000 100%)',
-              maskImage:
-                'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 14%, rgba(0,0,0,0.92) 30%, #000 42%, #000 100%)',
+              WebkitMaskImage: isKeyboardOpen
+                ? 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.55) 8px, #000 18px, #000 100%)'
+                : 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.65) 10px, #000 24px, #000 100%)',
+              maskImage: isKeyboardOpen
+                ? 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.55) 8px, #000 18px, #000 100%)'
+                : 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.65) 10px, #000 24px, #000 100%)',
             }}
             className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y pr-1 no-scrollbar"
           >
-            <div
-              className={`min-h-full flex flex-col justify-end gap-1 ${
-                isKeyboardOpen ? 'pt-2' : 'pt-4'
-              }`}
-            >
+            <div className="min-h-full flex flex-col justify-end gap-1 pt-1">
               {messages.length === 0 ? (
                 <div className="px-2.5 py-1 rounded-2xl bg-black/38 text-[10.5px] text-white/90 inline-block w-fit">
                   Welcome to <strong className="text-[#F4D06F]">{room.title}</strong>!
@@ -659,39 +815,56 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
           )}
         </div>
 
-        {/* Right-Side Column Below Grid: Live Countdown Timer Near Half Screen + Heart Likes */}
+        {/* Right-Side Column Below Grid: Live Timer + Rotating Music Disc Pill + Full-Height Heart Tap Zone */}
         <div
-          className={`flex flex-col items-end shrink-0 self-stretch gap-1.5 ${
-            liveTimer ? 'justify-between pt-0.5' : 'justify-end'
+          className={`flex flex-col items-end shrink-0 self-stretch gap-1.5 overflow-visible ${
+            liveTimer || liveMusic ? 'justify-between pt-0.5' : 'justify-end'
           }`}
         >
-          {liveTimer && (
-            <LiveCountdownTimerPill
-              timer={liveTimer}
-              canEdit={isHost}
-              compact={isKeyboardOpen}
-              onTapTimer={isHost ? onOpenTimerMenu : undefined}
-              onDismiss={isHost ? onDismissFinishedTimer : undefined}
-            />
+          {(liveTimer || liveMusic) && (
+            <div className="flex flex-col items-end gap-1.5">
+              {liveTimer && (
+                <LiveCountdownTimerPill
+                  timer={liveTimer}
+                  canEdit={isHost}
+                  compact={isKeyboardOpen}
+                  onTapTimer={isHost ? onOpenTimerMenu : undefined}
+                  onDismiss={isHost ? onDismissFinishedTimer : undefined}
+                />
+              )}
+              {liveMusic && (
+                <LiveMusicDiscPill
+                  music={liveMusic}
+                  canEdit={isHost}
+                  compact={isKeyboardOpen}
+                  onTapMusic={isHost ? onTapMusic : undefined}
+                />
+              )}
+            </div>
           )}
 
           <button
             type="button"
             onClick={onTapHeart}
             aria-label="Tap right side to send heart like"
-            className={`relative w-16 shrink-0 flex items-end justify-end cursor-pointer bg-transparent focus:outline-none ${
-              isKeyboardOpen ? 'h-12' : liveTimer ? 'h-20' : 'h-28'
+            className={`relative w-16 sm:w-20 flex-1 shrink-0 flex items-end justify-end cursor-pointer bg-transparent focus:outline-none overflow-visible ${
+              isKeyboardOpen ? 'min-h-[48px]' : 'min-h-[96px]'
             }`}
           >
-            {floatingHearts.map((fh) => (
-              <span
-                key={fh.id}
-                style={{ '--heart-drift': `${fh.drift}px` } as Record<string, string>}
-                className="hiraya-float-heart pointer-events-none absolute bottom-1 right-2 text-[#C084FC] drop-shadow-[0_0_8px_rgba(192,132,252,0.85)]"
-              >
-                <Heart size={fh.size} className="fill-[#A855F7] text-[#F5D0FE]" />
-              </span>
-            ))}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-1 h-full overflow-visible"
+            >
+              {floatingHearts.map((fh) => (
+                <span
+                  key={fh.id}
+                  style={{ '--heart-drift': `${fh.drift}px` } as Record<string, string>}
+                  className="hiraya-float-heart pointer-events-none absolute bottom-0 right-2 text-[#C084FC] drop-shadow-[0_0_8px_rgba(192,132,252,0.85)]"
+                >
+                  <Heart size={fh.size} className="fill-[#A855F7] text-[#F5D0FE]" />
+                </span>
+              ))}
+            </div>
           </button>
         </div>
       </div>

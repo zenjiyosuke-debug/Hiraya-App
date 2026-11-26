@@ -356,8 +356,8 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                 height: 'min(48cqh, calc(76cqw / 2.7))',
               }
             : {
-                width: 'min(88cqw, calc(min(var(--hiraya-grid-h, 48vh), 21dvh) * 2.7))',
-                height: 'min(var(--hiraya-grid-h, 48vh), 21dvh, calc(88cqw / 2.7))',
+                width: 'min(88cqw, calc(min(var(--hiraya-grid-h, 48vh), calc(var(--hiraya-stage-h, 100dvh) * 0.21)) * 2.7))',
+                height: 'min(var(--hiraya-grid-h, 48vh), calc(var(--hiraya-stage-h, 100dvh) * 0.21), calc(88cqw / 2.7))',
               }
           : isLandscape
             ? {
@@ -402,18 +402,18 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               );
             }
           }}
-          className={`relative rounded-md overflow-hidden bg-[#150633] min-w-0 min-h-0 w-full h-full cursor-pointer select-none touch-manipulation [contain:layout_paint] ${
+          className={`relative rounded-md overflow-hidden bg-[#150633]/42 min-w-0 min-h-0 w-full h-full cursor-pointer select-none touch-manipulation [contain:layout_paint] ${
             isHostSpeaking
-              ? 'ring-1 ring-inset ring-[#34D399]/85'
+              ? 'ring-1 ring-inset ring-[#34D399]/75'
               : isZoomedSelf
                 ? 'ring-1 ring-inset ring-[#C084FC]/80'
-                : ''
+                : 'ring-1 ring-inset ring-white/10'
           }`}
         >
-          {/* Crisp Stage Backdrop When Host Camera Is Off */}
+          {/* Soft Translucent Backdrop When Host Camera Is Off */}
           {(!hostHasVideo || !hostVideoTrack) && (
-            <div className={`absolute inset-0 ${backdropGradient}`}>
-              <div className="absolute inset-0 bg-[#0D0322]/40 pointer-events-none" />
+            <div className={`absolute inset-0 opacity-40 ${backdropGradient}`}>
+              <div className="absolute inset-0 bg-[#0D0322]/25 pointer-events-none" />
             </div>
           )}
 
@@ -453,7 +453,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
           {!isThreeSlot && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-15 bg-[radial-gradient(ellipse_112%_96%_at_50%_45%,transparent_62%,rgba(9,2,26,0.45)_100%)]"
+              className="pointer-events-none absolute inset-0 z-15 bg-[radial-gradient(ellipse_112%_96%_at_50%_45%,transparent_64%,rgba(9,2,26,0.28)_100%)]"
             />
           )}
 
@@ -528,8 +528,8 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                     isThreeSlot && !isZoomedSelf ? 'w-4 h-4' : 'w-5 h-5'
                   } rounded-full flex items-center justify-center ${
                     hostHasVideo
-                      ? 'bg-[#07271A]/85 text-[#34D399]'
-                      : 'bg-black/55 text-[#C4B5FD]'
+                      ? 'bg-[#07271A]/65 text-[#34D399]'
+                      : 'bg-black/50 text-[#C4B5FD]'
                   }`}
                 >
                   {hostHasVideo ? (
@@ -573,8 +573,8 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                 !isHostMicOn
                   ? 'bg-rose-500/80 text-white'
                   : isHostSpeaking
-                    ? 'bg-[#10B981]/90 text-[#041D13]'
-                    : 'bg-black/60 text-[#E9D5FF]'
+                    ? 'bg-[#10B981]/70 text-[#041D13]'
+                    : 'bg-black/55 text-[#E9D5FF]'
               }`}
             >
               {isHostMicOn ? <Mic size={10} /> : <MicOff size={10} />}
@@ -637,14 +637,14 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                     );
                   }
                 }}
-                className={`relative rounded-md overflow-hidden flex flex-col items-center justify-center p-1 cursor-pointer select-none touch-manipulation min-w-0 min-h-0 w-full h-full bg-[#150633] [contain:layout_paint] ${
+                className={`relative rounded-md overflow-hidden flex flex-col items-center justify-center p-1 cursor-pointer select-none touch-manipulation min-w-0 min-h-0 w-full h-full bg-[#150633]/42 [contain:layout_paint] ${
                   isSpeaking
-                    ? 'ring-1 ring-inset ring-[#34D399]/85'
+                    ? 'ring-1 ring-inset ring-[#34D399]/75'
                     : isZoomedSelf
                       ? 'ring-1 ring-inset ring-[#C084FC]/80'
                       : isMe
                         ? 'ring-1 ring-inset ring-[#F4D06F]/55'
-                        : ''
+                        : 'ring-1 ring-inset ring-white/10'
                 }`}
               >
                 {isCamActive && videoTrack ? (
@@ -658,7 +658,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                   </div>
                 ) : (
                   <>
-                    <div className="absolute inset-0 bg-[#150633] pointer-events-none" />
+                    <div className="absolute inset-0 bg-[#150633]/35 pointer-events-none" />
                     <img
                       src={seatAvatar}
                       alt={seat.displayName}
@@ -673,14 +673,14 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                               : 'w-12 h-12 sm:w-14 sm:h-14'
                       } ${
                         isSpeaking
-                          ? 'ring-2 ring-[#34D399]'
+                          ? 'ring-2 ring-[#34D399]/80'
                           : 'ring-1 ring-[#E879F9]/70'
                       }`}
                     />
                   </>
                 )}
                 {!isThreeSlot && (
-                  <div className="absolute inset-0 bg-[radial-gradient(ellipse_112%_96%_at_50%_45%,transparent_62%,rgba(9,2,26,0.45)_100%)] pointer-events-none" />
+                  <div className="absolute inset-0 bg-[radial-gradient(ellipse_112%_96%_at_50%_45%,transparent_64%,rgba(9,2,26,0.28)_100%)] pointer-events-none" />
                 )}
 
                 {seatIsReconnecting && (
@@ -714,8 +714,8 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                     <span
                       className={`w-4 h-4 rounded-full flex items-center justify-center ${
                         isCamActive
-                          ? 'bg-[#07271A]/85 text-[#34D399]'
-                          : 'bg-black/55 text-[#E9D5FF]'
+                          ? 'bg-[#07271A]/65 text-[#34D399]'
+                          : 'bg-black/50 text-[#E9D5FF]'
                       }`}
                       title={isCamActive ? 'Camera On' : 'Camera Off'}
                     >
@@ -769,8 +769,8 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                     !seat.isMicOn
                       ? 'bg-rose-500/80 text-white'
                       : isSpeaking
-                        ? 'bg-[#10B981]/90 text-[#041D13]'
-                        : 'bg-black/60 text-[#E879F9]'
+                        ? 'bg-[#10B981]/70 text-[#041D13]'
+                        : 'bg-black/55 text-[#E879F9]'
                   }`}
                 >
                   {seat.isMicOn ? <Mic size={9} /> : <MicOff size={9} />}
@@ -788,7 +788,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
             <div
               key={`guest-slot-${idx}`}
               data-seat-slot-box="true"
-              className="relative rounded-md overflow-hidden flex flex-col items-center justify-center p-1 select-none min-w-0 min-h-0 w-full h-full bg-[#150633] hover:bg-[#1D0944]"
+              className="relative rounded-md overflow-hidden flex flex-col items-center justify-center p-1 select-none min-w-0 min-h-0 w-full h-full bg-[#150633]/42 hover:bg-[#1D0944]/55 ring-1 ring-inset ring-white/10"
             >
               <span className="absolute top-1 left-1 z-10 min-w-[16px] h-4 px-1 rounded-full bg-black/38 text-[8.5px] font-bold text-[#C4B5FD] flex items-center justify-center tabular-nums">
                 {idx + 1}
@@ -870,7 +870,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
     >
       <div
         style={gridStyle}
-        className={`relative overflow-hidden bg-[#09021A] flex flex-wrap content-start mx-auto ${
+        className={`relative overflow-hidden bg-[#09021A]/25 flex flex-wrap content-start mx-auto ${
           isThreeSlot && !isZoomActive ? 'rounded-xl border border-white/10' : ''
         }`}
       >

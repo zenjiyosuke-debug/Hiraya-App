@@ -1019,7 +1019,7 @@ export function LiveSetupSheets({
                         (normalizedTabType === 'standard_live' ||
                         normalizedTabType === 'game_live'
                           ? 0
-                          : 2)
+                          : 4)
                   }
                   onClick={() => {
                     if (normalizedTabType === 'multi_guest') {
@@ -1070,7 +1070,7 @@ export function LiveSetupSheets({
               </div>
             </div>
 
-            <div className="grid grid-cols-6 gap-1">
+            <div className="grid grid-cols-5 gap-1">
               {normalizedTabType === 'multi_guest'
                 ? MULTI_GUEST_STAGE_PRESETS.map((preset) => (
                     <button

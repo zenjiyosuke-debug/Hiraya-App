@@ -393,100 +393,141 @@ export async function sendVirtualGift(params: {
 
   const txId = `gift_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const nowIso = new Date().toISOString();
+  const giftDiamonds = Math.max(1, Math.round(Number(params.gift.diamonds)));
+  const giftCreatorShare = Math.max(
+    1,
+    Math.min(giftDiamonds, Math.round(Number(params.gift.creatorShare)))
+  );
 
-  await runTransaction(db, async (tx) => {
-    const senderWalletRef = doc(db, 'wallets', params.sender.uid);
-    const receiverWalletRef = doc(db, 'wallets', params.receiverUid);
-    const senderSnap = await tx.get(senderWalletRef);
-    const receiverSnap = await tx.get(receiverWalletRef);
+  const executeGiftTx = async (receiverMode: 'update' | 'create') => {
+    await runTransaction(db, async (tx) => {
+      const senderWalletRef = doc(db, 'wallets', params.sender.uid);
+      const receiverWalletRef = doc(db, 'wallets', params.receiverUid);
+      // Only read sender's own wallet (always permitted by isOwner(uid)); never read receiverWalletRef
+      const senderSnap = await tx.get(senderWalletRef);
 
-    const senderData = senderSnap.exists()
-      ? senderSnap.data()
-      : {
-          uid: params.sender.uid,
-          diamondBalance: 0,
-          earningsDiamonds: 0,
-          totalRecharged: 0,
-          totalSpent: 0,
-        };
+      const senderData = senderSnap.exists()
+        ? senderSnap.data()
+        : {
+            uid: params.sender.uid,
+            diamondBalance: 0,
+            earningsDiamonds: 0,
+            totalRecharged: 0,
+            totalSpent: 0,
+          };
 
-    const currentBalance = Number(senderData.diamondBalance ?? 0);
-    if (currentBalance < params.gift.diamonds) {
-      throw new Error(
-        `Insufficient diamonds (${currentBalance} available, ${params.gift.diamonds} needed). Recharge via GCash in Wallet.`
+      const currentBalance = Math.max(
+        0,
+        Math.round(Number(senderData.diamondBalance ?? 0))
       );
-    }
+      if (currentBalance < giftDiamonds) {
+        throw new Error(
+          `Insufficient diamonds (${currentBalance} available, ${giftDiamonds} needed). Recharge via GCash in Wallet.`
+        );
+      }
 
-    tx.set(doc(db, 'giftTransactions', txId), {
-      id: txId,
-      senderUid: params.sender.uid,
-      senderName: params.sender.displayName.slice(0, 60),
-      receiverUid: params.receiverUid,
-      receiverName: params.receiverName.slice(0, 60),
-      roomId: params.roomId || '',
-      giftId: params.gift.id,
-      giftName: params.gift.name,
-      giftIcon: params.gift.icon,
-      diamondCost: params.gift.diamonds,
-      creatorShare: params.gift.creatorShare,
-      createdAtIso: nowIso,
-    });
+      tx.set(doc(db, 'giftTransactions', txId), {
+        id: txId,
+        senderUid: params.sender.uid,
+        senderName: params.sender.displayName.slice(0, 60),
+        receiverUid: params.receiverUid,
+        receiverName: params.receiverName.slice(0, 60),
+        roomId: params.roomId || '',
+        giftId: params.gift.id,
+        giftName: params.gift.name,
+        giftIcon: params.gift.icon,
+        diamondCost: giftDiamonds,
+        creatorShare: giftCreatorShare,
+        createdAtIso: nowIso,
+      });
 
-    tx.set(senderWalletRef, {
-      uid: params.sender.uid,
-      diamondBalance: currentBalance - params.gift.diamonds,
-      earningsDiamonds: Number(senderData.earningsDiamonds ?? 0),
-      totalRecharged: Number(senderData.totalRecharged ?? 0),
-      totalSpent: Number(senderData.totalSpent ?? 0) + params.gift.diamonds,
-      lastTxId: txId,
-      updatedAtIso: nowIso,
-    });
+      tx.set(senderWalletRef, {
+        uid: params.sender.uid,
+        diamondBalance: currentBalance - giftDiamonds,
+        earningsDiamonds: Math.max(
+          0,
+          Math.round(Number(senderData.earningsDiamonds ?? 0))
+        ),
+        totalRecharged: Math.max(
+          0,
+          Math.round(Number(senderData.totalRecharged ?? 0))
+        ),
+        totalSpent:
+          Math.max(0, Math.round(Number(senderData.totalSpent ?? 0))) +
+          giftDiamonds,
+        lastTxId: txId,
+        updatedAtIso: nowIso,
+      });
 
-    const rData = receiverSnap.exists()
-      ? receiverSnap.data()
-      : {
+      if (receiverMode === 'update') {
+        tx.update(receiverWalletRef, {
+          earningsDiamonds: increment(giftCreatorShare),
+          lastTxId: txId,
+          updatedAtIso: nowIso,
+        });
+      } else {
+        tx.set(receiverWalletRef, {
           uid: params.receiverUid,
           diamondBalance: 0,
-          earningsDiamonds: 0,
+          earningsDiamonds: giftCreatorShare,
           totalRecharged: 0,
           totalSpent: 0,
-        };
+          lastTxId: txId,
+          updatedAtIso: nowIso,
+        });
+      }
 
-    tx.set(receiverWalletRef, {
-      uid: params.receiverUid,
-      diamondBalance: Number(rData.diamondBalance ?? 0),
-      earningsDiamonds: Number(rData.earningsDiamonds ?? 0) + params.gift.creatorShare,
-      totalRecharged: Number(rData.totalRecharged ?? 0),
-      totalSpent: Number(rData.totalSpent ?? 0),
-      lastTxId: txId,
-      updatedAtIso: nowIso,
-    });
+      tx.set(doc(db, 'walletTransactions', `wt_out_${txId}`), {
+        id: `wt_out_${txId}`,
+        uid: params.sender.uid,
+        type: 'gift_sent',
+        amountDiamonds: -giftDiamonds,
+        title: `Sent ${params.gift.icon} ${params.gift.name} to ${params.receiverName}`.slice(
+          0,
+          160
+        ),
+        referenceId: txId,
+        createdAtIso: nowIso,
+      });
 
-    tx.set(doc(db, 'walletTransactions', `wt_out_${txId}`), {
-      id: `wt_out_${txId}`,
-      uid: params.sender.uid,
-      type: 'gift_sent',
-      amountDiamonds: -params.gift.diamonds,
-      title: `Sent ${params.gift.icon} ${params.gift.name} to ${params.receiverName}`,
-      referenceId: txId,
-      createdAtIso: nowIso,
+      tx.set(doc(db, 'walletTransactions', `wt_in_${txId}`), {
+        id: `wt_in_${txId}`,
+        uid: params.receiverUid,
+        type: 'gift_received',
+        amountDiamonds: giftCreatorShare,
+        title: `Received ${params.gift.icon} ${params.gift.name} from ${params.sender.displayName}`.slice(
+          0,
+          160
+        ),
+        referenceId: txId,
+        createdAtIso: nowIso,
+      });
     });
+  };
 
-    tx.set(doc(db, 'walletTransactions', `wt_in_${txId}`), {
-      id: `wt_in_${txId}`,
-      uid: params.receiverUid,
-      type: 'gift_received',
-      amountDiamonds: params.gift.creatorShare,
-      title: `Received ${params.gift.icon} ${params.gift.name} from ${params.sender.displayName}`,
-      referenceId: txId,
-      createdAtIso: nowIso,
-    });
-  });
+  try {
+    await executeGiftTx('update');
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (
+      code === 'not-found' ||
+      code.endsWith('/not-found') ||
+      msg.includes('no document to update')
+    ) {
+      await executeGiftTx('create');
+    } else {
+      throw err;
+    }
+  }
 
   // Update room score, chat toast, PK score & recipient alert cleanly outside wallet lock
   if (params.roomId) {
     updateDoc(doc(db, 'liveRooms', params.roomId), {
-      diamondScore: increment(params.gift.diamonds),
+      diamondScore: increment(giftDiamonds),
       updatedAt: serverTimestamp(),
     }).catch(() => {});
 
@@ -495,12 +536,15 @@ export async function sendVirtualGift(params: {
       senderUid: params.sender.uid,
       senderName: params.sender.displayName.slice(0, 60),
       senderRole: params.sender.familyRole,
-      text: `sent ${params.gift.icon} ${params.gift.name} (+${params.gift.diamonds}💎) to ${params.receiverName}!`,
+      text: `sent ${params.gift.icon} ${params.gift.name} (+${giftDiamonds}💎) to ${params.receiverName}!`.slice(
+        0,
+        400
+      ),
       type: 'gift',
       giftId: params.gift.id,
       giftName: params.gift.name,
       giftIcon: params.gift.icon,
-      giftDiamonds: params.gift.diamonds,
+      giftDiamonds: giftDiamonds,
       giftTxId: txId,
       receiverName: params.receiverName.slice(0, 60),
       createdAt: serverTimestamp(),

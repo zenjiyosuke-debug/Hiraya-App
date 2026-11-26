@@ -13,6 +13,7 @@ import {
   Columns2,
   Copy,
   Crown,
+  Disc3,
   Eye,
   EyeOff,
   Globe,
@@ -29,11 +30,14 @@ import {
   Pause,
   Play,
   Plus,
+  Repeat,
   RotateCcw,
   Search,
   Settings,
   Share2,
   ShieldCheck,
+  SkipBack,
+  SkipForward,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -43,6 +47,7 @@ import {
   Timer,
   Trash2,
   Unlock,
+  Upload,
   UserMinus,
   UserPlus,
   Users,
@@ -88,10 +93,15 @@ import {
   type StickerCategoryId,
   type StudioAppliedSettings,
 } from '../liveSetupTypes';
-import { LIVE_AMBIENT_TRACKS, type LiveAmbientTrack } from '../../../utils/liveSound';
+import {
+  LIVE_AMBIENT_TRACKS,
+  type LiveAmbientTrack,
+  type LivePhoneMusicSnapshot,
+} from '../../../utils/liveSound';
 
 export type ThreeLineMenuTab =
   | 'hub'
+  | 'music'
   | 'timer'
   | 'guests'
   | 'make_admin'
@@ -165,6 +175,18 @@ interface ThreeLineMenuSheetProps {
   onStartTimer?: (durationSec: number, label: string) => void;
   onPauseResumeTimer?: () => void;
   onClearTimer?: () => void;
+  phoneMusic?: LivePhoneMusicSnapshot;
+  onPickPhoneMusicFiles?: (files: FileList) => void;
+  onPlayPhoneMusicTrack?: (trackId: string) => void;
+  onTogglePhoneMusicPlayPause?: () => void;
+  onNextPhoneMusicTrack?: () => void;
+  onPrevPhoneMusicTrack?: () => void;
+  onSeekPhoneMusic?: (seconds: number) => void;
+  onChangePhoneMusicVolume?: (volume: number) => void;
+  onTogglePhoneMusicLoop?: () => void;
+  onRemovePhoneMusicTrack?: (trackId: string) => void;
+  onStopPhoneMusic?: () => void;
+  onTogglePhoneMusicMonitor?: () => void;
 }
 
 export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
@@ -222,6 +244,18 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   onStartTimer,
   onPauseResumeTimer,
   onClearTimer,
+  phoneMusic,
+  onPickPhoneMusicFiles,
+  onPlayPhoneMusicTrack,
+  onTogglePhoneMusicPlayPause,
+  onNextPhoneMusicTrack,
+  onPrevPhoneMusicTrack,
+  onSeekPhoneMusic,
+  onChangePhoneMusicVolume,
+  onTogglePhoneMusicLoop,
+  onRemovePhoneMusicTrack,
+  onStopPhoneMusic,
+  onTogglePhoneMusicMonitor,
 }: ThreeLineMenuSheetProps) {
   const [tab, setTab] = useState<ThreeLineMenuTab>(initialTab);
   const [adminSearch, setAdminSearch] = useState('');
@@ -252,10 +286,11 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   const [copiedLink, setCopiedLink] = useState(false);
 
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
+  const musicFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (open) {
-      setTab(initialTab);
+      setTab(initialTab === 'music' && !isHost ? 'hub' : initialTab);
       setAdminSearch('');
       setPendingShrinkPreset(null);
       setDraftTitle(room.title);
@@ -263,7 +298,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
       setDraftAccessMode(room.accessMode === 'private' ? 'private' : 'public');
       setSettingsMsg(null);
     }
-  }, [open, initialTab, room.title, room.category, room.accessMode]);
+  }, [open, initialTab, isHost, room.title, room.category, room.accessMode]);
 
   const adminCandidates = useMemo(() => {
     const map = new Map<
@@ -520,8 +555,20 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
     Math.min(12, timerHoursInput) * 3600 + Math.min(59, timerMinutesInput) * 60
   );
 
+  const formatTrackTime = (totalSeconds: number) => {
+    const safe = Math.max(0, Math.floor(totalSeconds));
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+
+  const hasMusicPlaying = Boolean(
+    phoneMusic?.isPlaying || phoneMusic?.activeTrackId || activeMusicId
+  );
+
   const titleByTab: Record<ThreeLineMenuTab, string> = {
-    hub: 'Live Menu & Controls',
+    hub: 'Live Controls',
+    music: 'Live Music Player',
     timer: 'Live Countdown Timer',
     guests: `Guests & Requests (${seats.length}/${room.maxSeats})`,
     make_admin: `Make Admin (${(room.adminIds ?? []).length})`,
@@ -541,14 +588,16 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
       aria-modal="true"
       aria-label="HIRAYA Live Menu"
       onClick={onClose}
-      className="fixed inset-0 z-[70] bg-black/72 flex items-end justify-center p-0 sm:p-3 animate-[fadeIn_160ms_ease-out]"
+      className="fixed inset-0 z-[70] bg-black/58 flex items-end justify-center p-0 sm:p-3 animate-[fadeIn_160ms_ease-out]"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[520px] rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-[#210A4D] via-[#130530] to-[#090218] border-t sm:border border-[#C084FC]/55 shadow-[0_-18px_50px_rgba(124,58,237,0.5)] overflow-hidden flex flex-col max-h-[82vh]"
+        className={`w-full max-w-[500px] rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-[#210A4D]/96 via-[#130530]/96 to-[#090218]/98 backdrop-blur-md border-t sm:border border-[#C084FC]/50 shadow-[0_-14px_40px_rgba(124,58,237,0.42)] overflow-hidden flex flex-col ${
+          tab === 'hub' ? 'max-h-[48vh]' : 'max-h-[56vh]'
+        }`}
       >
-        {/* Top Sheet Header */}
-        <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+        {/* Compact Top Sheet Header */}
+        <div className="px-3.5 py-2 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             {tab !== 'hub' && (
               <button
@@ -558,12 +607,12 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   setPendingShrinkPreset(null);
                 }}
                 aria-label="Back to Live Menu"
-                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#F5D0FE] flex items-center justify-center cursor-pointer shrink-0"
+                className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-[#F5D0FE] flex items-center justify-center cursor-pointer shrink-0"
               >
-                <ArrowLeft size={14} />
+                <ArrowLeft size={13} />
               </button>
             )}
-            <h3 className="text-xs font-extrabold text-[#FFF7D6] truncate">
+            <h3 className="text-[11.5px] font-extrabold text-[#FFF7D6] truncate">
               {titleByTab[tab]}
             </h3>
           </div>
@@ -572,38 +621,38 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
             type="button"
             onClick={onClose}
             aria-label="Close Live Menu"
-            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
+            className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
           >
-            <X size={14} />
+            <X size={13} />
           </button>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5">
+        {/* Compact Scrollable Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 no-scrollbar">
           {tab === 'hub' && (
-            <div className="space-y-3">
-              {/* Category 1: Audio & Camera */}
-              <div className="rounded-2xl bg-[#100428]/90 border border-[#7C3AED]/30 p-2.5 space-y-2">
-                <p className="px-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
-                  Audio &amp; Camera
+            <div className="space-y-2">
+              {/* Group 1: Audio & Stage */}
+              <div className="rounded-2xl bg-[#100428]/85 border border-[#7C3AED]/28 p-2 space-y-1.5">
+                <p className="px-1 text-[8.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
+                  Audio &amp; Stage
                 </p>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-4 gap-1.5">
                   <button
                     type="button"
                     disabled={!canBroadcastMedia}
                     onClick={onToggleMic}
-                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors ${
+                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 transition-colors ${
                       isMicEnabled && canBroadcastMedia
-                        ? 'bg-[#072B1C]/85 border-[#34D399]/60 text-[#6EE7B7]'
-                        : 'bg-[#170738] border-[#7C3AED]/45 text-white'
+                        ? 'bg-[#072B1C]/75 border-[#34D399]/50 text-[#6EE7B7]'
+                        : 'bg-[#170738] border-[#7C3AED]/40 text-white'
                     }`}
                   >
                     {isMicEnabled && canBroadcastMedia ? (
-                      <Mic size={16} />
+                      <Mic size={14} />
                     ) : (
-                      <MicOff size={16} className="text-[#FDA4AF]" />
+                      <MicOff size={14} className="text-[#FDA4AF]" />
                     )}
-                    <span className="text-[10px] font-bold">
+                    <span className="text-[9.5px] font-bold leading-tight">
                       {isMicEnabled && canBroadcastMedia ? 'Mic On' : 'Mic Off'}
                     </span>
                   </button>
@@ -612,18 +661,18 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     type="button"
                     disabled={!canBroadcastMedia || !isCameraCapable}
                     onClick={onToggleCamera}
-                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors ${
+                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 transition-colors ${
                       isCameraEnabled && canBroadcastMedia
-                        ? 'bg-[#072B1C]/85 border-[#34D399]/60 text-[#6EE7B7]'
-                        : 'bg-[#170738] border-[#7C3AED]/45 text-white'
+                        ? 'bg-[#072B1C]/75 border-[#34D399]/50 text-[#6EE7B7]'
+                        : 'bg-[#170738] border-[#7C3AED]/40 text-white'
                     }`}
                   >
                     {isCameraEnabled && canBroadcastMedia ? (
-                      <Video size={16} />
+                      <Video size={14} />
                     ) : (
-                      <VideoOff size={16} className="text-[#FDA4AF]" />
+                      <VideoOff size={14} className="text-[#FDA4AF]" />
                     )}
-                    <span className="text-[10px] font-bold">
+                    <span className="text-[9.5px] font-bold leading-tight">
                       {isCameraEnabled && canBroadcastMedia ? 'Cam On' : 'Cam Off'}
                     </span>
                   </button>
@@ -632,56 +681,48 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     type="button"
                     disabled={!canBroadcastMedia || !isCameraCapable || flippingCamera}
                     onClick={onFlipCamera}
-                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors"
+                    className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 transition-colors"
                   >
-                    <SwitchCamera size={16} className="text-[#F4D06F]" />
-                    <span className="text-[10px] font-bold">Flip Cam</span>
+                    <SwitchCamera size={14} className="text-[#F4D06F]" />
+                    <span className="text-[9.5px] font-bold leading-tight">Flip Cam</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={onToggleSpeaker}
-                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                       isSpeakerMuted
-                        ? 'bg-[#360E20] border-[#F43F5E]/60 text-[#FDA4AF]'
-                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                        ? 'bg-[#360E20] border-[#F43F5E]/55 text-[#FDA4AF]'
+                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
                     }`}
                   >
-                    {isSpeakerMuted ? <VolumeX size={16} /> : <Volume2 size={16} className="text-[#34D399]" />}
-                    <span className="text-[10px] font-bold">
-                      {isSpeakerMuted ? 'Spk Muted' : 'Speaker'}
+                    {isSpeakerMuted ? <VolumeX size={14} /> : <Volume2 size={14} className="text-[#34D399]" />}
+                    <span className="text-[9.5px] font-bold leading-tight">
+                      {isSpeakerMuted ? 'Muted' : 'Speaker'}
                     </span>
                   </button>
-                </div>
-              </div>
 
-              {/* Category 2: Stage & Guests */}
-              <div className="rounded-2xl bg-[#100428]/90 border border-[#7C3AED]/30 p-2.5 space-y-2">
-                <p className="px-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
-                  Stage &amp; Guests
-                </p>
-                <div className="grid grid-cols-4 gap-2">
                   <button
                     type="button"
                     onClick={() => setTab('guests')}
-                    className="relative py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                    className="relative py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
                   >
                     {isHost && seatRequests.length > 0 && (
-                      <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#EC4899] text-[9px] font-extrabold text-white flex items-center justify-center">
+                      <span className="absolute top-1 right-1 min-w-[14px] h-3.5 px-1 rounded-full bg-[#EC4899] text-[8.5px] font-extrabold text-white flex items-center justify-center">
                         {seatRequests.length}
                       </span>
                     )}
-                    <Users size={16} className="text-[#C084FC]" />
-                    <span className="text-[10px] font-bold">Guests</span>
+                    <Users size={14} className="text-[#C084FC]" />
+                    <span className="text-[9.5px] font-bold leading-tight">Guests</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setTab('seats')}
-                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                    className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
                   >
-                    <Grid2x2 size={16} className="text-[#F4D06F]" />
-                    <span className="text-[10px] font-bold">Seat Adjust</span>
+                    <Grid2x2 size={14} className="text-[#F4D06F]" />
+                    <span className="text-[9.5px] font-bold leading-tight">Seat Adjust</span>
                   </button>
 
                   {isHost && (
@@ -691,10 +732,10 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         onClose();
                         onOpenInviteModal();
                       }}
-                      className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                      className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
                     >
-                      <UserPlus size={16} className="text-[#34D399]" />
-                      <span className="text-[10px] font-bold">Invite</span>
+                      <UserPlus size={14} className="text-[#34D399]" />
+                      <span className="text-[9.5px] font-bold leading-tight">Invite</span>
                     </button>
                   )}
 
@@ -702,95 +743,111 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     <button
                       type="button"
                       onClick={() => setTab('make_admin')}
-                      className="relative py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#F4D06F]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                      className="relative py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#F4D06F]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
                     >
                       {(room.adminIds?.length ?? 0) > 0 && (
-                        <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-[#F4D06F] flex items-center justify-center">
+                        <span className="absolute top-1 right-1 min-w-[14px] h-3.5 px-1 rounded-full bg-[#7C3AED] text-[8.5px] font-extrabold text-[#F4D06F] flex items-center justify-center">
                           {room.adminIds?.length}
                         </span>
                       )}
-                      <ShieldCheck size={16} className="text-[#F4D06F]" />
-                      <span className="text-[10px] font-bold">Make Admin</span>
+                      <ShieldCheck size={14} className="text-[#F4D06F]" />
+                      <span className="text-[9.5px] font-bold leading-tight">Admin</span>
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Category 3: Studio Look & Effects */}
-              <div className="rounded-2xl bg-[#100428]/90 border border-[#7C3AED]/30 p-2.5 space-y-2">
-                <p className="px-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
-                  Studio Look &amp; Effects
+              {/* Group 2: Studio, Music & Tools */}
+              <div className="rounded-2xl bg-[#100428]/85 border border-[#7C3AED]/28 p-2 space-y-1.5">
+                <p className="px-1 text-[8.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
+                  Studio, Music &amp; Tools
                 </p>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-4 gap-1.5">
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={() => setTab('music')}
+                      className={`relative py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                        hasMusicPlaying
+                          ? 'bg-[#2C105B] border-[#E879F9]/70 text-white'
+                          : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
+                      }`}
+                    >
+                      {hasMusicPlaying && (
+                        <span
+                          className={`absolute top-1 right-1 w-2 h-2 rounded-full ${
+                            phoneMusic?.isPlaying || activeMusicId
+                              ? 'bg-[#34D399] animate-pulse'
+                              : 'bg-[#FBBF24]'
+                          }`}
+                        />
+                      )}
+                      <Music size={14} className="text-[#E879F9]" />
+                      <span className="text-[9.5px] font-bold leading-tight">Music</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => setTab('background')}
-                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                    className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
                   >
-                    <ImageIcon size={16} className="text-[#A78BFA]" />
-                    <span className="text-[10px] font-bold">Background</span>
+                    <ImageIcon size={14} className="text-[#A78BFA]" />
+                    <span className="text-[9.5px] font-bold leading-tight">Backdrop</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setTab('filter')}
-                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                       beautyConfig.enabled
                         ? 'bg-[#2C105B] border-[#F4D06F]/55 text-white'
-                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
                     }`}
                   >
-                    <Sparkles size={16} className="text-[#F4D06F]" />
-                    <span className="text-[10px] font-bold">Filter</span>
+                    <Sparkles size={14} className="text-[#F4D06F]" />
+                    <span className="text-[9.5px] font-bold leading-tight">Filter</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setTab('effects')}
-                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                       effectConfig.enabled && effectConfig.id !== 'none'
                         ? 'bg-[#2C105B] border-[#E879F9]/60 text-white'
-                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
                     }`}
                   >
-                    <Wand2 size={16} className="text-[#E879F9]" />
-                    <span className="text-[10px] font-bold">Effects</span>
+                    <Wand2 size={14} className="text-[#E879F9]" />
+                    <span className="text-[9.5px] font-bold leading-tight">Effects</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setTab('sticker')}
-                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                       stickerConfig.enabled && stickerConfig.id
                         ? 'bg-[#2C105B] border-[#F472B6]/60 text-white'
-                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
                     }`}
                   >
-                    <Sticker size={16} className="text-[#F472B6]" />
-                    <span className="text-[10px] font-bold">Sticker</span>
+                    <Sticker size={14} className="text-[#F472B6]" />
+                    <span className="text-[9.5px] font-bold leading-tight">Sticker</span>
                   </button>
-                </div>
-              </div>
 
-              {/* Category 4: Room Tools & Timer */}
-              <div className="rounded-2xl bg-[#100428]/90 border border-[#7C3AED]/30 p-2.5 space-y-2">
-                <p className="px-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
-                  Room Tools &amp; Timer
-                </p>
-                <div className="grid grid-cols-4 gap-2">
                   {isHost && (
                     <button
                       type="button"
                       onClick={() => setTab('timer')}
-                      className={`relative py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                      className={`relative py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                         liveTimer
                           ? 'bg-[#2C105B] border-[#F4D06F]/65 text-white'
-                          : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                          : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
                       }`}
                     >
                       {liveTimer && (
                         <span
-                          className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${
+                          className={`absolute top-1 right-1 w-2 h-2 rounded-full ${
                             liveTimer.status === 'running'
                               ? 'bg-[#34D399] animate-pulse'
                               : liveTimer.status === 'paused'
@@ -799,8 +856,8 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           }`}
                         />
                       )}
-                      <Timer size={16} className="text-[#F4D06F]" />
-                      <span className="text-[10px] font-bold">Timer</span>
+                      <Timer size={14} className="text-[#F4D06F]" />
+                      <span className="text-[9.5px] font-bold leading-tight">Timer</span>
                     </button>
                   )}
 
@@ -811,78 +868,331 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         onClose();
                         onOpenPkModal();
                       }}
-                      className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                      className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
                     >
-                      <Swords size={16} className="text-[#F4D06F]" />
-                      <span className="text-[10px] font-bold">PK Battle</span>
+                      <Swords size={14} className="text-[#F4D06F]" />
+                      <span className="text-[9.5px] font-bold leading-tight">PK Battle</span>
                     </button>
                   )}
 
                   <button
                     type="button"
                     onClick={() => void handleCopyShareLink()}
-                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                    className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
                   >
                     {copiedLink ? (
-                      <Check size={16} className="text-[#34D399]" />
+                      <Check size={14} className="text-[#34D399]" />
                     ) : (
-                      <Share2 size={16} className="text-[#38BDF8]" />
+                      <Share2 size={14} className="text-[#38BDF8]" />
                     )}
-                    <span className="text-[10px] font-bold">
-                      {copiedLink ? 'Copied' : 'Share LIVE'}
+                    <span className="text-[9.5px] font-bold leading-tight">
+                      {copiedLink ? 'Copied' : 'Share'}
                     </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setTab('settings')}
-                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Settings size={16} className="text-[#C4B5FD]" />
-                    <span className="text-[10px] font-bold">Settings</span>
                   </button>
                 </div>
               </div>
 
-              {/* Category 5: Info & View */}
-              <div className="rounded-2xl bg-[#100428]/90 border border-[#7C3AED]/30 p-2.5 space-y-2">
-                <p className="px-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
-                  Info &amp; View
+              {/* Group 3: Room Settings & View */}
+              <div className="grid grid-cols-4 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTab('settings')}
+                  className="py-1.5 px-1 rounded-xl bg-[#100428]/90 hover:bg-[#240B56] border border-[#7C3AED]/35 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+                >
+                  <Settings size={14} className="text-[#C4B5FD]" />
+                  <span className="text-[9.5px] font-bold leading-tight">Settings</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('multi_guest')}
+                  className="py-1.5 px-1 rounded-xl bg-[#100428]/90 hover:bg-[#240B56] border border-[#7C3AED]/35 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+                >
+                  <Crown size={14} className="text-[#F4D06F]" />
+                  <span className="text-[9.5px] font-bold leading-tight">Stage</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('live_info')}
+                  className="py-1.5 px-1 rounded-xl bg-[#100428]/90 hover:bg-[#240B56] border border-[#7C3AED]/35 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+                >
+                  <Info size={14} className="text-[#93C5FD]" />
+                  <span className="text-[9.5px] font-bold leading-tight">Info</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onMinimize();
+                  }}
+                  className="py-1.5 px-1 rounded-xl bg-[#100428]/90 hover:bg-[#240B56] border border-[#7C3AED]/35 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+                >
+                  <Minimize2 size={14} className="text-[#F4D06F]" />
+                  <span className="text-[9.5px] font-bold leading-tight">Minimize</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* SUB-PANEL: PHONE MUSIC PLAYER + ROOM BGM (HOST ONLY) */}
+          {tab === 'music' && (
+            <div className="space-y-2.5">
+              <input
+                ref={musicFileInputRef}
+                type="file"
+                accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac"
+                multiple
+                onChange={(e) => {
+                  const files = e.target.files;
+                  if (isHost && files && files.length > 0) {
+                    onPickPhoneMusicFiles?.(files);
+                  }
+                  e.target.value = '';
+                }}
+                className="hidden"
+              />
+
+              {isHost ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => musicFileInputRef.current?.click()}
+                    className="w-full h-9 rounded-xl bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#EC4899] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_6px_18px_rgba(168,85,247,0.35)]"
+                  >
+                    <Upload size={14} />
+                    <span>Add &amp; Save Music from Phone</span>
+                  </button>
+
+              {phoneMusic?.activeTrackId && (
+                <div className="rounded-2xl bg-[#18073B] border border-[#E879F9]/55 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div
+                        className={`w-8 h-8 rounded-full bg-gradient-to-br from-[#2E1065] to-[#0A031C] border border-[#F4D06F]/60 flex items-center justify-center shrink-0 ${
+                          phoneMusic.isPlaying ? 'animate-[spin_3.2s_linear_infinite]' : ''
+                        }`}
+                      >
+                        <Disc3 size={16} className="text-[#F4D06F]" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-[#FFF7D6] truncate">
+                          {phoneMusic.activeTitle}
+                        </p>
+                        <p className="text-[9.5px] font-semibold text-[#6EE7B7]">
+                          {phoneMusic.isPlaying ? 'Playing live in room' : 'Paused'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onStopPhoneMusic?.()}
+                      aria-label="Stop music"
+                      className="px-2 py-1 rounded-lg bg-[#3A0C18] border border-[#F43F5E]/40 text-[10px] font-bold text-[#FDA4AF] cursor-pointer shrink-0"
+                    >
+                      Stop
+                    </button>
+                  </div>
+
+                  {/* Progress Seek Bar */}
+                  <div className="space-y-1">
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(1, Math.floor(phoneMusic.durationSec || 1))}
+                      value={Math.min(
+                        Math.max(0, Math.floor(phoneMusic.currentTimeSec)),
+                        Math.max(1, Math.floor(phoneMusic.durationSec || 1))
+                      )}
+                      onChange={(e) => onSeekPhoneMusic?.(Number(e.target.value))}
+                      aria-label="Seek music progress"
+                      className="w-full accent-[#E879F9] cursor-pointer h-1.5"
+                    />
+                    <div className="flex items-center justify-between text-[9.5px] font-bold text-[#C4B5FD] tabular-nums">
+                      <span>{formatTrackTime(phoneMusic.currentTimeSec)}</span>
+                      <span>
+                        {phoneMusic.durationSec > 0
+                          ? formatTrackTime(phoneMusic.durationSec)
+                          : '--:--'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Transport Controls */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onPrevPhoneMusicTrack?.()}
+                        aria-label="Previous song"
+                        className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <SkipBack size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onTogglePhoneMusicPlayPause?.()}
+                        aria-label={phoneMusic.isPlaying ? 'Pause music' : 'Play music'}
+                        className="w-9 h-9 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white flex items-center justify-center cursor-pointer shadow-md"
+                      >
+                        {phoneMusic.isPlaying ? <Pause size={15} /> : <Play size={15} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNextPhoneMusicTrack?.()}
+                        aria-label="Next song"
+                        className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <SkipForward size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onTogglePhoneMusicLoop?.()}
+                        aria-label="Toggle loop"
+                        className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer ${
+                          phoneMusic.loop
+                            ? 'bg-[#7C3AED]/55 border-[#F4D06F]/70 text-[#F4D06F]'
+                            : 'bg-white/10 border-transparent text-[#C4B5FD]'
+                        }`}
+                      >
+                        <Repeat size={13} />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 min-w-[96px] max-w-[120px]">
+                      <Volume2 size={13} className="text-[#C4B5FD] shrink-0" />
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round((phoneMusic.volume ?? 0.85) * 100)}
+                        onChange={(e) =>
+                          onChangePhoneMusicVolume?.(Number(e.target.value) / 100)
+                        }
+                        aria-label="Music volume"
+                        className="w-full accent-[#F4D06F] cursor-pointer h-1.5"
+                      />
+                    </div>
+                  </div>
+
+                  {(isHost || canBroadcastMedia) && onTogglePhoneMusicMonitor && (
+                    <button
+                      type="button"
+                      onClick={onTogglePhoneMusicMonitor}
+                      className={`w-full py-1.5 px-2.5 rounded-xl border text-[10px] font-bold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        phoneMusic.localMonitorMuted
+                          ? 'bg-[#2E1065]/80 border-[#F4D06F]/55 text-[#F4D06F]'
+                          : 'bg-[#12052C]/85 border-white/12 text-[#DDD6FE]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        {phoneMusic.localMonitorMuted ? (
+                          <VolumeX size={12} className="shrink-0 text-[#F4D06F]" />
+                        ) : (
+                          <Volume2 size={12} className="shrink-0 text-[#6EE7B7]" />
+                        )}
+                        <span className="truncate">
+                          {phoneMusic.localMonitorMuted
+                            ? 'Phone Speaker: Muted (Room still hears music)'
+                            : 'Phone Speaker: On (Earphones avoid mic echo)'}
+                        </span>
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-white/10 text-[9px] font-extrabold shrink-0">
+                        {phoneMusic.localMonitorMuted ? 'OFF' : 'ON'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Picked Phone Songs Queue (Saved across live modes) */}
+              {phoneMusic && phoneMusic.tracks.length > 0 && (
+                <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/40 p-2 space-y-1 max-h-32 overflow-y-auto">
+                  <div className="flex items-center justify-between px-1">
+                    <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
+                      Saved Songs ({phoneMusic.tracks.length})
+                    </p>
+                    <span className="text-[8.5px] font-semibold text-[#6EE7B7]">
+                      Saved for next live
+                    </span>
+                  </div>
+                  {phoneMusic.tracks.map((tr) => {
+                    const isActive = phoneMusic.activeTrackId === tr.id;
+                    return (
+                      <div
+                        key={tr.id}
+                        className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl border ${
+                          isActive
+                            ? 'bg-[#2B1059] border-[#E879F9]/60 text-white'
+                            : 'bg-[#140631] border-white/8 text-[#DDD6FE]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onPlayPhoneMusicTrack?.(tr.id)}
+                          className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
+                        >
+                          <Music
+                            size={12}
+                            className={isActive ? 'text-[#F4D06F] shrink-0' : 'text-[#C4B5FD] shrink-0'}
+                          />
+                          <span className="text-[11px] font-bold truncate">
+                            {tr.title}
+                          </span>
+                          {tr.durationSec > 0 && (
+                            <span className="text-[9.5px] text-[#C4B5FD] tabular-nums ml-auto shrink-0">
+                              {formatTrackTime(tr.durationSec)}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRemovePhoneMusicTrack?.(tr.id)}
+                          aria-label={`Remove ${tr.title}`}
+                          className="text-[#FDA4AF]/80 hover:text-[#FDA4AF] p-1 cursor-pointer shrink-0"
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Built-in Ambient Room Tracks */}
+              <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/35 p-2.5 space-y-1.5">
+                <p className="text-[10px] font-extrabold text-[#E879F9]">
+                  Built-in Ambient Music
                 </p>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTab('multi_guest')}
-                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Crown size={16} className="text-[#F4D06F]" />
-                    <span className="text-[10px] font-bold text-center leading-tight">
-                      Multi-Guest
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setTab('live_info')}
-                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Info size={16} className="text-[#93C5FD]" />
-                    <span className="text-[10px] font-bold">Live Info</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onMinimize();
-                    }}
-                    className="py-2.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Minimize2 size={16} className="text-[#F4D06F]" />
-                    <span className="text-[10px] font-bold">Minimize</span>
-                  </button>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {LIVE_AMBIENT_TRACKS.map((tr) => {
+                    const playing = activeMusicId === tr.id;
+                    return (
+                      <button
+                        key={tr.id}
+                        type="button"
+                        onClick={() => onToggleAmbientTrack(tr.id)}
+                        className={`py-1.5 px-2 rounded-xl text-[10px] font-bold border cursor-pointer truncate ${
+                          playing
+                            ? 'bg-[#7C3AED] border-[#F5D0FE] text-white'
+                            : 'bg-[#160738] border-white/10 text-[#DDD6FE]'
+                        }`}
+                      >
+                        {playing ? '❚❚ ' : '▶ '}
+                        {tr.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
+                </>
+              ) : (
+                <div className="rounded-xl bg-[#160738] border border-[#7C3AED]/40 px-3 py-2 text-[11px] text-[#DDD6FE] text-center">
+                  Only the Host can add, save, or control room music.
+                </div>
+              )}
             </div>
           )}
 
@@ -1745,7 +2055,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
             </div>
           )}
 
-          {/* SUB-PANEL: SEAT ADJUSTMENT (STRICT PRESETS 2, 4, 6, 8, 10, 12 + CONFIRM ON SHRINK) */}
+          {/* SUB-PANEL: SEAT ADJUSTMENT (PRESETS 4, 6, 8, 10, 12 + CONFIRM ON SHRINK) */}
           {tab === 'seats' && (
             <div className="space-y-3">
               <div className="rounded-2xl bg-[#1A083E] border border-[#C084FC]/35 p-3 space-y-1">

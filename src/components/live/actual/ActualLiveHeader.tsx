@@ -77,7 +77,7 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
   const overflowCount = Math.max(0, viewerCount - topThreeAvatars.length);
 
   return (
-    <header className="relative z-40 shrink-0 px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-1.5 bg-[#09021A]">
+    <header className="relative z-40 shrink-0 px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-1.5 bg-[#09021A]/68 backdrop-blur-sm">
       {/* Left: Compact Host Profile Capsule (Pic + Name + Verified + Duration + Follow) */}
       <div className="flex items-center gap-1.5 min-w-0 max-w-[54%] bg-[#13052E]/88 border border-[#C084FC]/30 rounded-full pl-1 pr-1.5 py-0.5">
         <button
