@@ -162,6 +162,8 @@ export const YouTubeCleanPlayer = memo(function YouTubeCleanPlayer({
   const seekCommitTimerRef = useRef<number | null>(null);
   const autoplayAttemptAtRef = useRef<number>(0);
   const autoplayMutedRetriedRef = useRef<boolean>(false);
+  const userMutedRef = useRef<boolean>(false);
+  const autoplayBlockedMuteRef = useRef<boolean>(false);
 
   const [isReady, setIsReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(() => syncedIsPlaying);
@@ -177,6 +179,7 @@ export const YouTubeCleanPlayer = memo(function YouTubeCleanPlayer({
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(85);
   const [isMuted, setIsMuted] = useState(false);
+  const [autoplayBlockedNotice, setAutoplayBlockedNotice] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
 
   const volumeRef = useRef(volume);
@@ -250,6 +253,8 @@ export const YouTubeCleanPlayer = memo(function YouTubeCleanPlayer({
     setIsEnded(false);
     setCurrentTime(initialTargetSec);
     setDuration(0);
+    setAutoplayBlockedNotice(false);
+    autoplayBlockedMuteRef.current = false;
     autoplayAttemptAtRef.current = initialSync.isPlaying ? Date.now() : 0;
     autoplayMutedRetriedRef.current = false;
 
@@ -276,6 +281,7 @@ export const YouTubeCleanPlayer = memo(function YouTubeCleanPlayer({
           height: '100%',
           playerVars: {
             autoplay: mountSync.isPlaying ? 1 : 0,
+            mute: userMutedRef.current ? 1 : 0,
             ...(startWholeSec >= 1 ? { start: startWholeSec } : {}),
             controls: 0,
             disablekb: 1,
@@ -306,11 +312,15 @@ export const YouTubeCleanPlayer = memo(function YouTubeCleanPlayer({
                 }
               }
               try {
-                event.target.setVolume(volumeRef.current);
-                if (isMutedRef.current) {
+                const targetVol = volumeRef.current > 0 ? volumeRef.current : 85;
+                event.target.setVolume(targetVol);
+                if (userMutedRef.current) {
                   event.target.mute();
                 } else {
                   event.target.unMute();
+                  setIsMuted(false);
+                  autoplayBlockedMuteRef.current = false;
+                  setAutoplayBlockedNotice(false);
                 }
                 const d = event.target.getDuration();
                 const hasDuration = Number.isFinite(d) && d > 0;
@@ -482,61 +492,116 @@ export const YouTubeCleanPlayer = memo(function YouTubeCleanPlayer({
             : rawTarget;
 
           if (latestSync.isPlaying) {
-            if (state === 1) {
-              setIsPlaying(true);
-              setIsEnded(false);
-              autoplayAttemptAtRef.current = 0;
-              if (Number.isFinite(nextTime) && Math.abs(nextTime - targetSec) > 2.2) {
-                player.seekTo(targetSec, true);
-                setCurrentTime(targetSec);
+              if (state === 1) {
+                setIsPlaying(true);
+                setIsEnded(false);
+                autoplayAttemptAtRef.current = 0;
+                if (!userMutedRef.current && !autoplayBlockedMuteRef.current) {
+                  try {
+                    if (player.isMuted()) {
+                      player.unMute();
+                      player.setVolume(volumeRef.current > 0 ? volumeRef.current : 85);
+                      setIsMuted(false);
+                    }
+                  } catch {
+                    // Ignore unmute check error
+                  }
+                }
+                if (Number.isFinite(nextTime) && Math.abs(nextTime - targetSec) > 2.2) {
+                  player.seekTo(targetSec, true);
+                  setCurrentTime(targetSec);
+                }
+              } else {
+                if (state === 2 || state === 5) {
+                  player.playVideo();
+                }
+                if (
+                  autoplayAttemptAtRef.current > 0 &&
+                  !autoplayMutedRetriedRef.current &&
+                  !userMutedRef.current &&
+                  (state === -1 || state === 2 || state === 5) &&
+                  Date.now() - autoplayAttemptAtRef.current > 2000
+                ) {
+                  autoplayMutedRetriedRef.current = true;
+                  autoplayBlockedMuteRef.current = true;
+                  player.mute();
+                  setIsMuted(true);
+                  setAutoplayBlockedNotice(true);
+                  player.seekTo(targetSec, true);
+                  player.playVideo();
+                }
               }
             } else {
-              if (state === 2 || state === 5) {
-                player.playVideo();
+              if (state === 1) {
+                player.pauseVideo();
               }
-              if (
-                autoplayAttemptAtRef.current > 0 &&
-                !autoplayMutedRetriedRef.current &&
-                state !== 3 &&
-                Date.now() - autoplayAttemptAtRef.current > 700
-              ) {
-                autoplayMutedRetriedRef.current = true;
-                player.mute();
-                setIsMuted(true);
+              setIsPlaying(false);
+              if (Number.isFinite(nextTime) && Math.abs(nextTime - targetSec) > 0.8) {
                 player.seekTo(targetSec, true);
-                player.playVideo();
+                setCurrentTime(targetSec);
               }
             }
           } else {
             if (state === 1) {
-              player.pauseVideo();
-            }
-            setIsPlaying(false);
-            if (Number.isFinite(nextTime) && Math.abs(nextTime - targetSec) > 0.8) {
-              player.seekTo(targetSec, true);
-              setCurrentTime(targetSec);
+              setIsPlaying(true);
+              setIsEnded(false);
+            } else if (state === 2 || state === 0) {
+              setIsPlaying(false);
             }
           }
-        } else {
-          if (state === 1) {
-            setIsPlaying(true);
-            setIsEnded(false);
-          } else if (state === 2 || state === 0) {
-            setIsPlaying(false);
-          }
-        }
 
-        onPlaybackProgressRef.current?.({
-          isPlaying: state === 1,
-          positionSec: Number.isFinite(nextTime) && nextTime >= 0 ? nextTime : 0,
-        });
-      } catch {
-        // Ignore polling errors while player swaps
-      }
-    }, 250);
+          onPlaybackProgressRef.current?.({
+            isPlaying: state === 1,
+            positionSec: Number.isFinite(nextTime) && nextTime >= 0 ? nextTime : 0,
+          });
+        } catch {
+          // Ignore polling errors while player swaps
+        }
+      }, 250);
 
     return () => window.clearInterval(timer);
   }, [isReady]);
+
+  useEffect(() => {
+    if (!autoplayBlockedNotice) return;
+    const restoreAudioOnGesture = () => {
+      const player = playerRef.current;
+      if (!player || userMutedRef.current) return;
+      try {
+        const targetVol = volumeRef.current > 0 ? volumeRef.current : 85;
+        player.unMute();
+        player.setVolume(targetVol);
+        autoplayBlockedMuteRef.current = false;
+        setIsMuted(false);
+        setAutoplayBlockedNotice(false);
+      } catch {
+        // Ignore gesture unmute error
+      }
+    };
+    window.addEventListener('pointerdown', restoreAudioOnGesture, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener('touchstart', restoreAudioOnGesture, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener('keydown', restoreAudioOnGesture, {
+      capture: true,
+      passive: true,
+    });
+    return () => {
+      window.removeEventListener('pointerdown', restoreAudioOnGesture, {
+        capture: true,
+      });
+      window.removeEventListener('touchstart', restoreAudioOnGesture, {
+        capture: true,
+      });
+      window.removeEventListener('keydown', restoreAudioOnGesture, {
+        capture: true,
+      });
+    };
+  }, [autoplayBlockedNotice]);
 
   const handleTogglePlay = useCallback(() => {
     if (!canPlaybackControl) return;
@@ -646,6 +711,9 @@ export const YouTubeCleanPlayer = memo(function YouTubeCleanPlayer({
     revealControls();
     const player = playerRef.current;
     const nextMuted = !isMuted;
+    userMutedRef.current = nextMuted;
+    autoplayBlockedMuteRef.current = false;
+    setAutoplayBlockedNotice(false);
     setIsMuted(nextMuted);
     if (!player) return;
     try {
@@ -668,6 +736,9 @@ export const YouTubeCleanPlayer = memo(function YouTubeCleanPlayer({
       const clamped = Math.max(0, Math.min(100, nextVolume));
       setVolume(clamped);
       const mutedNow = clamped === 0;
+      userMutedRef.current = mutedNow;
+      autoplayBlockedMuteRef.current = false;
+      setAutoplayBlockedNotice(false);
       setIsMuted(mutedNow);
       const player = playerRef.current;
       if (!player) return;

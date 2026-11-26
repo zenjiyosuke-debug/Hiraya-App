@@ -935,10 +935,10 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
 
     if (
       normalizedTabType === 'multi_guest' &&
-      (maxSeats < 4 || maxSeats > 12 || !Number.isFinite(maxSeats))
+      (maxSeats < 3 || maxSeats > 12 || !Number.isFinite(maxSeats))
     ) {
       setValidationError(
-        'Please choose a valid Guest Slot preset (4, 6, 8, 10, or 12).'
+        'Please choose a valid Seat layout preset (4, 6, 9, or 12).'
       );
       return;
     }
@@ -1108,6 +1108,14 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                 />
               ))}
             </div>
+            <LiveEffectStickerOverlay
+              effectConfig={effectConfig}
+              stickerConfig={stickerConfig}
+              anchorsRef={anchorsRef}
+              mirror={false}
+              videoAspect={9 / 16}
+              className="z-10"
+            />
           </div>
         )}
 
@@ -1247,15 +1255,15 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
             </button>
           </div>
 
-          {/* Multi-Guest Inline Preset + Public/Private Control Strip */}
-          {normalizedTabType === 'multi_guest' && (
+          {/* Multi-Guest & Voice Room Inline Preset + Public/Private Control Strip */}
+          {(normalizedTabType === 'multi_guest' || normalizedTabType === 'voice') && (
             <div className="px-2.5 pb-1 space-y-1">
               <div className="flex items-center justify-between gap-1.5 rounded-xl bg-[#14062F]/88 border border-[#A855F7]/35 px-2 py-1">
-                {/* Multi-Guest Stage Layout Presets: 2, 4, 6, 8, 10, 12 */}
+                {/* Stage Seat Presets: 4, 6, 8, 10, 12 */}
                 <div
                   className="flex items-center gap-1 overflow-x-auto no-scrollbar"
                   role="group"
-                  aria-label="Multi-Guest Seat Capacity"
+                  aria-label="Guest Seat Capacity"
                 >
                   <span className="text-[9.5px] font-bold text-[#F4D06F] whitespace-nowrap mr-0.5">
                     Seats:
@@ -1662,7 +1670,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
         <div className="relative z-20 shrink-0 space-y-2 pt-1.5 bg-gradient-to-t from-[#080217]/95 via-[#080217]/80 to-transparent">
           <div className="px-3">
             {normalizedTabType === 'voice' ? (
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-5 gap-1.5">
                 <button
                   type="button"
                   onClick={() => toggleToolSheet('background')}
@@ -1678,7 +1686,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                 <button
                   type="button"
                   onClick={() => toggleToolSheet('effects')}
-                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
+                  className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
                     activeSheet === 'effects'
                       ? 'bg-[#3B0764] border-[#F4D06F]/80 text-[#FFF7D6]'
                       : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
@@ -1686,6 +1694,24 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                 >
                   <Sparkles size={16} />
                   <span className="text-[9.5px] font-semibold">Effects</span>
+                  {effectConfig.enabled && effectConfig.id !== 'none' && (
+                    <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#F4D06F]" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('sticker')}
+                  className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
+                    activeSheet === 'sticker'
+                      ? 'bg-[#3B0764] border-[#F4D06F]/80 text-[#FFF7D6]'
+                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
+                  }`}
+                >
+                  <Smile size={16} />
+                  <span className="text-[9.5px] font-semibold">Sticker</span>
+                  {stickerConfig.enabled && stickerConfig.id && (
+                    <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#34D399]" />
+                  )}
                 </button>
                 <button
                   type="button"

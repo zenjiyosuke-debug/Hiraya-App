@@ -495,7 +495,7 @@ export async function sendVirtualGift(params: {
         uid: params.receiverUid,
         type: 'gift_received',
         amountDiamonds: giftCreatorShare,
-        title: `Received ${params.gift.icon} ${params.gift.name} from ${params.sender.displayName}`.slice(
+        title: `Received ${params.gift.icon} ${params.gift.name} from ${params.sender.displayName} (+${giftCreatorShare} Beans)`.slice(
           0,
           160
         ),
@@ -574,7 +574,7 @@ export async function sendVirtualGift(params: {
     senderUid: params.sender.uid,
     type: 'gift',
     title: `Received ${params.gift.icon} ${params.gift.name}!`,
-    body: `${params.sender.displayName} sent you ${params.gift.name} (+${params.gift.creatorShare} earned diamonds).`,
+    body: `${params.sender.displayName} sent you ${params.gift.name} (+${params.gift.creatorShare} Beans earned).`,
     linkSection: 'wallet',
     linkTargetId: txId,
     read: false,
@@ -650,7 +650,7 @@ export async function requestCreatorWithdrawal(params: {
 }): Promise<void> {
   const diamonds = Math.round(params.diamonds);
   if (diamonds < 500) {
-    throw new Error('Minimum creator withdrawal is 500 earned diamonds.');
+    throw new Error('Minimum creator withdrawal is 500 earned Beans.');
   }
   if (diamonds > params.availableEarnings) {
     throw new Error('Withdrawal amount exceeds your available creator earnings.');

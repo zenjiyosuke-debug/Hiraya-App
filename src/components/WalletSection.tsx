@@ -30,6 +30,7 @@ import {
   verifyPaymongoSessionReturn,
 } from '../services/hirayaEconomyService';
 import { NeonCorners } from './NeonCorners';
+import { BeanIcon } from './live/actual/BeanBadge';
 
 interface WalletSectionProps {
   myAccount: UserAccount | null;
@@ -218,12 +219,18 @@ export const WalletSection = memo(function WalletSection({
                   Diamonds
                 </span>
               </div>
-              <p className="text-xs text-[#C4B5FD] tabular-nums">
-                Creator Earnings: <strong className="text-[#34D399]">{wallet.earningsDiamonds.toLocaleString()} 💎</strong>
-                <span aria-hidden="true"> · </span>
-                Total Recharged: {wallet.totalRecharged.toLocaleString()} 💎
-                <span aria-hidden="true"> · </span>
-                Total Gifted: {wallet.totalSpent.toLocaleString()} 💎
+              <p className="text-xs text-[#C4B5FD] tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <span className="inline-flex items-center gap-1">
+                  Creator Earnings (Beans):{' '}
+                  <strong className="inline-flex items-center gap-1 text-[#FDE68A]">
+                    <BeanIcon size={13} />
+                    {wallet.earningsDiamonds.toLocaleString()} Beans
+                  </strong>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>Total Recharged: {wallet.totalRecharged.toLocaleString()} 💎</span>
+                <span aria-hidden="true">·</span>
+                <span>Total Gifted: {wallet.totalSpent.toLocaleString()} 💎</span>
               </p>
             </div>
 
@@ -518,9 +525,10 @@ export const WalletSection = memo(function WalletSection({
                   Withdraw Creator Earnings via GCash
                 </h2>
                 <p className="text-xs text-[#B9A9DA]">
-                  Minimum 500 earned diamonds. Available:{' '}
-                  <strong className="text-[#34D399] tabular-nums">
-                    {wallet.earningsDiamonds.toLocaleString()} 💎
+                  Minimum 500 earned Beans. Available:{' '}
+                  <strong className="inline-flex items-center gap-1 text-[#FDE68A] tabular-nums">
+                    <BeanIcon size={12} />
+                    {wallet.earningsDiamonds.toLocaleString()} Beans
                   </strong>{' '}
                   (est. ₱{Math.round(wallet.earningsDiamonds * 0.45).toLocaleString()}).
                 </p>
@@ -528,7 +536,7 @@ export const WalletSection = memo(function WalletSection({
 
               <div className="space-y-1">
                 <label className="block text-xs font-semibold text-[#DDD3F3]">
-                  Diamonds to Cash Out *
+                  Beans to Cash Out *
                 </label>
                 <input
                   type="number"

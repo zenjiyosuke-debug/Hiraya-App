@@ -78,7 +78,6 @@ import {
   BACKGROUND_CATEGORIES,
   BEAUTY_CATEGORIES,
   BEAUTY_PRESETS,
-  GUEST_SLOT_PRESETS,
   LIVE_CATEGORIES,
   LIVE_STICKERS_CATALOG,
   MULTI_GUEST_STAGE_PRESETS,
@@ -949,9 +948,11 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
 
                   <button
                     type="button"
+                    disabled={!isCameraCapable}
+                    title={!isCameraCapable ? 'Available in camera live rooms' : 'Beauty & Filter'}
                     onClick={() => setTab('filter')}
-                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                      beautyConfig.enabled
+                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 transition-colors ${
+                      beautyConfig.enabled && isCameraCapable
                         ? 'bg-[#2C105B] border-[#F4D06F]/55 text-white'
                         : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
                     }`}
@@ -2373,21 +2374,21 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
             </div>
           )}
 
-          {/* SUB-PANEL: SEAT ADJUSTMENT (PRESETS 4, 6, 8, 10, 12 + CONFIRM ON SHRINK) */}
+          {/* SUB-PANEL: SEAT ADJUSTMENT (PRESETS 4, 6, 9, 12 + CONFIRM ON SHRINK) */}
           {tab === 'seats' && (
             <div className="space-y-3">
               <div className="rounded-2xl bg-[#1A083E] border border-[#C084FC]/35 p-3 space-y-1">
                 <p className="text-xs font-extrabold text-[#FFF7D6]">
-                  1 Host (Permanent) + {room.maxSeats} Guest Slots
+                  1 Host + {room.maxSeats} Guest Slots ({1 + room.maxSeats} Total Boxes)
                 </p>
                 <p className="text-[11px] text-[#DDD6FE]">
-                  Host is always separate from Guest capacity. Select a Guest Slot layout below.
+                  Host is always permanent. Select a grid layout below.
                 </p>
               </div>
 
               {!isHost ? (
                 <p className="text-xs text-[#C4B5FD] text-center py-3">
-                  Only the Room Host can change Guest Slot capacity.
+                  Only the Room Host can change Seat capacity.
                 </p>
               ) : pendingShrinkPreset !== null ? (
                 <div className="rounded-2xl bg-[#2A0918] border border-[#F43F5E]/60 p-3.5 space-y-3">
@@ -2398,7 +2399,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     />
                     <div className="space-y-1">
                       <p className="text-xs font-extrabold text-white">
-                        Confirm Reducing Guest Slots to {pendingShrinkPreset}?
+                        Confirm Reducing to {1 + pendingShrinkPreset} Seats?
                       </p>
                       <p className="text-[11px] text-[#FECDD3] leading-relaxed">
                         {affectedSeatsOnShrink.length} occupied guest slot
@@ -2433,58 +2434,32 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-2">
-                  {room.roomType === 'multi_guest' ||
-                  room.roomType === 'video' ||
-                  room.roomType === 'camera'
-                    ? MULTI_GUEST_STAGE_PRESETS.map((preset) => {
-                        const active = room.maxSeats === preset.guestSeats;
-                        return (
-                          <button
-                            key={preset.boxLabel}
-                            type="button"
-                            disabled={updatingSeatCount}
-                            onClick={() =>
-                              void handleSelectSeatPreset(preset.guestSeats)
-                            }
-                            className={`py-3 px-2 rounded-2xl border text-center cursor-pointer transition-all disabled:opacity-50 ${
-                              active
-                                ? 'bg-gradient-to-br from-[#7C3AED] to-[#EC4899] border-[#F4D06F] text-white shadow-[0_6px_18px_rgba(168,85,247,0.45)]'
-                                : 'bg-[#0D0420] border-[#7C3AED]/40 text-[#E9D5FF] hover:border-[#F4D06F]/60'
-                            }`}
-                          >
-                            <p className="text-sm font-extrabold">
-                              {preset.boxLabel} Seats
-                            </p>
-                            <p className="text-[10px] text-white/80">
-                              {preset.sublabel}
-                            </p>
-                          </button>
-                        );
-                      })
-                    : GUEST_SLOT_PRESETS.map((preset) => {
-                        const active = room.maxSeats === preset;
-                        return (
-                          <button
-                            key={preset}
-                            type="button"
-                            disabled={updatingSeatCount}
-                            onClick={() => void handleSelectSeatPreset(preset)}
-                            className={`py-3 px-2 rounded-2xl border text-center cursor-pointer transition-all disabled:opacity-50 ${
-                              active
-                                ? 'bg-gradient-to-br from-[#7C3AED] to-[#EC4899] border-[#F4D06F] text-white shadow-[0_6px_18px_rgba(168,85,247,0.45)]'
-                                : 'bg-[#0D0420] border-[#7C3AED]/40 text-[#E9D5FF] hover:border-[#F4D06F]/60'
-                            }`}
-                          >
-                            <p className="text-sm font-extrabold">
-                              {preset} Guests
-                            </p>
-                            <p className="text-[10px] text-white/80">
-                              1 Host + {preset}
-                            </p>
-                          </button>
-                        );
-                      })}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {MULTI_GUEST_STAGE_PRESETS.map((preset) => {
+                    const active = room.maxSeats === preset.guestSeats;
+                    return (
+                      <button
+                        key={preset.boxLabel}
+                        type="button"
+                        disabled={updatingSeatCount}
+                        onClick={() =>
+                          void handleSelectSeatPreset(preset.guestSeats)
+                        }
+                        className={`py-3 px-2 rounded-2xl border text-center cursor-pointer transition-all disabled:opacity-50 ${
+                          active
+                            ? 'bg-gradient-to-br from-[#7C3AED] to-[#EC4899] border-[#F4D06F] text-white shadow-[0_6px_18px_rgba(168,85,247,0.45)]'
+                            : 'bg-[#0D0420] border-[#7C3AED]/40 text-[#E9D5FF] hover:border-[#F4D06F]/60'
+                        }`}
+                      >
+                        <p className="text-sm font-extrabold">
+                          {preset.boxLabel} Seats
+                        </p>
+                        <p className="text-[10px] text-white/80">
+                          {preset.sublabel}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -2497,14 +2472,20 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#F4D06F]">
                     <Crown size={14} />
-                    <span>Multi-Guest LIVE Stage</span>
+                    <span>
+                      {room.roomType === 'voice'
+                        ? 'Voice Room LIVE Stage'
+                        : 'Multi-Guest LIVE Stage'}
+                    </span>
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-[#7C3AED]/55 text-[10px] font-bold text-white">
                     {room.accessMode === 'private' ? 'Private Room' : 'Public Room'}
                   </span>
                 </div>
                 <p className="text-xs text-[#E9D5FF] leading-relaxed">
-                  Dedicated permanent Host video/audio tile paired with {room.maxSeats} interactive Guest slots ({seats.length} occupied, {openSlotCount} open).
+                  {isCameraCapable
+                    ? `Dedicated permanent Host video/audio tile paired with ${room.maxSeats} interactive Guest slots (${seats.length} occupied, ${openSlotCount} open).`
+                    : `Dedicated Host voice stage paired with ${room.maxSeats} interactive Voice Guest slots (${seats.length} occupied, ${openSlotCount} open).`}
                 </p>
               </div>
 

@@ -4,7 +4,6 @@ import {
   BadgeCheck,
   Calendar,
   Check,
-  Coins,
   Copy,
   Crown,
   ExternalLink,
@@ -47,6 +46,7 @@ import {
 } from '../services/hirayaEconomyService';
 import type { LightboxImage } from '../utils/lightbox';
 import { NeonCorners } from './NeonCorners';
+import { BeanIcon } from './live/actual/BeanBadge';
 
 type MyProfileTab = 'posts' | 'live' | 'rooms' | 'gifts';
 type MemberModalTab = 'overview' | 'posts' | 'gifts';
@@ -581,10 +581,10 @@ export const MyProfileSection = memo(function MyProfileSection({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
                   <p className="text-[10px] font-bold uppercase text-[#B8A7D9]">
-                    Earned Diamonds
+                    Earned Beans
                   </p>
-                  <p className="text-lg font-extrabold text-[#F4D06F] tabular-nums flex items-center gap-1.5">
-                    <Coins size={15} />
+                  <p className="text-lg font-extrabold text-[#FDE68A] tabular-nums flex items-center gap-1.5">
+                    <BeanIcon size={16} />
                     {(wallet?.earningsDiamonds ?? 0).toLocaleString()}
                   </p>
                 </div>
@@ -630,8 +630,9 @@ export const MyProfileSection = memo(function MyProfileSection({
                           </p>
                         </div>
                       </div>
-                      <span className="font-bold text-[#34D399] tabular-nums shrink-0">
-                        +{g.creatorShare} 💎
+                      <span className="inline-flex items-center gap-1 font-bold text-[#FDE68A] tabular-nums shrink-0">
+                        <BeanIcon size={12} />
+                        +{g.creatorShare} Beans
                       </span>
                     </div>
                   ))}
@@ -1082,8 +1083,9 @@ export const MemberProfileModal = memo(function MemberProfileModal({
                     <span>
                       {g.giftIcon} <strong>{g.giftName}</strong> from {g.senderName}
                     </span>
-                    <span className="text-[#F4D06F] font-bold tabular-nums">
-                      {g.diamondCost} 💎
+                    <span className="inline-flex items-center gap-1 text-[#FDE68A] font-bold tabular-nums">
+                      <BeanIcon size={12} />
+                      +{g.creatorShare} Beans
                     </span>
                   </div>
                 ))}
