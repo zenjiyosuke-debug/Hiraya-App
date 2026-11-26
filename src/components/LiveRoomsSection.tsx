@@ -120,13 +120,19 @@ import {
 import { uploadLiveCover } from '../services/storageService';
 import { NeonCorners } from './NeonCorners';
 import {
+  GUEST_SLOT_PRESETS,
   LiveSetupStudio,
-  STAGE_BACKDROPS,
   STAGE_EFFECTS,
   STAGE_STICKERS,
   VIDEO_FILTERS,
+  createDefaultStudioSettings,
+  type LiveAccessMode,
   type StudioAppliedSettings,
 } from './live/LiveSetupStudio';
+import {
+  loadPersistedLiveSetup,
+  savePersistedLiveSetup,
+} from './live/liveSetupTypes';
 import {
   RoseBouquetOverlay,
   type GiftVideoEffectType,
@@ -733,31 +739,87 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
   // Live Setup state (immediately rendered when Live tab is visible without activeRoom)
   const [newRoomTitle, setNewRoomTitle] = useState('');
-  const [newRoomType, setNewRoomType] = useState<LiveRoomType>('standard_live');
-  const [newRoomMaxSeats, setNewRoomMaxSeats] = useState<number>(2);
+  const [newRoomType, setNewRoomType] = useState<LiveRoomType>('multi_guest');
+  const [newRoomMaxSeats, setNewRoomMaxSeats] = useState<number>(4);
   const [newRoomCategory, setNewRoomCategory] = useState<string>('Just Chatting');
   const [newRoomEventTitle, setNewRoomEventTitle] = useState<string>('');
   const [newRoomCoverUrl, setNewRoomCoverUrl] = useState<string>('');
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [liveAccessMode, setLiveAccessMode] = useState<LiveAccessMode>('public');
   const [newRoomRestricted, setNewRoomRestricted] = useState(false);
   const [creatingRoom, setCreatingRoom] = useState(false);
 
-  const [studioSettings, setStudioSettings] = useState<StudioAppliedSettings>({
-    filterId: 'none',
-    filterCss: 'none',
-    backdropId: 'royal',
-    backdropGradient: STAGE_BACKDROPS[0].gradient,
-    effectId: 'crown',
-    stickerBadge: '',
-  });
-  const [invitedGuestUids, setInvitedGuestUids] = useState<Array<string | null>>([
-    null,
-    null,
-    null,
-    null,
-  ]);
+  const [studioSettings, setStudioSettings] = useState<StudioAppliedSettings>(
+    () => createDefaultStudioSettings()
+  );
+  const [invitedGuestUids, setInvitedGuestUids] = useState<Array<string | null>>(
+    () => Array<string | null>(12).fill(null)
+  );
+  const [setupHydratedUid, setSetupHydratedUid] = useState<string | null>(null);
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [sendingInvites, setSendingInvites] = useState(false);
+
+  useEffect(() => {
+    const uid = myAccount?.uid;
+    if (!uid || setupHydratedUid === uid) return;
+    const saved = loadPersistedLiveSetup(uid);
+    if (saved) {
+      if (saved.roomType) setNewRoomType(saved.roomType);
+      if (typeof saved.roomTitle === 'string') setNewRoomTitle(saved.roomTitle);
+      if (typeof saved.roomCategory === 'string') setNewRoomCategory(saved.roomCategory);
+      if (typeof saved.roomEventTitle === 'string') {
+        setNewRoomEventTitle(saved.roomEventTitle);
+      }
+      if (typeof saved.roomCoverUrl === 'string') {
+        setNewRoomCoverUrl(saved.roomCoverUrl);
+      }
+      if (typeof saved.maxSeats === 'number') setNewRoomMaxSeats(saved.maxSeats);
+      if (saved.accessMode === 'public' || saved.accessMode === 'private') {
+        setLiveAccessMode(saved.accessMode);
+      }
+      if (typeof saved.restricted === 'boolean') {
+        setNewRoomRestricted(saved.restricted);
+      }
+      if (saved.studioSettings) {
+        setStudioSettings((prev) => ({
+          ...prev,
+          ...saved.studioSettings,
+        }));
+      }
+    }
+    setSetupHydratedUid(uid);
+  }, [myAccount?.uid, setupHydratedUid]);
+
+  useEffect(() => {
+    const uid = myAccount?.uid;
+    if (!uid || setupHydratedUid !== uid) return;
+    savePersistedLiveSetup(uid, {
+      roomType: newRoomType,
+      roomTitle: newRoomTitle,
+      roomCategory: newRoomCategory,
+      roomEventTitle: newRoomEventTitle,
+      roomCoverUrl: newRoomCoverUrl,
+      maxSeats: newRoomMaxSeats,
+      accessMode: liveAccessMode,
+      restricted: newRoomRestricted,
+      studioSettings: {
+        ...studioSettings,
+        accessMode: liveAccessMode,
+      },
+    });
+  }, [
+    myAccount?.uid,
+    setupHydratedUid,
+    newRoomType,
+    newRoomTitle,
+    newRoomCategory,
+    newRoomEventTitle,
+    newRoomCoverUrl,
+    newRoomMaxSeats,
+    liveAccessMode,
+    newRoomRestricted,
+    studioSettings,
+  ]);
 
   // Setup Camera, Mic & Game Screen Preview
   const [previewFacingMode, setPreviewFacingMode] = useState<CameraFacingMode>('user');
@@ -2523,7 +2585,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handleCreateRoom = async () => {
-    if (!myAccount) return;
+    if (!myAccount || activeRoom || creatingRoom) return;
     const effectiveTitle =
       newRoomTitle.trim() ||
       `${myAccount.displayName || myAccount.username}'s ${MODE_META[newRoomType].shortLabel}`;
@@ -2561,9 +2623,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       );
 
       // Dispatch guest invitations via Firestore notifications
-      const guestsToInvite = invitedGuestUids.filter(
-        (u): u is string => Boolean(u && u !== myAccount.uid)
-      );
+      const guestsToInvite = invitedGuestUids
+        .slice(0, clampedSeats)
+        .filter((u): u is string => Boolean(u && u !== myAccount.uid));
       if (guestsToInvite.length > 0) {
         Promise.all(
           guestsToInvite.map((uid) =>
@@ -2572,9 +2634,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         ).catch(() => {});
       }
 
-      setNewRoomTitle('');
-      setNewRoomCoverUrl('');
-      setInvitedGuestUids([null, null, null, null]);
+      setInvitedGuestUids(Array<string | null>(12).fill(null));
 
       const newRoomDoc: LiveRoom = {
         id: createdId,
@@ -5838,7 +5898,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             roomType={newRoomType}
             onChangeRoomType={(nextType) => {
               setNewRoomType(nextType);
-              setNewRoomMaxSeats(MODE_META[nextType].defaultSeats);
+              if (nextType === 'multi_guest') {
+                setNewRoomMaxSeats((cur) =>
+                  (GUEST_SLOT_PRESETS as readonly number[]).includes(cur)
+                    ? cur
+                    : 4
+                );
+              } else {
+                setNewRoomMaxSeats(MODE_META[nextType].defaultSeats);
+              }
             }}
             roomTitle={newRoomTitle}
             onChangeRoomTitle={setNewRoomTitle}
@@ -5853,6 +5921,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             maxSeats={newRoomMaxSeats}
             maxAllowedSeats={MODE_META[newRoomType].maxAllowed}
             onChangeMaxSeats={setNewRoomMaxSeats}
+            accessMode={liveAccessMode}
+            onChangeAccessMode={(mode) => {
+              setLiveAccessMode(mode);
+              setStudioSettings((prev) => ({ ...prev, accessMode: mode }));
+            }}
             restricted={newRoomRestricted}
             onChangeRestricted={setNewRoomRestricted}
             previewVideoRef={previewVideoRef}
