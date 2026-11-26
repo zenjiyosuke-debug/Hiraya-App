@@ -46,8 +46,10 @@ import { NotificationCenter } from '../NotificationCenter';
 import {
   acquireFaceLandmarker,
   BeautyWebGLRenderer,
+  detectFaceAnchorsFromVideo,
   extractFaceAnchors,
   hasActiveFaceFeatures,
+  isBeautyFilterNeutral,
   type BeforeAfterMode,
   type FaceAnchors,
   type LandmarkerStatus,
@@ -118,6 +120,46 @@ const STUDIO_TABS = [
   },
 ] as const;
 
+const DirectCameraPreviewVideo = memo(function DirectCameraPreviewVideo({
+  stream,
+  mirror,
+  filterCss,
+}: {
+  stream: MediaStream | null;
+  mirror: boolean;
+  filterCss?: string;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+    if (stream) {
+      void el.play().catch(() => {});
+    }
+    return () => {
+      el.pause();
+      el.srcObject = null;
+    };
+  }, [stream]);
+
+  return (
+    <video
+      ref={videoRef}
+      autoPlay
+      playsInline
+      muted
+      style={filterCss && filterCss !== 'none' ? { filter: filterCss } : undefined}
+      className={`w-full h-full block object-cover object-center transform-gpu ${
+        mirror ? '-scale-x-100' : ''
+      }`}
+    />
+  );
+});
+
 interface LiveSetupStudioProps {
   myAccount: UserAccount;
   wallet?: WalletAccount;
@@ -145,6 +187,7 @@ interface LiveSetupStudioProps {
   restricted: boolean;
   onChangeRestricted: (val: boolean) => void;
   previewVideoRef: RefObject<HTMLVideoElement | null>;
+  previewStream?: MediaStream | null;
   previewCamOn: boolean;
   onTogglePreviewCam: () => void;
   previewFacingMode: CameraFacingMode;
@@ -197,6 +240,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   restricted,
   onChangeRestricted,
   previewVideoRef,
+  previewStream = null,
   previewCamOn,
   onTogglePreviewCam,
   previewFacingMode,
@@ -322,7 +366,10 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     ) {
       return true;
     }
-    if (stickerConfig.enabled && Boolean(stickerConfig.id)) return true;
+    if (stickerConfig.enabled && stickerConfig.id) {
+      const item = LIVE_STICKERS_CATALOG.find((s) => s.id === stickerConfig.id);
+      return item ? item.faceTracked !== false : true;
+    }
     return false;
   }, [effectiveBeauty, effectConfig, stickerConfig]);
   const needsFaceTrackingRef = useRef(needsFaceTracking);
@@ -422,50 +469,177 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     }
   }, [musicVolume]);
 
-  // Real-time MediaPipe Face Landmarker + WebGL2 Beauty Pipeline
+  // Lightweight localized mic level meter (active only for Voice Room EQ or More diagnostics sheet)
+  const [localMicLevel, setLocalMicLevel] = useState(0);
+  const effectiveMicLevel = previewMicLevel > 0 ? previewMicLevel : localMicLevel;
+  const shouldMeasureMic =
+    !previewError &&
+    Boolean(previewStream) &&
+    (normalizedTabType === 'voice' || activeSheet === 'more');
+
+  useEffect(() => {
+    if (!shouldMeasureMic || !previewStream) {
+      setLocalMicLevel(0);
+      return;
+    }
+    const audioTrack = previewStream.getAudioTracks()[0];
+    if (!audioTrack || audioTrack.readyState !== 'live') {
+      setLocalMicLevel(0);
+      return;
+    }
+
+    let audioCtx: AudioContext | null = null;
+    let levelInterval = 0;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return;
+      audioCtx = new AudioCtx();
+      const src = audioCtx.createMediaStreamSource(new MediaStream([audioTrack]));
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 128;
+      src.connect(analyser);
+      const buf = new Uint8Array(analyser.frequencyBinCount);
+      let lastEmittedLevel = -1;
+      levelInterval = window.setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i += 1) {
+          const v = (buf[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rawLevel = Math.min(100, Math.round(Math.sqrt(sum / buf.length) * 320));
+        if (
+          lastEmittedLevel < 0 ||
+          Math.abs(rawLevel - lastEmittedLevel) >= 8 ||
+          (rawLevel === 0 && lastEmittedLevel !== 0)
+        ) {
+          lastEmittedLevel = rawLevel;
+          setLocalMicLevel(rawLevel);
+        }
+      }, 220);
+    } catch {
+      return;
+    }
+
+    return () => {
+      if (levelInterval) window.clearInterval(levelInterval);
+      if (audioCtx && audioCtx.state !== 'closed') {
+        audioCtx.close().catch(() => {});
+      }
+    };
+  }, [shouldMeasureMic, previewStream]);
+
+  // Real-time camera mode flags: default camera preview uses zero-copy direct hardware <video>
   const canRenderVideoPreview = previewCamOn && !previewError;
   const needsCameraCanvas =
     canRenderVideoPreview && normalizedTabType !== 'voice';
+  const needsWebGLPreview =
+    needsCameraCanvas &&
+    (beforeAfterMode !== 'off' ||
+      (effectiveBeauty.enabled && !isBeautyFilterNeutral(effectiveBeauty)));
 
+  // Keep native camera aspect ratio updated without polling
   useEffect(() => {
-    if (!needsCameraCanvas) {
+    const video = previewVideoRef.current;
+    if (!video || !needsCameraCanvas) return;
+    const syncAspect = () => {
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        const nextAspect = video.videoWidth / video.videoHeight;
+        if (Math.abs(nextAspect - videoAspectRef.current) > 0.02) {
+          videoAspectRef.current = nextAspect;
+          setVideoAspect(nextAspect);
+        }
+      }
+    };
+    syncAspect();
+    video.addEventListener('loadedmetadata', syncAspect);
+    video.addEventListener('resize', syncAspect);
+    return () => {
+      video.removeEventListener('loadedmetadata', syncAspect);
+      video.removeEventListener('resize', syncAspect);
+    };
+  }, [needsCameraCanvas, previewStream, previewVideoRef]);
+
+  // Decoupled MediaPipe Face Landmarker inference (~10fps only when AR effects/stickers or face beauty features are active)
+  useEffect(() => {
+    if (!needsCameraCanvas || !needsFaceTracking) {
       return;
     }
 
     let cancelled = false;
-    let rafId = 0;
-    let renderer: BeautyWebGLRenderer | null = null;
+    let timerId = 0;
     let landmarkerRef: Awaited<
       ReturnType<typeof acquireFaceLandmarker>
     >['landmarker'] = null;
-    let landmarkerRequested = false;
-    let deferTimer: number | null = null;
-    let lastDetectTs = 0;
-    let lastRenderTs = 0;
     let lastDetectVideoTime = -1;
-    let lastDrawnVideoTime = -1;
-    let resizeObserver: ResizeObserver | null = null;
 
-    const triggerLandmarkerLoad = () => {
-      if (landmarkerRequested || cancelled) return;
-      landmarkerRequested = true;
-      setLandmarkerStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
+    setLandmarkerStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
+    const deferTimer = window.setTimeout(() => {
+      if (cancelled) return;
       acquireFaceLandmarker().then((res) => {
         if (cancelled) return;
         landmarkerRef = res.landmarker;
         setLandmarkerStatus(res.status);
         dirtyRenderRef.current = true;
       });
-    };
+    }, 300);
 
-    if (needsFaceTrackingRef.current) {
-      deferTimer = window.setTimeout(triggerLandmarkerLoad, 350);
+    timerId = window.setInterval(() => {
+      if (cancelled || !landmarkerRef) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const video = previewVideoRef.current;
+      if (
+        !video ||
+        video.readyState < 2 ||
+        video.videoWidth === 0 ||
+        video.currentTime === lastDetectVideoTime
+      ) {
+        return;
+      }
+      lastDetectVideoTime = video.currentTime;
+      try {
+        anchorsRef.current = detectFaceAnchorsFromVideo(
+          landmarkerRef,
+          video,
+          anchorsRef.current,
+          performance.now()
+        );
+        dirtyRenderRef.current = true;
+      } catch {
+        // keep previous anchors gracefully
+      }
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(deferTimer);
+      if (timerId) window.clearInterval(timerId);
+    };
+  }, [needsCameraCanvas, needsFaceTracking, previewVideoRef]);
+
+  // WebGL2 Beauty Pipeline: ONLY initialized & pumped when Beauty sliders or Before/After comparison are active
+  useEffect(() => {
+    if (!needsWebGLPreview) {
+      return;
     }
 
+    let cancelled = false;
+    let rafId = 0;
+    let rvfcId = 0;
+    let renderer: BeautyWebGLRenderer | null = null;
+    let lastRenderTs = 0;
+    let lastDrawnVideoTime = -1;
+    let resizeObserver: ResizeObserver | null = null;
+
     const webglCanvas = beautyCanvasRef.current;
-    const activeCanvas = webglCanvas && !webglUnavailable
-      ? webglCanvas
-      : fallback2dCanvasRef.current;
+    const activeCanvas =
+      webglCanvas && !webglUnavailable
+        ? webglCanvas
+        : fallback2dCanvasRef.current;
 
     if (webglCanvas && !webglUnavailable) {
       try {
@@ -482,12 +656,14 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
       resizeObserver.observe(activeCanvas);
     }
 
-    // Preserve exact native camera aspect ratio (capped at 640px) so preview has zero zoom/crop
-    const computeNaturalBackingSize = (vw: number, vh: number): [number, number] => {
+    const computeNaturalBackingSize = (
+      vw: number,
+      vh: number
+    ): [number, number] => {
       const safeW = Math.max(2, vw);
       const safeH = Math.max(2, vh);
       const maxDim = Math.max(safeW, safeH);
-      const scale = maxDim > 640 ? 640 / maxDim : 1;
+      const scale = maxDim > 480 ? 480 / maxDim : 1;
       return [
         Math.max(2, Math.round((safeW * scale) / 2) * 2),
         Math.max(2, Math.round((safeH * scale) / 2) * 2),
@@ -496,115 +672,122 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
 
     dirtyRenderRef.current = true;
 
-    const renderFrame = (now: number) => {
+    const drawFrame = (now: number, fromVideoFrameCallback: boolean) => {
       if (cancelled) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
       const video = previewVideoRef.current;
-
+      if (!video || video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+        return;
+      }
       if (
-        video &&
-        video.readyState >= 2 &&
-        video.videoWidth > 0 &&
-        video.videoHeight > 0 &&
-        (dirtyRenderRef.current || now - lastRenderTs >= 15)
+        !fromVideoFrameCallback &&
+        !dirtyRenderRef.current &&
+        now - lastRenderTs < 36
       ) {
-        const nextAspect = video.videoWidth / video.videoHeight;
-        if (Math.abs(nextAspect - videoAspectRef.current) > 0.02) {
-          videoAspectRef.current = nextAspect;
-          setVideoAspect(nextAspect);
-        }
-
-        if (needsFaceTrackingRef.current && !landmarkerRequested) {
-          triggerLandmarkerLoad();
-        }
-
-        // Run MediaPipe FaceLandmarker at ~12fps on new video frames only when needed
-        if (
-          landmarkerRef &&
-          needsFaceTrackingRef.current &&
-          now - lastDetectTs >= 85 &&
-          video.currentTime !== lastDetectVideoTime
-        ) {
-          lastDetectTs = now;
-          lastDetectVideoTime = video.currentTime;
-          try {
-            const result = landmarkerRef.detectForVideo(video, now);
-            anchorsRef.current = extractFaceAnchors(
-              result.faceLandmarks?.[0],
-              anchorsRef.current
-            );
-            dirtyRenderRef.current = true;
-          } catch {
-            // keep previous anchors gracefully
-          }
-        }
-
-        const hasNewVideoFrame = video.currentTime !== lastDrawnVideoTime;
-        if (hasNewVideoFrame || dirtyRenderRef.current) {
-          lastDrawnVideoTime = video.currentTime;
-          lastRenderTs = now;
-          dirtyRenderRef.current = false;
-          const mirror = facingModeRef.current === 'user';
-          const [targetW, targetH] = computeNaturalBackingSize(
-            video.videoWidth,
-            video.videoHeight
-          );
-
-          if (renderer && beautyCanvasRef.current) {
-            const canvas = beautyCanvasRef.current;
-            if (canvas.width !== targetW || canvas.height !== targetH) {
-              canvas.width = targetW;
-              canvas.height = targetH;
-            }
-            renderer.render(
-              video,
-              targetW,
-              targetH,
-              mirror,
-              liveBeautyRef.current,
-              anchorsRef.current,
-              beforeAfterRef.current,
-              0.5
-            );
-          } else if (fallback2dCanvasRef.current) {
-            const c2d = fallback2dCanvasRef.current;
-            const ctx2d = c2d.getContext('2d');
-            if (c2d.width !== targetW || c2d.height !== targetH) {
-              c2d.width = targetW;
-              c2d.height = targetH;
-            }
-            if (ctx2d) {
-              ctx2d.save();
-              const cssFilter =
-                beforeAfterRef.current === 'original'
-                  ? 'none'
-                  : buildLegacyFilterCss(liveBeautyRef.current);
-              if (cssFilter !== 'none') {
-                ctx2d.filter = cssFilter;
-              }
-              if (mirror) {
-                ctx2d.translate(targetW, 0);
-                ctx2d.scale(-1, 1);
-              }
-              ctx2d.drawImage(video, 0, 0, targetW, targetH);
-              ctx2d.restore();
-            }
-          }
-        }
+        return;
       }
 
-      rafId = window.requestAnimationFrame(renderFrame);
+      const nextAspect = video.videoWidth / video.videoHeight;
+      if (Math.abs(nextAspect - videoAspectRef.current) > 0.02) {
+        videoAspectRef.current = nextAspect;
+        setVideoAspect(nextAspect);
+      }
+
+      const hasNewVideoFrame =
+        fromVideoFrameCallback || video.currentTime !== lastDrawnVideoTime;
+      if (!hasNewVideoFrame && !dirtyRenderRef.current) {
+        return;
+      }
+
+      lastDrawnVideoTime = video.currentTime;
+      lastRenderTs = now;
+      dirtyRenderRef.current = false;
+      const mirror = facingModeRef.current === 'user';
+      const [targetW, targetH] = computeNaturalBackingSize(
+        video.videoWidth,
+        video.videoHeight
+      );
+
+      if (renderer && beautyCanvasRef.current) {
+        const canvas = beautyCanvasRef.current;
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+        renderer.render(
+          video,
+          targetW,
+          targetH,
+          mirror,
+          liveBeautyRef.current,
+          anchorsRef.current,
+          beforeAfterRef.current,
+          0.5
+        );
+      } else if (fallback2dCanvasRef.current) {
+        const c2d = fallback2dCanvasRef.current;
+        const ctx2d = c2d.getContext('2d');
+        if (c2d.width !== targetW || c2d.height !== targetH) {
+          c2d.width = targetW;
+          c2d.height = targetH;
+        }
+        if (ctx2d) {
+          ctx2d.save();
+          const cssFilter =
+            beforeAfterRef.current === 'original'
+              ? 'none'
+              : buildLegacyFilterCss(liveBeautyRef.current);
+          if (cssFilter !== 'none') {
+            ctx2d.filter = cssFilter;
+          }
+          if (mirror) {
+            ctx2d.translate(targetW, 0);
+            ctx2d.scale(-1, 1);
+          }
+          ctx2d.drawImage(video, 0, 0, targetW, targetH);
+          ctx2d.restore();
+        }
+      }
     };
 
-    rafId = window.requestAnimationFrame(renderFrame);
+    type VideoWithRVFC = HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: (now: number) => void) => number;
+      cancelVideoFrameCallback?: (handle: number) => void;
+    };
+    const videoEl = previewVideoRef.current as VideoWithRVFC | null;
+    if (videoEl && typeof videoEl.requestVideoFrameCallback === 'function') {
+      const onVideoFrame = (now: number) => {
+        if (cancelled) return;
+        drawFrame(now, true);
+        if (videoEl.requestVideoFrameCallback) {
+          rvfcId = videoEl.requestVideoFrameCallback(onVideoFrame);
+        }
+      };
+      rvfcId = videoEl.requestVideoFrameCallback(onVideoFrame);
+      drawFrame(performance.now(), true);
+    } else {
+      const renderFrame = (now: number) => {
+        if (cancelled) return;
+        drawFrame(now, false);
+        rafId = window.requestAnimationFrame(renderFrame);
+      };
+      rafId = window.requestAnimationFrame(renderFrame);
+    }
 
     return () => {
       cancelled = true;
-      if (deferTimer !== null) window.clearTimeout(deferTimer);
       if (rafId) window.cancelAnimationFrame(rafId);
+      if (rvfcId && videoEl?.cancelVideoFrameCallback) {
+        try {
+          videoEl.cancelVideoFrameCallback(rvfcId);
+        } catch {
+          // ignore
+        }
+      }
       if (resizeObserver) resizeObserver.disconnect();
       if (renderer) renderer.dispose();
     };
-  }, [needsCameraCanvas, normalizedTabType, previewVideoRef, webglUnavailable]);
+  }, [needsWebGLPreview, normalizedTabType, previewVideoRef, webglUnavailable]);
 
   const toggleToolSheet = (sheet: Exclude<StudioToolSheet, null>) => {
     setValidationError(null);
@@ -774,10 +957,20 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     onStartLive();
   };
 
-  // Shared camera canvas element rendered full-bleed inside its box (object-cover object-center)
+  const activePreviewStream =
+    previewStream ??
+    ((previewVideoRef.current?.srcObject as MediaStream | null) ?? null);
+
+  // Shared camera element: zero-overhead hardware <video> by default, WebGL2 canvas only when beauty/comparison is active
   const renderedCameraCanvas = (
     <div className="relative w-full h-full bg-[#090218]/65">
-      {!webglUnavailable ? (
+      {!needsWebGLPreview ? (
+        <DirectCameraPreviewVideo
+          stream={activePreviewStream}
+          mirror={previewFacingMode === 'user'}
+          filterCss={studioSettings.filterCss}
+        />
+      ) : !webglUnavailable ? (
         <canvas
           ref={beautyCanvasRef}
           className="w-full h-full block object-cover object-center"
@@ -807,7 +1000,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   const eqBars = [
     18, 30, 48, 34, 62, 42, 74, 52, 82, 58, 70, 44, 60, 36, 50, 26,
   ];
-  const micBoost = Math.max(musicOn ? 0.45 : 0.24, previewMicLevel / 52);
+  const micBoost = Math.max(musicOn ? 0.45 : 0.24, effectiveMicLevel / 52);
   const hostAvatarFallback =
     myAccount.profilePicture || roomCoverUrl || '/hiraya-emblem.svg';
 
@@ -820,13 +1013,13 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
       aria-label="HIRAYA Live Setup"
       className="fixed inset-0 z-50 bg-[#080217] text-[#F8F5FF] flex flex-col overflow-hidden select-none"
     >
-      {/* Persistent Single Backing <video> for MediaPipe & WebGL2 (zero duplicate camera streams) */}
+      {/* Hidden backing <video> active only when WebGL2 beauty or MediaPipe landmarks read frames */}
       <video
         ref={previewVideoRef}
         autoPlay
         playsInline
         muted
-        className="pointer-events-none fixed top-0 left-0 w-48 h-36 opacity-[0.001] -z-50"
+        className="pointer-events-none fixed top-0 left-0 w-16 h-12 opacity-[0.001] -z-50"
       />
 
       {/* Ambient Outer Backdrop */}
@@ -1143,7 +1336,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
               memberByUid={memberByUid}
               previewCamOn={previewCamOn}
               previewError={previewError}
-              previewMicLevel={previewMicLevel}
+              previewMicLevel={effectiveMicLevel}
               previewFacingMode={previewFacingMode}
               onTogglePreviewCam={onTogglePreviewCam}
               onFlipPreviewCamera={onFlipPreviewCamera}
@@ -1452,7 +1645,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
             onChangeAccessMode={onChangeAccessMode}
             restricted={restricted}
             onChangeRestricted={onChangeRestricted}
-            previewMicLevel={previewMicLevel}
+            previewMicLevel={effectiveMicLevel}
             onRetryPreview={onRetryPreview}
           />
         )}

@@ -1,12 +1,12 @@
 {
-  "projectId": "abiding-setting-xmn89",
-  "appId": "1:135546959722:web:35302982b5024fb3cc1713",
-  "apiKey": "AIzaSyDJZqlzJYOZBSu4B9tZrVPJAp0pZuraDWA",
-  "authDomain": "abiding-setting-xmn89.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-maharlikaroyaleb-5d86f304-bb2d-4675-99e5-70ead0ff83ff",
-  "storageBucket": "abiding-setting-xmn89.firebasestorage.app",
-  "messagingSenderId": "135546959722",
+  "projectId": "gen-lang-client-0421411230",
+  "appId": "1:705083451676:web:7d2fac52a247770abb72d9",
+  "apiKey": "AIzaSyBiC4Rn4wunGvuev0eVUerWikbTTrqAybE",
+  "authDomain": "gen-lang-client-0421411230.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-hirayaapp-f3b5719f-6782-46ca-aecc-7359a1575f2e",
+  "storageBucket": "gen-lang-client-0421411230.firebasestorage.app",
+  "messagingSenderId": "705083451676",
   "measurementId": "",
-  "oAuthClientId": "135546959722-alr51hiseclcfnki7hve5supu60f75pu.apps.googleusercontent.com",
+  "oAuthClientId": "705083451676-qcvqp19o9ca930r6eq5vni53sbkmics5.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

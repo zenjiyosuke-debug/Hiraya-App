@@ -40,12 +40,16 @@ export function useLiveNetworkSnapshot(
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    const bump = () => setTick((t) => t + 1);
+    const bump = () => {
+      if (!document.hidden) {
+        setTick((t) => t + 1);
+      }
+    };
     const conn = readNavigatorConnection();
     window.addEventListener('online', bump);
     window.addEventListener('offline', bump);
     conn?.addEventListener?.('change', bump);
-    const interval = window.setInterval(bump, 4000);
+    const interval = window.setInterval(bump, 6000);
     return () => {
       window.removeEventListener('online', bump);
       window.removeEventListener('offline', bump);
@@ -224,7 +228,7 @@ export const LiveNetworkIndicator = memo(function LiveNetworkIndicator({
               left: `${popoverCoords.left}px`,
               width: `${POPOVER_WIDTH}px`,
             }}
-            className="fixed z-[260] rounded-2xl bg-[#13052F]/98 backdrop-blur-xl border border-[#C084FC]/70 shadow-[0_18px_48px_rgba(0,0,0,0.92)] p-3 space-y-2 text-left text-white select-none"
+            className="fixed z-[260] rounded-2xl bg-[#13052F]/98 border border-[#C084FC]/70 shadow-[0_18px_48px_rgba(0,0,0,0.92)] p-3 space-y-2 text-left text-white select-none"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">

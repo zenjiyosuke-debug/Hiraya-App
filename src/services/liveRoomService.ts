@@ -759,12 +759,16 @@ export async function endLiveRoom(roomId: string): Promise<void> {
       isActive: false,
       updatedAt: serverTimestamp(),
     });
-    const seatsSnap = await getDocs(collection(db, 'liveRooms', roomId, 'seats'));
-    if (!seatsSnap.empty) {
-      await Promise.all(
-        seatsSnap.docs.map((seatDoc) => deleteDoc(seatDoc.ref).catch(() => {}))
-      );
-    }
+    void getDocs(collection(db, 'liveRooms', roomId, 'seats'))
+      .then((seatsSnap) => {
+        if (!seatsSnap.empty) {
+          return Promise.all(
+            seatsSnap.docs.map((seatDoc) => deleteDoc(seatDoc.ref).catch(() => {}))
+          );
+        }
+        return undefined;
+      })
+      .catch(() => {});
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -889,6 +893,7 @@ export async function claimLiveRoomSeat(
   const path = `liveRooms/${roomId}/seats/${seatIndex}`;
 
   const existing = await getDoc(seatRef);
+  let shouldCreateSeat = !existing.exists();
   if (existing.exists()) {
     const ownerUid = String(existing.data().uid || '');
     if (ownerUid && ownerUid !== account.uid) {
@@ -900,11 +905,18 @@ export async function claimLiveRoomSeat(
         isMicOn,
         updatedAt: serverTimestamp(),
       });
+      return;
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, path);
+      const recheck = await getDoc(seatRef).catch(() => null);
+      if (recheck && !recheck.exists()) {
+        shouldCreateSeat = true;
+      } else {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
     }
-    return;
   }
+
+  if (!shouldCreateSeat) return;
 
   const rawAvatar = (account.profilePicture || '').trim();
   const safeAvatar =
@@ -973,7 +985,8 @@ export async function updateLiveRoomSeatState(
   isCameraOn: boolean,
   isMicOn: boolean
 ): Promise<void> {
-  if (!auth.currentUser) return;
+  const currentUser = auth.currentUser;
+  if (!currentUser || !roomId) return;
   const seatRef = doc(db, 'liveRooms', roomId, 'seats', String(seatIndex));
   const path = `liveRooms/${roomId}/seats/${seatIndex}`;
   try {
@@ -983,6 +996,15 @@ export async function updateLiveRoomSeatState(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    // Firestore reports permission-denied when updateDoc targets a concurrently deleted/vacated seat
+    const snap = await getDoc(seatRef).catch(() => null);
+    if (!snap || !snap.exists()) {
+      return;
+    }
+    const ownerUid = String(snap.data()?.uid || '');
+    if (ownerUid && ownerUid !== currentUser.uid) {
+      return;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -1083,7 +1105,7 @@ export function subscribeLiveRoomViewers(
   roomId: string,
   onData: (viewers: LiveRoomViewer[]) => void,
   onError?: (err: unknown) => void,
-  maxDocs = 200
+  maxDocs = 50
 ): () => void {
   if (!isFirebaseClientConfigured() || !roomId) {
     onData([]);

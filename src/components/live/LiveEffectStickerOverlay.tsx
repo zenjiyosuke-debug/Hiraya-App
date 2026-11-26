@@ -25,6 +25,7 @@ interface Particle {
   alpha: number;
   phase: number;
   hue: number;
+  color: string;
 }
 
 function mapVideoPointToScreen(
@@ -410,9 +411,15 @@ function drawStickerOnCanvas(
 
 export type EffectParticle = Particle;
 
-export function createEffectParticles(count = 28): EffectParticle[] {
+const cachedGlowGradMap = new WeakMap<
+  CanvasRenderingContext2D,
+  { key: string; grad: CanvasGradient }
+>();
+
+export function createEffectParticles(count = 16): EffectParticle[] {
   const list: EffectParticle[] = [];
   for (let i = 0; i < count; i += 1) {
+    const hue = Math.round(265 + Math.random() * 65);
     list.push({
       x: Math.random(),
       y: Math.random(),
@@ -421,7 +428,8 @@ export function createEffectParticles(count = 28): EffectParticle[] {
       size: 3 + Math.random() * 6,
       alpha: 0.4 + Math.random() * 0.6,
       phase: Math.random() * Math.PI * 2,
-      hue: 265 + Math.random() * 65,
+      hue,
+      color: `hsla(${hue}, 92%, 76%, 1)`,
     });
   }
   return list;
@@ -459,34 +467,41 @@ export function drawEffectsAndStickerFrame(params: {
   const intensity = Math.max(0, Math.min(1, eff.intensity / 100));
 
   if (eff.enabled && eff.id !== 'none' && intensity > 0.01 && w > 8 && h > 8) {
-    // Lighting / Glow effects
+    // Lighting / Glow effects (cached gradient avoids per-frame allocations)
     if (
       eff.id === 'soft_lighting' ||
       eff.id === 'golden_glow' ||
       eff.id === 'pink_glow'
     ) {
-      const g = ctx.createRadialGradient(
-        w * 0.5,
-        h * 0.42,
-        w * 0.18,
-        w * 0.5,
-        h * 0.5,
-        Math.max(w, h) * 0.72
-      );
-      if (eff.id === 'golden_glow') {
-        g.addColorStop(0, `rgba(250, 204, 21, ${0.1 * intensity})`);
-        g.addColorStop(0.6, `rgba(244, 208, 111, ${0.06 * intensity})`);
-        g.addColorStop(1, `rgba(217, 119, 6, ${0.32 * intensity})`);
-      } else if (eff.id === 'pink_glow') {
-        g.addColorStop(0, `rgba(249, 168, 212, ${0.1 * intensity})`);
-        g.addColorStop(0.65, `rgba(236, 72, 153, ${0.12 * intensity})`);
-        g.addColorStop(1, `rgba(190, 24, 93, ${0.34 * intensity})`);
-      } else {
-        g.addColorStop(0, `rgba(255, 255, 255, ${0.12 * intensity})`);
-        g.addColorStop(0.7, `rgba(233, 213, 255, ${0.08 * intensity})`);
-        g.addColorStop(1, `rgba(168, 85, 247, ${0.24 * intensity})`);
+      const qIntensity = Math.round(intensity * 25) / 25;
+      const cacheKey = `${eff.id}:${qIntensity}:${Math.round(w)}:${Math.round(h)}`;
+      let cached = cachedGlowGradMap.get(ctx);
+      if (!cached || cached.key !== cacheKey) {
+        const g = ctx.createRadialGradient(
+          w * 0.5,
+          h * 0.42,
+          w * 0.18,
+          w * 0.5,
+          h * 0.5,
+          Math.max(w, h) * 0.72
+        );
+        if (eff.id === 'golden_glow') {
+          g.addColorStop(0, `rgba(250, 204, 21, ${0.1 * qIntensity})`);
+          g.addColorStop(0.6, `rgba(244, 208, 111, ${0.06 * qIntensity})`);
+          g.addColorStop(1, `rgba(217, 119, 6, ${0.32 * qIntensity})`);
+        } else if (eff.id === 'pink_glow') {
+          g.addColorStop(0, `rgba(249, 168, 212, ${0.1 * qIntensity})`);
+          g.addColorStop(0.65, `rgba(236, 72, 153, ${0.12 * qIntensity})`);
+          g.addColorStop(1, `rgba(190, 24, 93, ${0.34 * qIntensity})`);
+        } else {
+          g.addColorStop(0, `rgba(255, 255, 255, ${0.12 * qIntensity})`);
+          g.addColorStop(0.7, `rgba(233, 213, 255, ${0.08 * qIntensity})`);
+          g.addColorStop(1, `rgba(168, 85, 247, ${0.24 * qIntensity})`);
+        }
+        cached = { key: cacheKey, grad: g };
+        cachedGlowGradMap.set(ctx, cached);
       }
-      ctx.fillStyle = g;
+      ctx.fillStyle = cached.grad;
       ctx.fillRect(0, 0, w, h);
     }
 
@@ -534,13 +549,11 @@ export function drawEffectsAndStickerFrame(params: {
         if (eff.id === 'floating_hearts') {
           drawHeart(ctx, px, py, p.size * 1.4, '#F472B6', alpha);
         } else if (eff.id === 'snow') {
-          ctx.save();
           ctx.globalAlpha = alpha * 0.9;
           ctx.fillStyle = '#E0F2FE';
           ctx.beginPath();
           ctx.arc(px, py, p.size * 0.45, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
         } else if (eff.id === 'stars' || eff.id === 'sparkles') {
           drawStar(
             ctx,
@@ -553,17 +566,18 @@ export function drawEffectsAndStickerFrame(params: {
             t + p.phase
           );
         } else {
-          ctx.save();
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = alpha * 0.28;
+          ctx.beginPath();
+          ctx.arc(px, py, p.size * 0.78, 0, Math.PI * 2);
+          ctx.fill();
           ctx.globalAlpha = alpha;
-          ctx.fillStyle = `hsla(${p.hue}, 92%, 76%, 1)`;
-          ctx.shadowColor = '#E879F9';
-          ctx.shadowBlur = 8;
           ctx.beginPath();
           ctx.arc(px, py, p.size * 0.42, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
         }
       }
+      ctx.globalAlpha = 1;
     }
 
     // Face-tracked AR Rigs
@@ -670,7 +684,7 @@ export function LiveEffectStickerOverlay({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     if (particlesRef.current.length === 0) {
-      particlesRef.current = createEffectParticles(28);
+      particlesRef.current = createEffectParticles(16);
     }
 
     let cachedW = canvas.clientWidth;
@@ -688,10 +702,25 @@ export function LiveEffectStickerOverlay({
 
     let rafId = 0;
     let lastTs = performance.now();
+    let lastDrawTs = 0;
 
     const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      if (document.hidden) {
+        lastTs = now;
+        if (!reduceMotion) {
+          rafId = window.requestAnimationFrame(loop);
+        }
+        return;
+      }
+
+      if (!reduceMotion && lastDrawTs > 0 && now - lastDrawTs < 40) {
+        rafId = window.requestAnimationFrame(loop);
+        return;
+      }
+
+      const dt = Math.min(0.05, Math.max(0.008, (now - lastTs) / 1000));
       lastTs = now;
+      lastDrawTs = now;
       const t = now / 1000;
 
       if (cachedW <= 0 || cachedH <= 0) {
@@ -700,7 +729,7 @@ export function LiveEffectStickerOverlay({
         cachedH = rect.height;
       }
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = 1;
       const targetW = Math.max(1, Math.round(cachedW * dpr));
       const targetH = Math.max(1, Math.round(cachedH * dpr));
       if (canvas.width !== targetW || canvas.height !== targetH) {

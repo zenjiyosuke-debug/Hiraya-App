@@ -566,7 +566,7 @@ export const ViewerListAndProfileModal = memo(function ViewerListAndProfileModal
       role="dialog"
       aria-modal="true"
       aria-label={selectedEntry ? 'HIRAYA Viewer Profile' : 'Active Live Viewers'}
-      className="fixed inset-0 z-[75] bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[75] bg-black/75 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div

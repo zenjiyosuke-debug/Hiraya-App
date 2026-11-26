@@ -35,7 +35,7 @@ export const PublicPrivateJoinModal = memo(function PublicPrivateJoinModal({
       role="dialog"
       aria-modal="true"
       aria-label={isPrivate ? 'Request Guest Seat' : 'Join Multi-Guest Live'}
-      className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[80] bg-black/80 flex items-end sm:items-center justify-center p-3 sm:p-4"
     >
       <div className="w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#1E0846] via-[#13052E] to-[#0B031C] border border-[#C084FC]/55 shadow-[0_20px_50px_rgba(124,58,237,0.55)] p-5 space-y-4">
         <div className="flex items-start justify-between gap-3">

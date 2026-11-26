@@ -249,7 +249,7 @@ export function LiveSetupSheets({
   };
 
   return (
-    <div className="relative z-40 mx-2.5 mb-2 rounded-2xl bg-[#13062E]/96 backdrop-blur-md border border-[#A855F7]/65 p-3 shadow-[0_8px_32px_rgba(10,2,28,0.85)] max-h-[46vh] overflow-y-auto">
+    <div className="relative z-40 mx-2.5 mb-2 rounded-2xl bg-[#13062E]/96 border border-[#A855F7]/65 p-3 shadow-[0_8px_32px_rgba(10,2,28,0.85)] max-h-[46vh] overflow-y-auto">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-2 min-w-0">

@@ -356,7 +356,6 @@ const LiveSeatVideo = memo(function LiveSeatVideo({
       track.detach(el);
       el.pause();
       el.srcObject = null;
-      el.load();
     };
   }, [track]);
 
@@ -868,20 +867,23 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   useEffect(() => {
     const uid = myAccount?.uid;
     if (!uid || setupHydratedUid !== uid) return;
-    savePersistedLiveSetup(uid, {
-      roomType: newRoomType,
-      roomTitle: newRoomTitle,
-      roomCategory: newRoomCategory,
-      roomEventTitle: newRoomEventTitle,
-      roomCoverUrl: newRoomCoverUrl,
-      maxSeats: newRoomMaxSeats,
-      accessMode: liveAccessMode,
-      restricted: newRoomRestricted,
-      studioSettings: {
-        ...studioSettings,
+    const timerId = window.setTimeout(() => {
+      savePersistedLiveSetup(uid, {
+        roomType: newRoomType,
+        roomTitle: newRoomTitle,
+        roomCategory: newRoomCategory,
+        roomEventTitle: newRoomEventTitle,
+        roomCoverUrl: newRoomCoverUrl,
+        maxSeats: newRoomMaxSeats,
         accessMode: liveAccessMode,
-      },
-    });
+        restricted: newRoomRestricted,
+        studioSettings: {
+          ...studioSettings,
+          accessMode: liveAccessMode,
+        },
+      });
+    }, 350);
+    return () => window.clearTimeout(timerId);
   }, [
     myAccount?.uid,
     setupHydratedUid,
@@ -899,7 +901,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   // Setup Camera, Mic & Game Screen Preview
   const [previewFacingMode, setPreviewFacingMode] = useState<CameraFacingMode>('user');
   const [previewCamOn, setPreviewCamOn] = useState(true);
-  const [previewMicLevel, setPreviewMicLevel] = useState(0);
+  const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewRetryNonce, setPreviewRetryNonce] = useState(0);
   const [gameScreenStream, setGameScreenStream] = useState<MediaStream | null>(null);
@@ -1392,14 +1394,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     };
     proc.updateSettings(nextSettings);
 
-    // Upgrade from zero-lag raw camera passthrough to WebGL/Canvas pipeline if user enables beauty/effects mid-stream
+    // Upgrade or rebuild pipeline seamlessly if user toggles beauty/effects/stickers mid-stream
     const room = livekitRoomRef.current;
     if (
       room &&
       room.state === ConnectionState.Connected &&
       isCameraEnabled &&
-      !proc.isUsingPipeline() &&
-      proc.needsPipelineFor(nextSettings)
+      proc.needsPipelineRebuildFor(nextSettings)
     ) {
       void enableProcessedCamera(room, cameraFacingMode).catch(() => {});
     }
@@ -1648,7 +1649,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     }
   }, [isVisible, activeRoom, newRoomType, stopGameScreenPreview]);
 
-  // Cleanly manage Live Setup camera + mic preview
+  const wantPreviewVideo = previewCamOn && isCameraCapableRoom(newRoomType);
+
+  // Cleanly manage Live Setup camera + mic preview without tearing down hardware across camera tab switches
   useEffect(() => {
     const shouldPreview =
       isVisible &&
@@ -1663,24 +1666,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         previewStreamRef.current.getTracks().forEach((t) => t.stop());
         previewStreamRef.current = null;
       }
+      setPreviewStream(null);
       if (previewVideoRef.current) {
         previewVideoRef.current.srcObject = null;
       }
-      setPreviewMicLevel(0);
       return;
     }
 
     let cancelled = false;
-    let levelInterval = 0;
-    let audioCtx: AudioContext | null = null;
-
-    const wantVideo =
-      previewCamOn &&
-      (newRoomType === 'standard_live' ||
-        newRoomType === 'multi_guest' ||
-        newRoomType === 'video' ||
-        newRoomType === 'camera' ||
-        newRoomType === 'game_live');
 
     const startPreview = async () => {
       setPreviewError(null);
@@ -1688,40 +1681,29 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         previewStreamRef.current.getTracks().forEach((t) => t.stop());
         previewStreamRef.current = null;
       }
+      setPreviewStream(null);
       if (!navigator.mediaDevices?.getUserMedia) {
         setPreviewError('Camera & mic preview is unavailable in this browser.');
         return;
       }
       try {
         let stream: MediaStream;
-        if (wantVideo) {
+        if (wantPreviewVideo) {
           try {
             stream = await navigator.mediaDevices.getUserMedia({
               audio: true,
               video: {
                 facingMode: previewFacingMode,
-                width: { ideal: 640, max: 960 },
-                height: { ideal: 480, max: 720 },
-                frameRate: { ideal: 30, max: 60 },
+                width: { ideal: 640 },
+                height: { ideal: 480 },
+                frameRate: { ideal: 30 },
               },
             });
           } catch {
-            try {
-              stream = await navigator.mediaDevices.getUserMedia({
-                audio: true,
-                video: {
-                  facingMode: previewFacingMode,
-                  width: { ideal: 640 },
-                  height: { ideal: 480 },
-                  frameRate: { ideal: 30 },
-                },
-              });
-            } catch {
-              stream = await navigator.mediaDevices.getUserMedia({
-                audio: true,
-                video: { facingMode: previewFacingMode },
-              });
-            }
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: true,
+              video: { facingMode: previewFacingMode },
+            });
           }
         } else {
           stream = await navigator.mediaDevices.getUserMedia({
@@ -1734,53 +1716,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           return;
         }
         previewStreamRef.current = stream;
-        if (previewVideoRef.current && wantVideo) {
+        setPreviewStream(stream);
+        if (previewVideoRef.current && wantPreviewVideo) {
           previewVideoRef.current.srcObject = stream;
         } else if (previewVideoRef.current) {
           previewVideoRef.current.srcObject = null;
-        }
-
-        const audioTrack = stream.getAudioTracks()[0];
-        if (audioTrack) {
-          const AudioCtx =
-            window.AudioContext ||
-            (window as unknown as { webkitAudioContext: typeof AudioContext })
-              .webkitAudioContext;
-          if (AudioCtx) {
-            audioCtx = new AudioCtx();
-            const src = audioCtx.createMediaStreamSource(new MediaStream([audioTrack]));
-            const analyser = audioCtx.createAnalyser();
-            analyser.fftSize = 128;
-            src.connect(analyser);
-            const buf = new Uint8Array(analyser.frequencyBinCount);
-            let lastEmittedLevel = -1;
-            const isVoicePreview = newRoomType === 'voice';
-            levelInterval = window.setInterval(() => {
-              analyser.getByteTimeDomainData(buf);
-              let sum = 0;
-              for (let i = 0; i < buf.length; i += 1) {
-                const v = (buf[i] - 128) / 128;
-                sum += v * v;
-              }
-              const rawLevel = Math.min(100, Math.round(Math.sqrt(sum / buf.length) * 320));
-              if (isVoicePreview) {
-                if (
-                  lastEmittedLevel < 0 ||
-                  Math.abs(rawLevel - lastEmittedLevel) >= 8 ||
-                  (rawLevel === 0 && lastEmittedLevel !== 0)
-                ) {
-                  lastEmittedLevel = rawLevel;
-                  setPreviewMicLevel(rawLevel);
-                }
-              } else {
-                const quantizedSpeaking = rawLevel > 12 ? 24 : 0;
-                if (quantizedSpeaking !== lastEmittedLevel) {
-                  lastEmittedLevel = quantizedSpeaking;
-                  setPreviewMicLevel(quantizedSpeaking);
-                }
-              }
-            }, 200);
-          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -1797,14 +1737,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
     return () => {
       cancelled = true;
-      if (levelInterval) window.clearInterval(levelInterval);
-      if (audioCtx && audioCtx.state !== 'closed') {
-        audioCtx.close().catch(() => {});
-      }
       if (previewStreamRef.current) {
         previewStreamRef.current.getTracks().forEach((t) => t.stop());
         previewStreamRef.current = null;
       }
+      setPreviewStream(null);
       if (previewVideoRef.current) {
         previewVideoRef.current.srcObject = null;
       }
@@ -1815,9 +1752,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     joiningRoomId,
     initialJoinRoomId,
     isApproved,
-    newRoomType,
+    wantPreviewVideo,
     previewFacingMode,
-    previewCamOn,
     previewRetryNonce,
   ]);
 
@@ -2068,7 +2004,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         if (avatars.length >= 3) break;
       }
     }
-    setParticipantAvatars(avatars);
+    setParticipantAvatars((prev) =>
+      prev.length === avatars.length && prev.every((u, idx) => u === avatars[idx])
+        ? prev
+        : avatars
+    );
   }, [viewerAvatarStack]);
 
   const cleanupLocalAnalyser = useCallback(() => {
@@ -2439,7 +2379,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   }, []);
 
   const enableProcessedCamera = useCallback(
-    async (room: Room, facing: CameraFacingMode): Promise<VideoTrack | undefined> => {
+    async (
+      room: Room,
+      facing: CameraFacingMode,
+      preAcquiredVideoTrack?: MediaStreamTrack | null
+    ): Promise<VideoTrack | undefined> => {
       const prevProc = mediaProcessorRef.current;
       mediaProcessorRef.current = null;
       if (prevProc) {
@@ -2468,7 +2412,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       });
       mediaProcessorRef.current = proc;
 
-      const { track, usesPipeline } = await proc.start(facing);
+      const { track, usesPipeline } = await proc.start(facing, preAcquiredVideoTrack);
       setUsingMediaPipeline(usesPipeline);
 
       const existingCamPub = room.localParticipant.getTrackPublication(
@@ -2495,10 +2439,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       setIsCameraEnabled(true);
       const me = myAccountRef.current;
       if (me && activeTrack) {
-        setVideoTracksByUid((prev) => ({
-          ...prev,
-          [me.uid]: activeTrack,
-        }));
+        setVideoTracksByUid((prev) =>
+          prev[me.uid] === activeTrack ? prev : { ...prev, [me.uid]: activeTrack }
+        );
       }
       return activeTrack;
     },
@@ -2712,11 +2655,24 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         autoEnableMic?: boolean;
         enableScreenShare?: boolean;
         preCapturedScreenStream?: MediaStream | null;
+        preAcquiredVideoTrack?: MediaStreamTrack | null;
+        preFetchedTokenPromise?: ReturnType<typeof requestLiveKitToken> | null;
         facingMode?: CameraFacingMode;
         preserveSeat?: boolean;
         suppressJoinPacket?: boolean;
       }
     ): Promise<Room | null> => {
+      let handedOffVideoTrack = false;
+      const releaseUnusedPreAcquiredTrack = () => {
+        if (
+          !handedOffVideoTrack &&
+          initialMedia?.preAcquiredVideoTrack &&
+          initialMedia.preAcquiredVideoTrack.readyState === 'live'
+        ) {
+          initialMedia.preAcquiredVideoTrack.stop();
+          handedOffVideoTrack = true;
+        }
+      };
       setRoomError(null);
       setPermissionError(null);
       setJoiningRoomId(roomDoc.id);
@@ -2792,16 +2748,19 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
           participant.videoTrackPublications.forEach((pub) => {
             if (pub.isSubscribed && pub.videoTrack && !pub.isMuted) {
+              const vt = pub.videoTrack as VideoTrack;
               if (pub.source === Track.Source.ScreenShare) {
-                setScreenTracksByUid((prev) => ({
-                  ...prev,
-                  [participant.identity]: pub.videoTrack as VideoTrack,
-                }));
+                setScreenTracksByUid((prev) =>
+                  prev[participant.identity] === vt
+                    ? prev
+                    : { ...prev, [participant.identity]: vt }
+                );
               } else {
-                setVideoTracksByUid((prev) => ({
-                  ...prev,
-                  [participant.identity]: pub.videoTrack as VideoTrack,
-                }));
+                setVideoTracksByUid((prev) =>
+                  prev[participant.identity] === vt
+                    ? prev
+                    : { ...prev, [participant.identity]: vt }
+                );
               }
             }
           });
@@ -2977,18 +2936,20 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               const videoTrack = (pub.track as VideoTrack | undefined) ?? undefined;
               if (pub.source === Track.Source.ScreenShare) {
                 if (videoTrack && !videoTrack.isMuted) {
-                  setScreenTracksByUid((prev) => ({
-                    ...prev,
-                    [participant.identity]: videoTrack,
-                  }));
+                  setScreenTracksByUid((prev) =>
+                    prev[participant.identity] === videoTrack
+                      ? prev
+                      : { ...prev, [participant.identity]: videoTrack }
+                  );
                 }
                 if (participant.isLocal) setIsScreenSharing(true);
               } else {
                 if (videoTrack && !videoTrack.isMuted) {
-                  setVideoTracksByUid((prev) => ({
-                    ...prev,
-                    [participant.identity]: videoTrack,
-                  }));
+                  setVideoTracksByUid((prev) =>
+                    prev[participant.identity] === videoTrack
+                      ? prev
+                      : { ...prev, [participant.identity]: videoTrack }
+                  );
                 }
                 if (participant.isLocal) setIsCameraEnabled(true);
               }
@@ -3039,6 +3000,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               }
 
               if (parsed.type === 'timer_sync') {
+                const senderUid = participant?.identity || parsed.uid;
+                if (
+                  senderUid !== roomDoc.hostUid ||
+                  (participant && participant.identity !== roomDoc.hostUid)
+                ) {
+                  return;
+                }
                 if (parsed.timerAction === 'clear') {
                   lastTimerSoundMarkerRef.current = '';
                   setRoomTimerRecord(null);
@@ -3109,10 +3077,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   });
                   return;
                 }
-                setScreenTracksByUid((prev) => ({
-                  ...prev,
-                  [participant.identity]: track as VideoTrack,
-                }));
+                setScreenTracksByUid((prev) =>
+                  prev[participant.identity] === (track as VideoTrack)
+                    ? prev
+                    : { ...prev, [participant.identity]: track as VideoTrack }
+                );
               } else {
                 if (pub.isMuted || track.isMuted) {
                   setVideoTracksByUid((prev) => {
@@ -3123,17 +3092,19 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   });
                   return;
                 }
-                setVideoTracksByUid((prev) => ({
-                  ...prev,
-                  [participant.identity]: track as VideoTrack,
-                }));
+                setVideoTracksByUid((prev) =>
+                  prev[participant.identity] === (track as VideoTrack)
+                    ? prev
+                    : { ...prev, [participant.identity]: track as VideoTrack }
+                );
               }
             } else if (track.kind === Track.Kind.Audio) {
               const sid = track.sid || `${participant.identity}-audio`;
-              setRemoteAudioTracks((prev) => ({
-                ...prev,
-                [sid]: track as RemoteAudioTrack,
-              }));
+              setRemoteAudioTracks((prev) =>
+                prev[sid] === (track as RemoteAudioTrack)
+                  ? prev
+                  : { ...prev, [sid]: track as RemoteAudioTrack }
+              );
               if (participant.identity === roomDoc.hostUid) {
                 syncHostRemoteAudioState(room, roomDoc.hostUid);
               }
@@ -3152,12 +3123,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             if (track.kind === Track.Kind.Video) {
               if (pub.source === Track.Source.ScreenShare) {
                 setScreenTracksByUid((prev) => {
+                  if (!prev[participant.identity]) return prev;
                   const next = { ...prev };
                   delete next[participant.identity];
                   return next;
                 });
               } else {
                 setVideoTracksByUid((prev) => {
+                  if (!prev[participant.identity]) return prev;
                   const next = { ...prev };
                   delete next[participant.identity];
                   return next;
@@ -3166,6 +3139,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             } else if (track.kind === Track.Kind.Audio) {
               const sid = track.sid || `${participant.identity}-audio`;
               setRemoteAudioTracks((prev) => {
+                if (!prev[sid]) return prev;
                 const next = { ...prev };
                 delete next[sid];
                 return next;
@@ -3183,16 +3157,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           if (pub.kind === Track.Kind.Video && pub.track && me) {
             if (!pub.isMuted && !pub.track.isMuted) {
               if (pub.source === Track.Source.ScreenShare) {
-                setScreenTracksByUid((prev) => ({
-                  ...prev,
-                  [me.uid]: pub.track as VideoTrack,
-                }));
+                setScreenTracksByUid((prev) =>
+                  prev[me.uid] === (pub.track as VideoTrack)
+                    ? prev
+                    : { ...prev, [me.uid]: pub.track as VideoTrack }
+                );
                 setIsScreenSharing(true);
               } else {
-                setVideoTracksByUid((prev) => ({
-                  ...prev,
-                  [me.uid]: pub.track as VideoTrack,
-                }));
+                setVideoTracksByUid((prev) =>
+                  prev[me.uid] === (pub.track as VideoTrack)
+                    ? prev
+                    : { ...prev, [me.uid]: pub.track as VideoTrack }
+                );
                 setIsCameraEnabled(true);
               }
             }
@@ -3210,6 +3186,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           if (pub.kind === Track.Kind.Video && me) {
             if (pub.source === Track.Source.ScreenShare) {
               setScreenTracksByUid((prev) => {
+                if (!prev[me.uid]) return prev;
                 const next = { ...prev };
                 delete next[me.uid];
                 return next;
@@ -3217,6 +3194,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               setIsScreenSharing(false);
             } else {
               setVideoTracksByUid((prev) => {
+                if (!prev[me.uid]) return prev;
                 const next = { ...prev };
                 delete next[me.uid];
                 return next;
@@ -3341,11 +3319,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           );
         };
 
-        let tokenInfo = await requestLiveKitToken(
-          roomDoc.id,
-          wantPublish || isSelfHost
+        let tokenInfo = await (
+          initialMedia?.preFetchedTokenPromise ??
+          requestLiveKitToken(roomDoc.id, wantPublish || isSelfHost)
         );
-        if (isStaleAttempt()) return null;
+        if (isStaleAttempt()) {
+          releaseUnusedPreAcquiredTrack();
+          return null;
+        }
 
         let room = createRoomInstance();
         livekitRoomRef.current = room;
@@ -3377,6 +3358,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         }
 
         if (isStaleAttempt()) {
+          releaseUnusedPreAcquiredTrack();
           if (livekitRoomRef.current === room) {
             livekitRoomRef.current = null;
           }
@@ -3474,18 +3456,29 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           }
 
           if (initialMedia?.enableCamera && isCameraCapableRoom(roomDoc.roomType)) {
+            handedOffVideoTrack = true;
             mediaTasks.push(
-              enableProcessedCamera(room, chosenFacing).then(() => {}).catch((camErr) => {
-                setPermissionError(
-                  camErr instanceof Error
-                    ? `Camera notice: ${camErr.message}`
-                    : 'Tap Cam On when ready to enable video.'
-                );
-              })
+              enableProcessedCamera(
+                room,
+                chosenFacing,
+                initialMedia.preAcquiredVideoTrack
+              )
+                .then(() => {})
+                .catch((camErr) => {
+                  setPermissionError(
+                    camErr instanceof Error
+                      ? `Camera notice: ${camErr.message}`
+                      : 'Tap Cam On when ready to enable video.'
+                  );
+                })
             );
+          } else {
+            releaseUnusedPreAcquiredTrack();
           }
 
           await Promise.all(mediaTasks);
+        } else {
+          releaseUnusedPreAcquiredTrack();
         }
 
         if (!initialMedia?.preserveSeat && !initialMedia?.suppressJoinPacket) {
@@ -3497,6 +3490,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         }
         return room;
       } catch (err) {
+        releaseUnusedPreAcquiredTrack();
         const stale = livekitRoomRef.current;
         if (stale) {
           livekitRoomRef.current = null;
@@ -3511,6 +3505,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         }
         return null;
       } finally {
+        releaseUnusedPreAcquiredTrack();
         if (!isStaleAttempt()) {
           isConnectingRef.current = false;
           setJoiningRoomId(null);
@@ -3641,11 +3636,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         found.roomType === 'camera' ||
         found.roomType === 'voice';
 
-      // Show stage immediately and connect as viewer in parallel
+      // Show stage immediately and pre-warm auth + connect LiveKit in parallel
+      setActiveSheet(null);
+      setThreeLineMenuOpen(false);
       setActiveRoom(found);
       setGiftReceiverUid(found.hostUid);
       setJoinPromptState(null);
       autoJoinTargetRef.current = found.id;
+      void auth.currentUser?.getIdToken().catch(() => null);
       void connectToLiveKitRoom(found, isMine);
 
       if (
@@ -3657,6 +3655,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         const lockedSet = new Set(found.lockedSeats ?? []);
         const promptMode: 'public_prompt' | 'private_request' =
           found.accessMode === 'private' ? 'private_request' : 'public_prompt';
+        const fallbackOpen = Math.max(0, found.maxSeats - lockedSet.size);
+        if (fallbackOpen > 0) {
+          setJoinPromptState({
+            room: found,
+            openCount: fallbackOpen,
+            mode: promptMode,
+          });
+        }
 
         void fetchLiveRoomOccupiedSeats(found.id)
           .then((occupied) => {
@@ -3667,25 +3673,19 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 openCount += 1;
               }
             }
-            if (openCount > 0) {
-              setJoinPromptState({
+            setJoinPromptState((prev) => {
+              if (openCount <= 0) {
+                return prev?.room.id === found.id ? null : prev;
+              }
+              if (prev && prev.room.id !== found.id) return prev;
+              return {
                 room: found,
                 openCount,
                 mode: promptMode,
-              });
-            }
+              };
+            });
           })
-          .catch(() => {
-            if (autoJoinTargetRef.current !== found.id) return;
-            const fallbackOpen = Math.max(0, found.maxSeats - lockedSet.size);
-            if (fallbackOpen > 0) {
-              setJoinPromptState({
-                room: found,
-                openCount: fallbackOpen,
-                mode: promptMode,
-              });
-            }
-          });
+          .catch(() => {});
       }
     },
     [isAdmin, connectToLiveKitRoom]
@@ -3764,10 +3764,28 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setRoomError(null);
     setCreatingRoom(true);
 
-    // Release preview camera cleanly before LiveKit claims hardware
+    const wantCam = previewCamOn && isCameraCapableRoom(newRoomType);
+
+    // Hand off the live preview video track directly to LiveKit so Go Live never re-opens the camera sensor
+    let handoffVideoTrack: MediaStreamTrack | null = null;
     if (previewStreamRef.current) {
-      previewStreamRef.current.getTracks().forEach((t) => t.stop());
+      const existingTracks = previewStreamRef.current.getTracks();
+      if (wantCam) {
+        const liveVid = existingTracks.find(
+          (t) => t.kind === 'video' && t.readyState === 'live'
+        );
+        handoffVideoTrack = liveVid ?? null;
+      }
+      for (const t of existingTracks) {
+        if (t !== handoffVideoTrack) {
+          t.stop();
+        }
+      }
       previewStreamRef.current = null;
+    }
+    setPreviewStream(null);
+    if (previewVideoRef.current) {
+      previewVideoRef.current.srcObject = null;
     }
 
     // Transfer pre-captured screen stream ownership if present
@@ -3775,17 +3793,48 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     gameScreenStreamRef.current = null;
     setGameScreenStream(null);
 
+    const modeLimit = MODE_META[newRoomType].maxAllowed;
+    const minSeats =
+      newRoomType === 'standard_live' || newRoomType === 'game_live' ? 0 : 1;
+    const clampedSeats = Math.max(minSeats, Math.min(modeLimit, newRoomMaxSeats));
+    const presetRoomId = `hry_${newRoomType}_${Date.now().toString(36)}_${Math.random()
+      .toString(36)
+      .slice(2, 7)}`;
+
+    const newRoomDoc: LiveRoom = {
+      id: presetRoomId,
+      title: effectiveTitle,
+      roomType: newRoomType,
+      hostUid: myAccount.uid,
+      hostName: myAccount.displayName || myAccount.username,
+      hostAvatar: myAccount.profilePicture,
+      hostBigoId: myAccount.bigoId,
+      maxSeats: clampedSeats,
+      accessMode: liveAccessMode,
+      isRestricted: isAdmin ? newRoomRestricted : false,
+      isActive: true,
+      coverUrl: newRoomCoverUrl || myAccount.profilePicture,
+      category: newRoomCategory,
+      activeEventTitle: newRoomEventTitle,
+      heartCount: 0,
+      peakViewers: 1,
+      createdAt: null,
+      updatedAt: null,
+    };
+
+    const guestsToInvite = invitedGuestUids
+      .slice(0, clampedSeats)
+      .filter((u): u is string => Boolean(u && u !== myAccount.uid));
+    setInvitedGuestUids(Array<string | null>(12).fill(null));
+    setActiveSheet(null);
+    setThreeLineMenuOpen(false);
+
+    // Enter Live Stage immediately on tap while Firestore room creation & LiveKit connect run cleanly
+    setActiveRoom(newRoomDoc);
+    setGiftReceiverUid(newRoomDoc.hostUid);
+    setCreatingRoom(false);
+
     try {
-      const modeLimit = MODE_META[newRoomType].maxAllowed;
-      const minSeats =
-        newRoomType === 'standard_live' || newRoomType === 'game_live' ? 0 : 1;
-      const clampedSeats = Math.max(minSeats, Math.min(modeLimit, newRoomMaxSeats));
-
-      const presetRoomId = `hry_${newRoomType}_${Date.now().toString(36)}_${Math.random()
-        .toString(36)
-        .slice(2, 7)}`;
-
-      // Create Firestore room & pre-warm Firebase auth token concurrently
       const [createdId] = await Promise.all([
         createLiveRoom(
           myAccount,
@@ -3804,10 +3853,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         auth.currentUser?.getIdToken().catch(() => null) ?? Promise.resolve(null),
       ]);
 
-      // Dispatch guest invitations via Firestore notifications
-      const guestsToInvite = invitedGuestUids
-        .slice(0, clampedSeats)
-        .filter((u): u is string => Boolean(u && u !== myAccount.uid));
+      if (!activeRoomRef.current || activeRoomRef.current.id !== presetRoomId) {
+        if (handoffVideoTrack && handoffVideoTrack.readyState === 'live') {
+          handoffVideoTrack.stop();
+        }
+        if (transferredScreenStream) {
+          transferredScreenStream.getTracks().forEach((t) => t.stop());
+        }
+        void endLiveRoom(createdId).catch(() => {});
+        return;
+      }
+
       if (guestsToInvite.length > 0) {
         Promise.all(
           guestsToInvite.map((uid) =>
@@ -3816,52 +3872,29 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         ).catch(() => {});
       }
 
-      setInvitedGuestUids(Array<string | null>(12).fill(null));
-
-      const newRoomDoc: LiveRoom = {
-        id: createdId,
-        title: effectiveTitle,
-        roomType: newRoomType,
-        hostUid: myAccount.uid,
-        hostName: myAccount.displayName || myAccount.username,
-        hostAvatar: myAccount.profilePicture,
-        hostBigoId: myAccount.bigoId,
-        maxSeats: clampedSeats,
-        accessMode: liveAccessMode,
-        isRestricted: isAdmin ? newRoomRestricted : false,
-        isActive: true,
-        coverUrl: newRoomCoverUrl || myAccount.profilePicture,
-        category: newRoomCategory,
-        activeEventTitle: newRoomEventTitle,
-        heartCount: 0,
-        peakViewers: 1,
-        createdAt: null,
-        updatedAt: null,
-      };
-
-      const wantCam =
-        previewCamOn &&
-        (newRoomType === 'standard_live' ||
-          newRoomType === 'multi_guest' ||
-          newRoomType === 'video' ||
-          newRoomType === 'camera' ||
-          newRoomType === 'game_live');
-
+      const passedVideoTrack = handoffVideoTrack;
+      handoffVideoTrack = null;
       const connectedRoom = await connectToLiveKitRoom(newRoomDoc, true, {
         enableCamera: wantCam,
         enableScreenShare: newRoomType === 'game_live',
         preCapturedScreenStream: transferredScreenStream,
+        preAcquiredVideoTrack: passedVideoTrack,
         facingMode: previewFacingMode,
       });
-      if (!connectedRoom) {
+      if (!connectedRoom && activeRoomRef.current?.id === presetRoomId) {
         setActiveRoom(null);
-        await endLiveRoom(createdId).catch(() => {});
+        void endLiveRoom(createdId).catch(() => {});
       }
     } catch (err) {
+      if (handoffVideoTrack && handoffVideoTrack.readyState === 'live') {
+        handoffVideoTrack.stop();
+      }
       if (transferredScreenStream) {
         transferredScreenStream.getTracks().forEach((t) => t.stop());
       }
-      setActiveRoom(null);
+      if (activeRoomRef.current?.id === presetRoomId) {
+        setActiveRoom(null);
+      }
       setRoomError(
         err instanceof Error ? err.message : 'Unable to create live room.'
       );
@@ -4114,28 +4147,32 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handlePreJoinDecision = async (mode: 'voice' | 'video' | 'reject') => {
-    if (!joinPromptState || joiningFromPrompt) return;
+    if (!joinPromptState) return;
     const { room: targetRoom, mode: promptMode } = joinPromptState;
     const me = myAccountRef.current;
+    setJoinPromptState(null);
     if (mode === 'reject' || !me) {
-      setJoinPromptState(null);
       if (!activeRoomRef.current || activeRoomRef.current.id !== targetRoom.id) {
         void connectToLiveKitRoom(targetRoom, false);
       }
       return;
     }
 
-    setJoiningFromPrompt(true);
     setPermissionError(null);
     try {
-      // Private Multi-Guest: send Host approval request (mic/cam remain off until approved)
+      // Private Multi-Guest: close modal immediately and submit request in background
       if (promptMode === 'private_request' || targetRoom.accessMode === 'private') {
         if (seatRequests.some((r) => r.uid === me.uid)) {
-          setJoinPromptState(null);
           setPermissionError('Your guest seat request is already pending Host approval.');
           return;
         }
-        const occupied = await fetchLiveRoomOccupiedSeats(targetRoom.id);
+        if (!activeRoomRef.current || activeRoomRef.current.id !== targetRoom.id) {
+          void connectToLiveKitRoom(targetRoom, false);
+        }
+        const occupied =
+          activeRoomRef.current?.id === targetRoom.id
+            ? new Set(seats.map((s) => s.seatIndex))
+            : await fetchLiveRoomOccupiedSeats(targetRoom.id);
         const lockedSet = new Set(targetRoom.lockedSeats ?? []);
         let openIdx = -1;
         for (let i = 0; i < targetRoom.maxSeats; i += 1) {
@@ -4145,57 +4182,50 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           }
         }
         if (openIdx < 0) {
-          setJoinPromptState(null);
           setPermissionError('All guest seats are currently full or locked.');
-          if (!activeRoomRef.current) {
-            await connectToLiveKitRoom(targetRoom, false);
-          }
           return;
         }
         await requestLiveSeat(targetRoom.id, me, openIdx, mode);
-        setJoinPromptState(null);
-        if (!activeRoomRef.current || activeRoomRef.current.id !== targetRoom.id) {
-          await connectToLiveKitRoom(targetRoom, false);
-        }
         setPermissionError(
           `Requested a ${mode === 'video' ? 'Video' : 'Voice'} seat — waiting for Host approval.`
         );
         return;
       }
 
-      // Public Multi-Guest: atomic Firestore seat reservation
+      if (upgradingPublishForRoomRef.current === targetRoom.id) return;
+
+      // Public Multi-Guest: close prompt immediately, claim seat & fetch LiveKit token in parallel
       const wantCam = mode === 'video' && isCameraCapableRoom(targetRoom.roomType);
       upgradingPublishForRoomRef.current = targetRoom.id;
+      const prefetchedTokenPromise = requestLiveKitToken(targetRoom.id, true);
+      void prefetchedTokenPromise.catch(() => {});
       const claimResult = await claimFirstAvailableSeat(
         targetRoom.id,
         me,
         wantCam ? 'video' : 'voice'
       );
-      setJoinPromptState(null);
       lastSeatSyncedKeyRef.current = `${targetRoom.id}:${claimResult.seatIndex}`;
 
       const lkRoom = await connectToLiveKitRoom(targetRoom, true, {
         preserveSeat: activeRoomRef.current?.id === targetRoom.id,
         autoEnableMic: true,
         enableCamera: wantCam,
+        preFetchedTokenPromise: prefetchedTokenPromise,
       });
       if (!lkRoom) return;
-      publishRoomPacket('join', 'joined the stage', lkRoom);
+      void publishRoomPacket('join', 'joined the stage', lkRoom);
     } catch (seatErr) {
       if (upgradingPublishForRoomRef.current === targetRoom.id) {
         upgradingPublishForRoomRef.current = null;
       }
-      setJoinPromptState(null);
       if (!activeRoomRef.current || activeRoomRef.current.id !== targetRoom.id) {
-        await connectToLiveKitRoom(targetRoom, false);
+        void connectToLiveKitRoom(targetRoom, false);
       }
       setPermissionError(
         seatErr instanceof Error
           ? `${seatErr.message} Joined as viewer.`
           : 'Seat unavailable — joined as viewer.'
       );
-    } finally {
-      setJoiningFromPrompt(false);
     }
   };
 
@@ -4214,9 +4244,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   }, [cleanupLocalAnalyser, disableProcessedCamera]);
 
   const handleToggleMic = async () => {
-    if (!activeRoom) return;
-    if (!isHost && !mySeat) return;
-    if (myAccount?.isMuted && !isHost && !isAdmin) {
+    const targetRoom = activeRoomRef.current;
+    const me = myAccountRef.current;
+    const initialSeat = mySeatRef.current;
+    if (!targetRoom) return;
+    const selfIsHost = Boolean(me && targetRoom.hostUid === me.uid);
+    if (!selfIsHost && !initialSeat) return;
+    if (me?.isMuted && !selfIsHost && !isAdmin) {
       setPermissionError('Muted accounts cannot enable microphone.');
       return;
     }
@@ -4224,7 +4258,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     const nextMic = !isMicEnabled;
     try {
       const room = nextMic
-        ? await ensurePublishableRoom(activeRoom)
+        ? await ensurePublishableRoom(targetRoom)
         : livekitRoomRef.current;
       if (!room || room.state !== ConnectionState.Connected) {
         setPermissionError('Live room is still connecting. Please try again.');
@@ -4241,19 +4275,30 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       if (!nextMic) {
         cleanupLocalAnalyser();
       }
-      if (mySeat) {
+      const latestSeat = mySeatRef.current;
+      if (
+        activeRoomRef.current?.id === targetRoom.id &&
+        latestSeat &&
+        latestSeat.uid === me?.uid
+      ) {
         await updateLiveRoomSeatState(
-          activeRoom.id,
-          mySeat.seatIndex,
+          targetRoom.id,
+          latestSeat.seatIndex,
           isCameraEnabled,
           nextMic
-        );
+        ).catch(() => {});
       }
     } catch (err) {
-      if (mySeat && nextMic) {
+      const latestSeat = mySeatRef.current;
+      if (
+        nextMic &&
+        activeRoomRef.current?.id === targetRoom.id &&
+        latestSeat &&
+        latestSeat.uid === me?.uid
+      ) {
         await updateLiveRoomSeatState(
-          activeRoom.id,
-          mySeat.seatIndex,
+          targetRoom.id,
+          latestSeat.seatIndex,
           isCameraEnabled,
           false
         ).catch(() => {});
@@ -4298,19 +4343,30 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       } else {
         await disableProcessedCamera(room);
       }
-      if (currentSeat) {
+      const latestSeat = mySeatRef.current;
+      if (
+        activeRoomRef.current?.id === currentRoom.id &&
+        latestSeat &&
+        latestSeat.uid === me?.uid
+      ) {
         await updateLiveRoomSeatState(
           currentRoom.id,
-          currentSeat.seatIndex,
+          latestSeat.seatIndex,
           nextCam,
           isMicEnabled
-        );
+        ).catch(() => {});
       }
     } catch (err) {
-      if (currentSeat && nextCam) {
+      const latestSeat = mySeatRef.current;
+      if (
+        nextCam &&
+        activeRoomRef.current?.id === currentRoom.id &&
+        latestSeat &&
+        latestSeat.uid === me?.uid
+      ) {
         await updateLiveRoomSeatState(
           currentRoom.id,
-          currentSeat.seatIndex,
+          latestSeat.seatIndex,
           false,
           isMicEnabled
         ).catch(() => {});
@@ -4453,44 +4509,76 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     }
   };
 
-  const handleLeaveRoom = async () => {
-    await flushPendingHearts();
-    await disconnectLiveKit();
+  const handleLeaveRoom = () => {
+    const currentRoomId = activeRoomRef.current?.id;
+    const existingSeat = activeSeatRef.current;
+    activeSeatRef.current = null;
+    autoJoinTargetRef.current = null;
+    upgradingPublishForRoomRef.current = null;
+
+    cleanupLocalAnalyser();
+    stopMediaProcessor();
+    stopLiveAmbientMusic();
+    setLeaveConfirmOpen(false);
+    setEndLiveConfirmOpen(false);
+    setThreeLineMenuOpen(false);
+    setActiveSheet(null);
+    setJoinPromptState(null);
     setActiveRoom(null);
+    setLeavingRoom(false);
     onActiveRoomChange?.(false);
+
+    void Promise.allSettled([
+      currentRoomId ? flushPendingHearts(currentRoomId) : Promise.resolve(),
+      existingSeat
+        ? leaveLiveRoomSeat(existingSeat.roomId, existingSeat.seatIndex)
+        : Promise.resolve(),
+      disconnectLiveKit({ preserveSeat: true }),
+    ]);
   };
 
-  const handleConfirmLeaveRoom = async () => {
-    setLeavingRoom(true);
-    try {
-      await handleLeaveRoom();
-      setLeaveConfirmOpen(false);
-      if (onNavigateHome) {
-        onNavigateHome();
-      } else {
-        onBackFromLiveSetup?.();
-      }
-    } finally {
-      setLeavingRoom(false);
+  const handleConfirmLeaveRoom = () => {
+    handleLeaveRoom();
+    if (onNavigateHome) {
+      onNavigateHome();
+    } else {
+      onBackFromLiveSetup?.();
     }
   };
 
-  const handleConfirmEndLive = async () => {
-    if (!activeRoom || !isHost) return;
-    setEndingRoom(true);
-    const targetRoom = activeRoom;
+  const handleConfirmEndLive = () => {
+    const targetRoom = activeRoomRef.current;
+    if (!targetRoom || targetRoom.hostUid !== myAccountRef.current?.uid) return;
     const summarySnapshot = buildSummarySnapshot(targetRoom);
-    try {
-      await flushPendingHearts(targetRoom.id);
-      await publishRoomPacket('room_ended', 'Live room ended by host.');
-      await endLiveRoom(targetRoom.id).catch(() => {});
-      await disconnectLiveKit();
-      setEndLiveConfirmOpen(false);
-      setActiveRoom(null);
-      setPostLiveSummary(summarySnapshot);
-    } finally {
-      setEndingRoom(false);
-    }
+    const room = livekitRoomRef.current;
+
+    activeSeatRef.current = null;
+    autoJoinTargetRef.current = null;
+    upgradingPublishForRoomRef.current = null;
+
+    cleanupLocalAnalyser();
+    stopMediaProcessor();
+    stopLiveAmbientMusic();
+    setEndLiveConfirmOpen(false);
+    setLeaveConfirmOpen(false);
+    setThreeLineMenuOpen(false);
+    setActiveSheet(null);
+    setJoinPromptState(null);
+    setActiveRoom(null);
+    setPostLiveSummary(summarySnapshot);
+    setEndingRoom(false);
+    onActiveRoomChange?.(false);
+
+    void (async () => {
+      await Promise.allSettled([
+        flushPendingHearts(targetRoom.id),
+        room
+          ? publishRoomPacket('room_ended', 'Live room ended by host.', room)
+          : Promise.resolve(),
+        endLiveRoom(targetRoom.id),
+      ]);
+      await disconnectLiveKit().catch(() => {});
+    })();
   };
 
   const handleEndRoomForAll = async () => {
@@ -5428,17 +5516,25 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setThreeLineMenuOpen(true);
   }, []);
   const handleOpenTimerMenu = useCallback(() => {
+    if (!activeRoomRef.current || activeRoomRef.current.hostUid !== myAccountRef.current?.uid) {
+      return;
+    }
     setThreeLineMenuTab('timer');
     setThreeLineMenuOpen(true);
   }, []);
 
-  // Live Countdown Timer ticker & sound triggers
+  // Live Countdown Timer ticker & sound triggers (only update React state when displayed second changes)
   useEffect(() => {
     if (!roomTimerRecord || roomTimerRecord.status !== 'running') return;
+    let lastRenderedSec = -1;
     const tick = () => {
       const now = Date.now();
-      setTimerNowMs(now);
       const endsAt = roomTimerRecordRef.current?.endsAtMs;
+      const nextSec = endsAt ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
+      if (nextSec !== lastRenderedSec) {
+        lastRenderedSec = nextSec;
+        setTimerNowMs(now);
+      }
       if (endsAt && now >= endsAt) {
         setRoomTimerRecord((curr) =>
           curr && curr.status === 'running'
@@ -5519,6 +5615,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
   const handleStartLiveTimer = useCallback(
     (durationSec: number, label: string) => {
+      if (!activeRoomRef.current || activeRoomRef.current.hostUid !== myAccountRef.current?.uid) {
+        return;
+      }
       const cleanSec = Math.max(1, Math.floor(durationSec));
       const cleanLabel = label.trim();
       const now = Date.now();
@@ -5534,20 +5633,21 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         pausedRemainingSec: null,
         status: 'running',
       });
-      if (isHost) {
-        void publishRoomPacket('timer_sync', '', undefined, {
-          timerId: id,
-          timerAction: 'set',
-          timerDurationSec: cleanSec,
-          timerEndsAtMs: endsAtMs,
-          timerLabel: cleanLabel,
-        });
-      }
+      void publishRoomPacket('timer_sync', '', undefined, {
+        timerId: id,
+        timerAction: 'set',
+        timerDurationSec: cleanSec,
+        timerEndsAtMs: endsAtMs,
+        timerLabel: cleanLabel,
+      });
     },
-    [isHost, publishRoomPacket]
+    [publishRoomPacket]
   );
 
   const handlePauseResumeLiveTimer = useCallback(() => {
+    if (!activeRoomRef.current || activeRoomRef.current.hostUid !== myAccountRef.current?.uid) {
+      return;
+    }
     const curr = roomTimerRecordRef.current;
     if (!curr || curr.status === 'finished') return;
     const now = Date.now();
@@ -5562,15 +5662,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         status: rem <= 0 ? 'finished' : 'paused',
       };
       setRoomTimerRecord(next);
-      if (isHost) {
-        void publishRoomPacket('timer_sync', '', undefined, {
-          timerId: curr.id,
-          timerAction: 'pause',
-          timerDurationSec: curr.durationSec,
-          timerPausedRemainingSec: rem,
-          timerLabel: curr.label,
-        });
-      }
+      void publishRoomPacket('timer_sync', '', undefined, {
+        timerId: curr.id,
+        timerAction: 'pause',
+        timerDurationSec: curr.durationSec,
+        timerPausedRemainingSec: rem,
+        timerLabel: curr.label,
+      });
     } else {
       const rem = Math.max(1, curr.pausedRemainingSec ?? curr.durationSec);
       const endsAtMs = now + rem * 1000;
@@ -5581,27 +5679,26 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         pausedRemainingSec: null,
         status: 'running',
       });
-      if (isHost) {
-        void publishRoomPacket('timer_sync', '', undefined, {
-          timerId: curr.id,
-          timerAction: 'resume',
-          timerDurationSec: curr.durationSec,
-          timerEndsAtMs: endsAtMs,
-          timerLabel: curr.label,
-        });
-      }
-    }
-  }, [isHost, publishRoomPacket]);
-
-  const handleClearLiveTimer = useCallback(() => {
-    lastTimerSoundMarkerRef.current = '';
-    setRoomTimerRecord(null);
-    if (isHost) {
       void publishRoomPacket('timer_sync', '', undefined, {
-        timerAction: 'clear',
+        timerId: curr.id,
+        timerAction: 'resume',
+        timerDurationSec: curr.durationSec,
+        timerEndsAtMs: endsAtMs,
+        timerLabel: curr.label,
       });
     }
-  }, [isHost, publishRoomPacket]);
+  }, [publishRoomPacket]);
+
+  const handleClearLiveTimer = useCallback(() => {
+    if (!activeRoomRef.current || activeRoomRef.current.hostUid !== myAccountRef.current?.uid) {
+      return;
+    }
+    lastTimerSoundMarkerRef.current = '';
+    setRoomTimerRecord(null);
+    void publishRoomPacket('timer_sync', '', undefined, {
+      timerAction: 'clear',
+    });
+  }, [publishRoomPacket]);
   const handleToggleGiftDrawer = useCallback(
     () => setGiftDrawerOpen((v) => !v),
     []
@@ -6016,16 +6113,6 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     <div className="relative w-full h-full flex items-center justify-center bg-[#150633] overflow-hidden">
                       <img
                         src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                        alt=""
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-25 scale-105"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 bg-[#0D0322]/45"
-                      />
-                      <img
-                        src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
                         alt={activeRoom.hostName}
                         className="relative z-10 w-8 h-8 rounded-full object-cover ring-1 ring-[#F4D06F]/80"
                       />
@@ -6057,17 +6144,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                               mirror={seat.uid === myAccount.uid && cameraFacingMode === 'user'}
                             />
                           ) : (
-                            <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
-                              <img
-                                src={seat.avatarUrl || '/hiraya-emblem.svg'}
-                                alt=""
-                                aria-hidden="true"
-                                className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-25 scale-105"
-                              />
-                              <div
-                                aria-hidden="true"
-                                className="pointer-events-none absolute inset-0 bg-[#0D0322]/45"
-                              />
+                            <div className="relative w-full h-full flex items-center justify-center bg-[#150633] overflow-hidden">
                               <img
                                 src={seat.avatarUrl || '/hiraya-emblem.svg'}
                                 alt={seat.displayName}
@@ -8059,8 +8136,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 onPickQuickEmoji={handlePickQuickEmoji}
                 onSendChat={handleSendRoomChat}
                 onOpenThreeLineMenu={handleOpenThreeLineMenu}
-                onOpenTimerMenu={handleOpenTimerMenu}
-                onDismissFinishedTimer={handleClearLiveTimer}
+                onOpenTimerMenu={isHost ? handleOpenTimerMenu : undefined}
+                onDismissFinishedTimer={isHost ? handleClearLiveTimer : undefined}
                 onOpenGiftDrawer={handleToggleGiftDrawer}
                 onTapHeart={handleSendHeartTap}
                 onRequestPrivateSeat={handleRequestPrivateSeatFromToolbar}
@@ -8306,10 +8383,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   {liveTimerDisplay && (
                     <LiveCountdownTimerPill
                       timer={liveTimerDisplay}
-                      canEdit={true}
+                      canEdit={isHost}
                       compact={isKeyboardActuallyOpen}
-                      onTapTimer={handleOpenTimerMenu}
-                      onDismiss={handleClearLiveTimer}
+                      onTapTimer={isHost ? handleOpenTimerMenu : undefined}
+                      onDismiss={isHost ? handleClearLiveTimer : undefined}
                     />
                   )}
 
@@ -8610,13 +8687,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             restricted={newRoomRestricted}
             onChangeRestricted={setNewRoomRestricted}
             previewVideoRef={previewVideoRef}
+            previewStream={previewStream}
             previewCamOn={previewCamOn}
             onTogglePreviewCam={() => setPreviewCamOn((v) => !v)}
             previewFacingMode={previewFacingMode}
             onFlipPreviewCamera={() =>
               setPreviewFacingMode((m) => (m === 'user' ? 'environment' : 'user'))
             }
-            previewMicLevel={previewMicLevel}
+            previewMicLevel={0}
             previewError={previewError}
             onRetryPreview={() => setPreviewRetryNonce((n) => n + 1)}
             gameScreenStream={gameScreenStream}

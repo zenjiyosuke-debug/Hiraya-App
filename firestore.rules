@@ -1196,6 +1196,7 @@ service cloud.firestore {
           && isValidSeatRoomJoin(roomId, incoming());
         allow update: if isValidId(roomId)
           && isValidSeatId(seatId)
+          && resource != null
           && (isApprovedMember() || isAdmin())
           && isValidLiveRoomSeat(incoming(), roomId, seatId)
           && (

@@ -226,6 +226,13 @@ function mapFirebaseAuthError(err: unknown): string {
       return 'Google sign-in popup was closed before finishing.';
     case 'auth/popup-blocked':
       return 'Popup was blocked by your browser. Please allow popups and try again.';
+    case 'auth/unauthorized-domain': {
+      const host =
+        typeof window !== 'undefined' && window.location?.hostname
+          ? window.location.hostname
+          : 'this domain';
+      return `Domain "${host}" is not authorized in Firebase Console -> Authentication -> Settings -> Authorized domains.`;
+    }
     case 'auth/operation-not-allowed':
       return 'This sign-in method is not yet enabled in Firebase Console -> Authentication -> Sign-in method.';
     case 'auth/network-request-failed':

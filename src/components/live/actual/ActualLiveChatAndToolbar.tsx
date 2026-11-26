@@ -71,7 +71,7 @@ export const LiveCountdownTimerPill = memo(function LiveCountdownTimerPill({
   return (
     <div
       data-live-timer-pill="true"
-      className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-2xl border backdrop-blur-md transition-all select-none ${
+      className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-2xl border transition-colors select-none ${
         compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
       } ${
         isFinished
@@ -85,13 +85,15 @@ export const LiveCountdownTimerPill = memo(function LiveCountdownTimerPill({
     >
       <button
         type="button"
+        disabled={!canEdit || !onTapTimer}
         onClick={(e) => {
+          if (!canEdit || !onTapTimer) return;
           e.stopPropagation();
-          onTapTimer?.();
+          onTapTimer();
         }}
-        aria-label="Open live countdown timer"
+        aria-label={canEdit ? 'Open live countdown timer' : 'Live countdown timer'}
         className={`flex items-center gap-1.5 text-left ${
-          canEdit || onTapTimer ? 'cursor-pointer' : 'cursor-default'
+          canEdit && onTapTimer ? 'cursor-pointer' : 'cursor-default'
         }`}
       >
         <Timer
@@ -125,7 +127,7 @@ export const LiveCountdownTimerPill = memo(function LiveCountdownTimerPill({
         )}
       </button>
 
-      {isFinished && onDismiss && (
+      {canEdit && isFinished && onDismiss && (
         <button
           type="button"
           onClick={(e) => {
@@ -666,10 +668,10 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
           {liveTimer && (
             <LiveCountdownTimerPill
               timer={liveTimer}
-              canEdit={true}
+              canEdit={isHost}
               compact={isKeyboardOpen}
-              onTapTimer={onOpenTimerMenu}
-              onDismiss={onDismissFinishedTimer}
+              onTapTimer={isHost ? onOpenTimerMenu : undefined}
+              onDismiss={isHost ? onDismissFinishedTimer : undefined}
             />
           )}
 
@@ -716,7 +718,7 @@ export const LeaveLiveConfirmationDialog = memo(function LeaveLiveConfirmationDi
       role="dialog"
       aria-modal="true"
       aria-label="Confirm Leave Live Room"
-      className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[110] bg-black/80 flex items-center justify-center p-4"
     >
       <div className="w-full max-w-xs rounded-3xl bg-gradient-to-b from-[#21094A] to-[#0B031C] border border-[#C084FC]/55 p-5 space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
         <div className="flex items-center justify-between">
@@ -773,7 +775,7 @@ export const EndLiveConfirmationDialog = memo(function EndLiveConfirmationDialog
       role="dialog"
       aria-modal="true"
       aria-label="Confirm End Live"
-      className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[110] bg-black/80 flex items-center justify-center p-4"
     >
       <div className="w-full max-w-xs rounded-3xl bg-gradient-to-b from-[#21094A] to-[#0B031C] border border-[#F43F5E]/55 p-5 space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
         <div className="flex items-center justify-between">
@@ -825,7 +827,7 @@ export const PostLiveSummaryModal = memo(function PostLiveSummaryModal({
       role="dialog"
       aria-modal="true"
       aria-label="Live Session Summary"
-      className="fixed inset-0 z-[95] bg-[#080217]/95 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-[95] bg-[#080217]/96 flex items-center justify-center p-4"
     >
       <div className="w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#22094E] via-[#13052F] to-[#090218] border border-[#F4D06F]/55 p-6 space-y-4 shadow-[0_24px_60px_rgba(124,58,237,0.5)]">
         <div className="text-center space-y-1">

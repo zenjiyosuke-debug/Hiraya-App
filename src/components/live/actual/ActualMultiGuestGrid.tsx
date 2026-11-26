@@ -46,7 +46,6 @@ export const LiveTrackVideoSurface = memo(function LiveTrackVideoSurface({
       track.detach(el);
       el.pause();
       el.srcObject = null;
-      el.load();
     };
   }, [track]);
 
@@ -208,6 +207,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   const hostAvatar =
     room.hostAvatar || room.coverUrl || '/hiraya-emblem.svg';
   const denseTile = layout.cols >= 5;
+  const isThreeSlot = safeGuestCount === 2;
   const [zoomedUid, setZoomedUid] = useState<string | null>(null);
   const tapTrackerRef = useRef<{ uid: string; at: number } | null>(null);
   const lastDoubleToggleAtRef = useRef<number>(0);
@@ -349,16 +349,26 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               height: 'var(--hiraya-grid-h, 48vh)',
               maxHeight: 'var(--hiraya-grid-h, 48vh)',
             }
-        : isLandscape
-          ? {
-              width: `min(100cqw, calc(100cqh * (${layout.visualRatio})))`,
-              height: `min(100cqh, calc(100cqw / (${layout.visualRatio})))`,
-            }
-          : {
-              width: `min(100cqw, calc(var(--hiraya-grid-h, 48vh) * (${layout.visualRatio})))`,
-              height: `min(var(--hiraya-grid-h, 48vh), calc(100cqw / (${layout.visualRatio})))`,
-            },
-    [isZoomActive, isLandscape, layout.visualRatio]
+        : isThreeSlot
+          ? isLandscape
+            ? {
+                width: 'min(76cqw, calc(48cqh * 2.7))',
+                height: 'min(48cqh, calc(76cqw / 2.7))',
+              }
+            : {
+                width: 'min(88cqw, calc(min(var(--hiraya-grid-h, 48vh), 21dvh) * 2.7))',
+                height: 'min(var(--hiraya-grid-h, 48vh), 21dvh, calc(88cqw / 2.7))',
+              }
+          : isLandscape
+            ? {
+                width: `min(100cqw, calc(100cqh * (${layout.visualRatio})))`,
+                height: `min(100cqh, calc(100cqw / (${layout.visualRatio})))`,
+              }
+            : {
+                width: `min(100cqw, calc(var(--hiraya-grid-h, 48vh) * (${layout.visualRatio})))`,
+                height: `min(var(--hiraya-grid-h, 48vh), calc(100cqw / (${layout.visualRatio})))`,
+              },
+    [isZoomActive, isLandscape, isThreeSlot, layout.visualRatio]
   );
 
   const renderHostTile = (isZoomedSelf: boolean, isStripCompact: boolean) => (
@@ -400,16 +410,10 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                 : ''
           }`}
         >
-          {/* Faded Self-Avatar Background When Host Camera Is Off */}
+          {/* Crisp Stage Backdrop When Host Camera Is Off */}
           {(!hostHasVideo || !hostVideoTrack) && (
             <div className={`absolute inset-0 ${backdropGradient}`}>
-              <img
-                src={hostAvatar}
-                alt=""
-                decoding="async"
-                className="absolute inset-0 w-full h-full object-cover opacity-25 scale-105 pointer-events-none"
-              />
-              <div className="absolute inset-0 bg-[#0D0322]/45 pointer-events-none" />
+              <div className="absolute inset-0 bg-[#0D0322]/40 pointer-events-none" />
             </div>
           )}
 
@@ -423,7 +427,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               />
             </div>
           ) : (
-            <div className="relative z-10 w-full h-full flex items-center justify-center p-1.5">
+            <div className="relative z-10 w-full h-full flex items-center justify-center p-1">
               <img
                 src={hostAvatar}
                 alt={room.hostName}
@@ -431,8 +435,8 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                 className={`${
                   isStripCompact
                     ? 'w-7 h-7 sm:w-9 sm:h-9'
-                    : denseTile
-                      ? 'w-9 h-9 sm:w-11 sm:h-11'
+                    : (isThreeSlot && !isZoomedSelf) || denseTile
+                      ? 'w-8 h-8 sm:w-10 sm:h-10'
                       : layout.compactTile
                         ? 'w-11 h-11 sm:w-13 sm:h-13'
                         : 'w-13 h-13 sm:w-16 sm:h-16'
@@ -445,11 +449,13 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
             </div>
           )}
 
-          {/* Subtle Uniform Edge Vignette */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-15 bg-[radial-gradient(ellipse_112%_96%_at_50%_45%,transparent_62%,rgba(9,2,26,0.45)_100%)]"
-          />
+          {/* Subtle Uniform Edge Vignette (skipped on compact 3-slot for crispness) */}
+          {!isThreeSlot && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-15 bg-[radial-gradient(ellipse_112%_96%_at_50%_45%,transparent_62%,rgba(9,2,26,0.45)_100%)]"
+            />
+          )}
 
           {hostIsReconnecting && (
             <div className="absolute inset-0 z-25 bg-black/55 flex items-center justify-center pointer-events-none">
@@ -458,16 +464,22 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
           )}
 
           {/* Top-Left Crown Icon + Level Number / Top-Right Camera Icons */}
-          <div className="absolute top-1.5 left-1.5 right-1.5 z-30 flex items-center justify-between gap-1 pointer-events-none">
+          <div
+            className={`absolute ${
+              isThreeSlot && !isZoomedSelf ? 'top-1 left-1 right-1' : 'top-1.5 left-1.5 right-1.5'
+            } z-30 flex items-center justify-between gap-1 pointer-events-none`}
+          >
             <div className="flex items-center gap-1">
               <span
                 aria-label="Host"
-                className="w-5 h-5 rounded-full bg-gradient-to-r from-[#7C3AED]/90 to-[#A855F7]/90 flex items-center justify-center text-[#F4D06F]"
+                className={`${
+                  isThreeSlot && !isZoomedSelf ? 'w-4 h-4' : 'w-5 h-5'
+                } rounded-full bg-gradient-to-r from-[#7C3AED]/90 to-[#A855F7]/90 flex items-center justify-center text-[#F4D06F]`}
               >
-                <Crown size={10} />
+                <Crown size={isThreeSlot && !isZoomedSelf ? 8 : 10} />
               </span>
               {hostLevel !== undefined && (
-                <span className="px-1.5 py-0.5 rounded-full bg-black/55 text-[9px] font-extrabold text-[#F4D06F] tabular-nums">
+                <span className="px-1 py-0.5 rounded-full bg-black/55 text-[8px] font-extrabold text-[#F4D06F] tabular-nums">
                   {hostLevel}
                 </span>
               )}
@@ -483,12 +495,14 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                       onToggleHostCamera();
                     }}
                     aria-label={hostHasVideo ? 'Turn Camera Off' : 'Turn Camera On'}
-                    className="w-6 h-6 rounded-full bg-black/55 text-white hover:text-[#F4D06F] flex items-center justify-center cursor-pointer"
+                    className={`${
+                      isThreeSlot && !isZoomedSelf ? 'w-4.5 h-4.5' : 'w-6 h-6'
+                    } rounded-full bg-black/55 text-white hover:text-[#F4D06F] flex items-center justify-center cursor-pointer`}
                   >
                     {hostHasVideo ? (
-                      <Video size={11} />
+                      <Video size={isThreeSlot && !isZoomedSelf ? 9 : 11} />
                     ) : (
-                      <VideoOff size={11} className="text-[#FDA4AF]" />
+                      <VideoOff size={isThreeSlot && !isZoomedSelf ? 9 : 11} className="text-[#FDA4AF]" />
                     )}
                   </button>
                   {onFlipHostCamera && (
@@ -500,21 +514,29 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                         onFlipHostCamera();
                       }}
                       aria-label="Flip Front or Back Camera"
-                      className="w-6 h-6 rounded-full bg-black/55 text-white hover:text-[#F4D06F] disabled:opacity-50 flex items-center justify-center cursor-pointer"
+                      className={`${
+                        isThreeSlot && !isZoomedSelf ? 'w-4.5 h-4.5' : 'w-6 h-6'
+                      } rounded-full bg-black/55 text-white hover:text-[#F4D06F] disabled:opacity-50 flex items-center justify-center cursor-pointer`}
                     >
-                      <SwitchCamera size={11} />
+                      <SwitchCamera size={isThreeSlot && !isZoomedSelf ? 9 : 11} />
                     </button>
                   )}
                 </>
               ) : (
                 <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center ${
+                  className={`${
+                    isThreeSlot && !isZoomedSelf ? 'w-4 h-4' : 'w-5 h-5'
+                  } rounded-full flex items-center justify-center ${
                     hostHasVideo
                       ? 'bg-[#07271A]/85 text-[#34D399]'
                       : 'bg-black/55 text-[#C4B5FD]'
                   }`}
                 >
-                  {hostHasVideo ? <Video size={10} /> : <VideoOff size={10} />}
+                  {hostHasVideo ? (
+                    <Video size={isThreeSlot && !isZoomedSelf ? 8 : 10} />
+                  ) : (
+                    <VideoOff size={isThreeSlot && !isZoomedSelf ? 8 : 10} />
+                  )}
                 </span>
               )}
 
@@ -636,13 +658,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                   </div>
                 ) : (
                   <>
-                    <img
-                      src={seatAvatar}
-                      alt=""
-                      decoding="async"
-                      className="absolute inset-0 w-full h-full object-cover opacity-25 scale-105 pointer-events-none"
-                    />
-                    <div className="absolute inset-0 bg-[#0D0322]/45 pointer-events-none" />
+                    <div className="absolute inset-0 bg-[#150633] pointer-events-none" />
                     <img
                       src={seatAvatar}
                       alt={seat.displayName}
@@ -650,8 +666,8 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                       className={`relative z-10 rounded-full object-cover ${
                         isStripCompact
                           ? 'w-7 h-7 sm:w-9 sm:h-9'
-                          : denseTile
-                            ? 'w-9 h-9 sm:w-11 sm:h-11'
+                          : (isThreeSlot && !isZoomedSelf) || denseTile
+                            ? 'w-8 h-8 sm:w-9 sm:h-9'
                             : layout.compactTile
                               ? 'w-10 h-10 sm:w-12 sm:h-12'
                               : 'w-12 h-12 sm:w-14 sm:h-14'
@@ -663,7 +679,9 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                     />
                   </>
                 )}
-                <div className="absolute inset-0 bg-[radial-gradient(ellipse_112%_96%_at_50%_45%,transparent_62%,rgba(9,2,26,0.45)_100%)] pointer-events-none" />
+                {!isThreeSlot && (
+                  <div className="absolute inset-0 bg-[radial-gradient(ellipse_112%_96%_at_50%_45%,transparent_62%,rgba(9,2,26,0.45)_100%)] pointer-events-none" />
+                )}
 
                 {seatIsReconnecting && (
                   <div className="absolute inset-0 z-20 bg-black/55 flex items-center justify-center pointer-events-none">
@@ -823,15 +841,17 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                   } ${
                     isStripCompact
                       ? 'w-5.5 h-5.5'
-                      : layout.compactTile
-                        ? 'w-7 h-7'
-                        : 'w-9 h-9'
+                      : isThreeSlot
+                        ? 'w-6 h-6'
+                        : layout.compactTile
+                          ? 'w-7 h-7'
+                          : 'w-9 h-9'
                   }`}
                 >
                   {isLocked ? (
-                    <Lock size={isStripCompact ? 10 : layout.compactTile ? 12 : 14} />
+                    <Lock size={isStripCompact || isThreeSlot ? 10 : layout.compactTile ? 12 : 14} />
                   ) : (
-                    <Plus size={isStripCompact ? 12 : layout.compactTile ? 14 : 18} />
+                    <Plus size={isStripCompact || isThreeSlot ? 12 : layout.compactTile ? 14 : 18} />
                   )}
                 </div>
               </button>
@@ -850,7 +870,9 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
     >
       <div
         style={gridStyle}
-        className="relative overflow-hidden bg-[#09021A] flex flex-wrap content-start mx-auto"
+        className={`relative overflow-hidden bg-[#09021A] flex flex-wrap content-start mx-auto ${
+          isThreeSlot && !isZoomActive ? 'rounded-xl border border-white/10' : ''
+        }`}
       >
         <div
           key="host-slot-wrap"

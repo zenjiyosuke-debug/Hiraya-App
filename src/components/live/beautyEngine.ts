@@ -232,7 +232,7 @@ export function extractFaceAnchors(
     return raw;
   }
 
-  const t = 0.45;
+  const t = 0.55;
   return {
     detected: true,
     confidence: 1,
@@ -257,6 +257,43 @@ export function extractFaceAnchors(
     jawRight: lerpVec(prev.jawRight, raw.jawRight, t),
     chin: lerpVec(prev.chin, raw.chin, t),
   };
+}
+
+let sharedDetectCanvas: HTMLCanvasElement | null = null;
+let sharedDetectCtx: CanvasRenderingContext2D | null = null;
+const MAX_DETECT_DIMENSION = 160;
+
+export function detectFaceAnchorsFromVideo(
+  landmarker: FaceLandmarker,
+  video: HTMLVideoElement,
+  prev: FaceAnchors,
+  now: number
+): FaceAnchors {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (vw > MAX_DETECT_DIMENSION || vh > MAX_DETECT_DIMENSION) {
+    if (!sharedDetectCanvas && typeof document !== 'undefined') {
+      sharedDetectCanvas = document.createElement('canvas');
+      sharedDetectCtx = sharedDetectCanvas.getContext('2d', {
+        alpha: false,
+        willReadFrequently: false,
+      });
+    }
+    if (sharedDetectCanvas && sharedDetectCtx) {
+      const scale = MAX_DETECT_DIMENSION / Math.max(vw, vh);
+      const dw = Math.max(32, Math.round(vw * scale));
+      const dh = Math.max(32, Math.round(vh * scale));
+      if (sharedDetectCanvas.width !== dw || sharedDetectCanvas.height !== dh) {
+        sharedDetectCanvas.width = dw;
+        sharedDetectCanvas.height = dh;
+      }
+      sharedDetectCtx.drawImage(video, 0, 0, dw, dh);
+      const res = landmarker.detectForVideo(sharedDetectCanvas, now);
+      return extractFaceAnchors(res.faceLandmarks?.[0], prev);
+    }
+  }
+  const res = landmarker.detectForVideo(video, now);
+  return extractFaceAnchors(res.faceLandmarks?.[0], prev);
 }
 
 let sharedLandmarkerPromise: Promise<FaceLandmarker | null> | null = null;
@@ -637,7 +674,9 @@ void main() {
     for (int i = 0; i < 4; i++) {
       vec3 s = texture(uTex, clamp(vUv + diagOffsets[i] * stepUv, 0.001, 0.999)).rgb;
       float diff = dot(abs(s - center), vec3(0.3333));
-      float w = exp(-(diff * diff) * invSigmaSq);
+      float d2 = (diff * diff) * invSigmaSq;
+      float w = max(0.0, 1.0 - d2 * 0.65);
+      w = w * w;
       sum += s * w;
       wSum += w;
     }

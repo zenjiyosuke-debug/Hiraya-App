@@ -541,7 +541,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
       aria-modal="true"
       aria-label="HIRAYA Live Menu"
       onClick={onClose}
-      className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-xs flex items-end justify-center p-0 sm:p-3 animate-[fadeIn_160ms_ease-out]"
+      className="fixed inset-0 z-[70] bg-black/72 flex items-end justify-center p-0 sm:p-3 animate-[fadeIn_160ms_ease-out]"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -778,29 +778,31 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   Room Tools &amp; Timer
                 </p>
                 <div className="grid grid-cols-4 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTab('timer')}
-                    className={`relative py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-                      liveTimer
-                        ? 'bg-[#2C105B] border-[#F4D06F]/65 text-white'
-                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
-                    }`}
-                  >
-                    {liveTimer && (
-                      <span
-                        className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${
-                          liveTimer.status === 'running'
-                            ? 'bg-[#34D399] animate-pulse'
-                            : liveTimer.status === 'paused'
-                              ? 'bg-[#FBBF24]'
-                              : 'bg-[#FB7185]'
-                        }`}
-                      />
-                    )}
-                    <Timer size={16} className="text-[#F4D06F]" />
-                    <span className="text-[10px] font-bold">Timer</span>
-                  </button>
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={() => setTab('timer')}
+                      className={`relative py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                        liveTimer
+                          ? 'bg-[#2C105B] border-[#F4D06F]/65 text-white'
+                          : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                      }`}
+                    >
+                      {liveTimer && (
+                        <span
+                          className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${
+                            liveTimer.status === 'running'
+                              ? 'bg-[#34D399] animate-pulse'
+                              : liveTimer.status === 'paused'
+                                ? 'bg-[#FBBF24]'
+                                : 'bg-[#FB7185]'
+                          }`}
+                        />
+                      )}
+                      <Timer size={16} className="text-[#F4D06F]" />
+                      <span className="text-[10px] font-bold">Timer</span>
+                    </button>
+                  )}
 
                   {isHost && (
                     <button
@@ -884,8 +886,24 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
             </div>
           )}
 
-          {/* SUB-PANEL: LIVE COUNTDOWN TIMER */}
-          {tab === 'timer' && (
+          {/* SUB-PANEL: LIVE COUNTDOWN TIMER (HOST ONLY) */}
+          {tab === 'timer' && !isHost && (
+            <div className="rounded-2xl bg-[#160738] border border-[#7C3AED]/45 p-4 text-center space-y-2.5">
+              <Timer size={22} className="mx-auto text-[#F4D06F]" />
+              <p className="text-xs font-bold text-white">
+                Only the Host can set or control the live countdown timer.
+              </p>
+              <button
+                type="button"
+                onClick={() => setTab('hub')}
+                className="px-4 py-1.5 rounded-full bg-[#7C3AED] text-xs font-bold text-white cursor-pointer"
+              >
+                Back to Tools
+              </button>
+            </div>
+          )}
+
+          {tab === 'timer' && isHost && (
             <div className="space-y-3.5">
               {liveTimer && (
                 <div className="rounded-2xl bg-[#18073B] border border-[#F4D06F]/55 p-3.5 space-y-2.5">

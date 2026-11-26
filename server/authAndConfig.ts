@@ -69,6 +69,21 @@ function readAppletConfigFile(): Partial<FirebaseServerConfig> {
 
 export function getFirebaseServerConfig(): FirebaseServerConfig {
   const fileCfg = readAppletConfigFile();
+  const hasValidFileConfig = Boolean(
+    fileCfg.projectId &&
+      fileCfg.projectId !== 'remixed-project-id' &&
+      fileCfg.apiKey
+  );
+
+  if (hasValidFileConfig) {
+    return {
+      projectId: fileCfg.projectId || '',
+      firestoreDatabaseId: fileCfg.firestoreDatabaseId || '(default)',
+      apiKey: fileCfg.apiKey || '',
+      databaseURL: fileCfg.databaseURL || '',
+    };
+  }
+
   const projectId = (
     process.env.FIREBASE_PROJECT_ID ||
     process.env.VITE_FIREBASE_PROJECT_ID ||
@@ -99,6 +114,7 @@ export function getFirebaseServerConfig(): FirebaseServerConfig {
 
 let cachedCerts: Record<string, string> = {};
 let certsExpiresAt = 0;
+let certsInFlightPromise: Promise<Record<string, string>> | null = null;
 
 async function getFirebasePublicCerts(
   forceRefresh = false
@@ -107,18 +123,34 @@ async function getFirebasePublicCerts(
     return cachedCerts;
   }
 
-  const res = await fetch(FIREBASE_CERTS_URL);
-  if (!res.ok) {
-    throw new HttpError(503, 'Unable to fetch Firebase public verification certificates.');
+  if (!forceRefresh && certsInFlightPromise) {
+    return certsInFlightPromise;
   }
 
-  const cacheControl = res.headers.get('cache-control') || '';
-  const maxAgeMatch = /max-age=(\d+)/i.exec(cacheControl);
-  const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
-  cachedCerts = (await res.json()) as Record<string, string>;
-  certsExpiresAt = Date.now() + Math.max(60, maxAgeSec) * 1000;
-  return cachedCerts;
+  const fetchPromise = (async () => {
+    const res = await fetch(FIREBASE_CERTS_URL);
+    if (!res.ok) {
+      throw new HttpError(503, 'Unable to fetch Firebase public verification certificates.');
+    }
+
+    const cacheControl = res.headers.get('cache-control') || '';
+    const maxAgeMatch = /max-age=(\d+)/i.exec(cacheControl);
+    const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+    cachedCerts = (await res.json()) as Record<string, string>;
+    certsExpiresAt = Date.now() + Math.max(60, maxAgeSec) * 1000;
+    return cachedCerts;
+  })().finally(() => {
+    if (certsInFlightPromise === fetchPromise) {
+      certsInFlightPromise = null;
+    }
+  });
+
+  certsInFlightPromise = fetchPromise;
+  return fetchPromise;
 }
+
+// Non-blocking cert pre-warm so the first LiveKit token request avoids TLS/cert fetch latency
+void getFirebasePublicCerts(false).catch(() => {});
 
 function decodeBase64UrlJson<T>(segment: string): T | null {
   try {
@@ -470,9 +502,20 @@ export interface AuthorizedMemberProfile {
   isAdmin: boolean;
 }
 
+const MEMBER_PROFILE_CACHE_TTL_MS = 15_000;
+const verifiedMemberCache = new Map<
+  string,
+  { profile: AuthorizedMemberProfile; expiresAt: number }
+>();
+
 export async function verifyApprovedMemberProfile(
   identity: VerifiedMemberIdentity
 ): Promise<AuthorizedMemberProfile> {
+  const cached = verifiedMemberCache.get(identity.uid);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.profile;
+  }
+
   const isBootstrappedAdmin =
     identity.emailVerified && identity.email === BOOTSTRAPPED_ADMIN_EMAIL;
 
@@ -481,9 +524,10 @@ export async function verifyApprovedMemberProfile(
     identity.rawToken
   );
 
+  let profile: AuthorizedMemberProfile;
   if (!userDoc) {
     if (isBootstrappedAdmin) {
-      return {
+      profile = {
         uid: identity.uid,
         username: 'admin',
         displayName: 'HIRAYA Admin',
@@ -492,29 +536,40 @@ export async function verifyApprovedMemberProfile(
         isMuted: false,
         isAdmin: true,
       };
+    } else {
+      throw new HttpError(403, 'Complete your HIRAYA member profile first.');
     }
-    throw new HttpError(403, 'Complete your HIRAYA member profile first.');
+  } else {
+    const familyRole = String(userDoc.familyRole || 'Member');
+    const accountStatus = String(userDoc.accountStatus || 'pending');
+    const isAdmin =
+      isBootstrappedAdmin ||
+      ['Owner', 'Head Founder', 'Founder', 'Manager'].includes(familyRole);
+
+    if (accountStatus !== 'approved' && !isAdmin) {
+      throw new HttpError(403, 'Your HIRAYA member account is not approved.');
+    }
+
+    profile = {
+      uid: identity.uid,
+      username: String(userDoc.username || 'member'),
+      displayName: String(userDoc.displayName || 'HIRAYA Member'),
+      bigoId: String(userDoc.bigoId || ''),
+      familyRole,
+      isMuted: Boolean(userDoc.isMuted),
+      isAdmin,
+    };
   }
 
-  const familyRole = String(userDoc.familyRole || 'Member');
-  const accountStatus = String(userDoc.accountStatus || 'pending');
-  const isAdmin =
-    isBootstrappedAdmin ||
-    ['Owner', 'Head Founder', 'Founder', 'Manager'].includes(familyRole);
-
-  if (accountStatus !== 'approved' && !isAdmin) {
-    throw new HttpError(403, 'Your HIRAYA member account is not approved.');
+  if (verifiedMemberCache.size >= 500) {
+    const oldestKey = verifiedMemberCache.keys().next().value;
+    if (oldestKey) verifiedMemberCache.delete(oldestKey);
   }
-
-  return {
-    uid: identity.uid,
-    username: String(userDoc.username || 'member'),
-    displayName: String(userDoc.displayName || 'HIRAYA Member'),
-    bigoId: String(userDoc.bigoId || ''),
-    familyRole,
-    isMuted: Boolean(userDoc.isMuted),
-    isAdmin,
-  };
+  verifiedMemberCache.set(identity.uid, {
+    profile,
+    expiresAt: Date.now() + MEMBER_PROFILE_CACHE_TTL_MS,
+  });
+  return profile;
 }
 
 export function getIntegrationsStatusPayload() {
@@ -619,8 +674,6 @@ export async function createLiveKitRoomToken(
   identity: VerifiedMemberIdentity,
   body: { roomId?: unknown; wantPublish?: unknown }
 ) {
-  const member = await verifyApprovedMemberProfile(identity);
-
   const livekitUrl = (process.env.LIVEKIT_URL || '').trim();
   const livekitApiKey = (process.env.LIVEKIT_API_KEY || '').trim();
   const livekitApiSecret = (process.env.LIVEKIT_API_SECRET || '').trim();
@@ -638,10 +691,10 @@ export async function createLiveKitRoomToken(
     throw new HttpError(400, 'Invalid LiveKit room ID.');
   }
 
-  const room = await fetchFirestoreDocument(
-    `liveRooms/${roomId}`,
-    identity.rawToken
-  );
+  const [member, room] = await Promise.all([
+    verifyApprovedMemberProfile(identity),
+    fetchFirestoreDocument(`liveRooms/${roomId}`, identity.rawToken),
+  ]);
 
   if (!room) {
     throw new HttpError(404, 'Live room does not exist.');

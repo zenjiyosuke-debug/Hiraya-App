@@ -36,18 +36,40 @@ const envAppId = (import.meta.env.VITE_FIREBASE_APP_ID as string | undefined)?.t
 const envDatabaseUrl = (import.meta.env.VITE_FIREBASE_DATABASE_URL as string | undefined)?.trim();
 const envFirestoreDbId = (import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID as string | undefined)?.trim();
 
-const resolvedDatabaseUrl = (envDatabaseUrl || fileCfg.databaseURL || '').trim();
-const resolvedFirestoreDbId =
-  (envFirestoreDbId || fileCfg.firestoreDatabaseId || '(default)').trim() ||
-  '(default)';
+const hasValidAppletFileConfig = Boolean(
+  fileCfg.projectId?.trim() &&
+    fileCfg.projectId.trim() !== 'remixed-project-id' &&
+    fileCfg.apiKey?.trim() &&
+    fileCfg.appId?.trim()
+);
+
+const resolvedDatabaseUrl = hasValidAppletFileConfig
+  ? (fileCfg.databaseURL || '').trim()
+  : (envDatabaseUrl || fileCfg.databaseURL || '').trim();
+const resolvedFirestoreDbId = hasValidAppletFileConfig
+  ? (fileCfg.firestoreDatabaseId || '(default)').trim() || '(default)'
+  : (envFirestoreDbId || fileCfg.firestoreDatabaseId || '(default)').trim() ||
+    '(default)';
 
 export const firebaseConfig = {
-  apiKey: envApiKey || fileCfg.apiKey || '',
-  authDomain: envAuthDomain || fileCfg.authDomain || '',
-  projectId: envProjectId || fileCfg.projectId || '',
-  storageBucket: envStorageBucket || fileCfg.storageBucket || '',
-  messagingSenderId: envMessagingSenderId || fileCfg.messagingSenderId || '',
-  appId: envAppId || fileCfg.appId || '',
+  apiKey: hasValidAppletFileConfig
+    ? fileCfg.apiKey!.trim()
+    : envApiKey || fileCfg.apiKey || '',
+  authDomain: hasValidAppletFileConfig
+    ? (fileCfg.authDomain || '').trim()
+    : envAuthDomain || fileCfg.authDomain || '',
+  projectId: hasValidAppletFileConfig
+    ? fileCfg.projectId!.trim()
+    : envProjectId || fileCfg.projectId || '',
+  storageBucket: hasValidAppletFileConfig
+    ? (fileCfg.storageBucket || '').trim()
+    : envStorageBucket || fileCfg.storageBucket || '',
+  messagingSenderId: hasValidAppletFileConfig
+    ? (fileCfg.messagingSenderId || '').trim()
+    : envMessagingSenderId || fileCfg.messagingSenderId || '',
+  appId: hasValidAppletFileConfig
+    ? fileCfg.appId!.trim()
+    : envAppId || fileCfg.appId || '',
   ...(resolvedDatabaseUrl ? { databaseURL: resolvedDatabaseUrl } : {}),
   ...(fileCfg.measurementId ? { measurementId: fileCfg.measurementId } : {}),
   firestoreDatabaseId: resolvedFirestoreDbId,
@@ -74,7 +96,8 @@ function createFirestoreInstance(): Firestore {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: { timeoutSeconds: 20 },
         localCache: memoryLocalCache(),
       },
       dbId
@@ -182,7 +205,18 @@ export async function testConnection(): Promise<void> {
       error instanceof Error &&
       error.message.includes('the client is offline')
     ) {
-      console.error('Please check your Firebase configuration.');
+      try {
+        await enableNetwork(db);
+        await getDocFromServer(doc(db, 'test', 'connection'));
+      } catch (retryError) {
+        if (
+          retryError instanceof Error &&
+          retryError.message.includes('the client is offline') &&
+          (typeof navigator === 'undefined' || navigator.onLine !== false)
+        ) {
+          console.error('Please check your Firebase configuration.');
+        }
+      }
     }
   }
 }
@@ -192,4 +226,14 @@ if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     void enableNetwork(db).catch(() => {});
   });
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (
+        document.visibilityState === 'visible' &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        void enableNetwork(db).catch(() => {});
+      }
+    });
+  }
 }
