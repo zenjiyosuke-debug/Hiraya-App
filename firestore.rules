@@ -1013,9 +1013,10 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'title', 'roomType', 'hostUid', 'hostName',
-          'hostAvatar', 'hostBigoId', 'maxSeats', 'lockedSeats', 'isRestricted',
-          'isActive', 'coverUrl', 'category', 'activeEventTitle',
-          'pkBattleId', 'diamondScore', 'createdAt', 'updatedAt'
+          'hostAvatar', 'hostBigoId', 'maxSeats', 'lockedSeats', 'accessMode',
+          'isRestricted', 'isActive', 'coverUrl', 'category', 'activeEventTitle',
+          'pkBattleId', 'diamondScore', 'heartCount', 'peakViewers',
+          'createdAt', 'updatedAt'
         ])
         && data.id == roomId
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
@@ -1026,13 +1027,16 @@ service cloud.firestore {
         && data.hostBigoId is string && data.hostBigoId.size() <= 64
         && data.maxSeats is int && data.maxSeats >= 0 && data.maxSeats <= 12
         && (!('lockedSeats' in data) || (data.lockedSeats is list && data.lockedSeats.size() <= 12))
+        && (!('accessMode' in data) || data.accessMode in ['public', 'private'])
         && data.isRestricted is bool
         && data.isActive is bool
         && (!('coverUrl' in data) || isValidImageString(data.coverUrl, 131072))
         && (!('category' in data) || (data.category is string && data.category.size() <= 64))
         && (!('activeEventTitle' in data) || (data.activeEventTitle is string && data.activeEventTitle.size() <= 120))
         && (!('pkBattleId' in data) || (data.pkBattleId is string && data.pkBattleId.size() <= 128))
-        && (!('diamondScore' in data) || (data.diamondScore is int && data.diamondScore >= 0));
+        && (!('diamondScore' in data) || (data.diamondScore is int && data.diamondScore >= 0))
+        && (!('heartCount' in data) || (data.heartCount is int && data.heartCount >= 0))
+        && (!('peakViewers' in data) || (data.peakViewers is int && data.peakViewers >= 0 && data.peakViewers <= 50000));
     }
 
     function isValidSeatId(seatId) {
@@ -1061,6 +1065,28 @@ service cloud.firestore {
         && data.familyRole is string && data.familyRole.size() >= 2 && data.familyRole.size() <= 32
         && data.isCameraOn is bool
         && data.isMicOn is bool;
+    }
+
+    function isValidLiveRoomViewer(data, roomId, viewerUid) {
+      return data.keys().hasAll([
+          'uid', 'roomId', 'username', 'displayName', 'avatarUrl',
+          'familyRole', 'joinedAt', 'lastSeenAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'roomId', 'username', 'displayName', 'avatarUrl', 'bigoId',
+          'familyRole', 'userLevel', 'vipLevel', 'isVerifiedBadge',
+          'joinedAt', 'lastSeenAt'
+        ])
+        && data.uid == viewerUid
+        && data.roomId == roomId
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 32
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && isValidImageString(data.avatarUrl, 65536)
+        && (!('bigoId' in data) || (data.bigoId is string && data.bigoId.size() <= 64))
+        && data.familyRole is string && data.familyRole.size() >= 2 && data.familyRole.size() <= 32
+        && (!('userLevel' in data) || (data.userLevel is int && data.userLevel >= 1 && data.userLevel <= 999))
+        && (!('vipLevel' in data) || (data.vipLevel is int && data.vipLevel >= 0 && data.vipLevel <= 99))
+        && (!('isVerifiedBadge' in data) || data.isVerifiedBadge is bool);
     }
 
     function checkSeatRoomJoin(roomId, seatData) {
@@ -1099,7 +1125,7 @@ service cloud.firestore {
           (
             isApprovedMember()
             && existing().hostUid == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'maxSeats', 'lockedSeats', 'isActive', 'isRestricted', 'coverUrl', 'category', 'pkBattleId', 'diamondScore', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'maxSeats', 'lockedSeats', 'accessMode', 'isActive', 'isRestricted', 'coverUrl', 'category', 'pkBattleId', 'diamondScore', 'heartCount', 'peakViewers', 'updatedAt'])
           )
           || (
             isAdmin()
@@ -1109,6 +1135,17 @@ service cloud.firestore {
             isApprovedMember()
             && incoming().diff(existing()).affectedKeys().hasOnly(['diamondScore', 'updatedAt'])
             && incoming().diamondScore >= existing().diamondScore
+          )
+          || (
+            isApprovedMember()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['heartCount', 'updatedAt'])
+            && incoming().heartCount > existing().get('heartCount', 0)
+            && incoming().heartCount <= existing().get('heartCount', 0) + 250
+          )
+          || (
+            isApprovedMember()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['peakViewers', 'updatedAt'])
+            && incoming().peakViewers > existing().get('peakViewers', 0)
           )
         );
       allow delete: if isValidId(roomId)
@@ -1152,6 +1189,35 @@ service cloud.firestore {
           );
       }
 
+      match /viewers/{viewerUid} {
+        allow get, list: if isValidId(roomId) && (isApprovedMember() || isAdmin());
+        allow create: if isValidId(roomId)
+          && isValidId(viewerUid)
+          && (isApprovedMember() || isAdmin())
+          && viewerUid == request.auth.uid
+          && isValidLiveRoomViewer(incoming(), roomId, viewerUid)
+          && exists(/databases/$(database)/documents/liveRooms/$(roomId))
+          && incoming().joinedAt == request.time
+          && incoming().lastSeenAt == request.time;
+        allow update: if isValidId(roomId)
+          && isValidId(viewerUid)
+          && (isApprovedMember() || isAdmin())
+          && viewerUid == request.auth.uid
+          && isValidLiveRoomViewer(incoming(), roomId, viewerUid)
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().lastSeenAt == request.time;
+        allow delete: if isValidId(roomId)
+          && isValidId(viewerUid)
+          && (
+            viewerUid == request.auth.uid
+            || isAdmin()
+            || (
+              exists(/databases/$(database)/documents/liveRooms/$(roomId))
+              && get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
+            )
+          );
+      }
+
       match /messages/{msgId} {
         allow get, list: if isValidId(roomId) && (isApprovedMember() || isAdmin());
         allow create: if isValidId(roomId)
@@ -1172,10 +1238,12 @@ service cloud.firestore {
         allow create: if isValidId(roomId)
           && isValidId(reqUid)
           && (isApprovedMember() || isAdmin())
+          && (isNotMuted() || isAdmin())
           && reqUid == request.auth.uid
           && incoming().uid == request.auth.uid
           && incoming().roomId == roomId
           && incoming().status == 'pending'
+          && (!('requestMode' in incoming()) || incoming().requestMode in ['video', 'voice'])
           && incoming().createdAt == request.time;
         allow update, delete: if isValidId(roomId)
           && isValidId(reqUid)

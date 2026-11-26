@@ -1,0 +1,1532 @@
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  Columns2,
+  Copy,
+  Crown,
+  Eye,
+  EyeOff,
+  Globe,
+  Grid2x2,
+  Image as ImageIcon,
+  Info,
+  Loader2,
+  Lock,
+  Mic,
+  MicOff,
+  Minimize2,
+  Music,
+  RotateCcw,
+  Settings,
+  Share2,
+  SlidersHorizontal,
+  Sparkles,
+  Sticker,
+  SwitchCamera,
+  Swords,
+  Trash2,
+  Unlock,
+  UserMinus,
+  UserPlus,
+  Users,
+  Video,
+  VideoOff,
+  Volume2,
+  VolumeX,
+  Wand2,
+  X,
+} from 'lucide-react';
+import type {
+  LiveRoom,
+  LiveRoomSeat,
+  LiveSeatRequest,
+  UserAccount,
+} from '../../../types/community';
+import type { BeforeAfterMode } from '../beautyEngine';
+import {
+  BACKGROUND_CATEGORIES,
+  BEAUTY_CATEGORIES,
+  BEAUTY_PRESETS,
+  GUEST_SLOT_PRESETS,
+  LIVE_CATEGORIES,
+  LIVE_STICKERS_CATALOG,
+  NEUTRAL_BEAUTY_VALUES,
+  STAGE_BACKDROPS,
+  STAGE_EFFECTS_CATALOG,
+  STICKER_CATEGORIES,
+  buildLegacyFilterCss,
+  createBeautyConfig,
+  type BackgroundCategoryId,
+  type BeautyCategoryId,
+  type BeautyFilterConfig,
+  type BeautyFilterValues,
+  type BeautyPresetId,
+  type LiveAccessMode,
+  type LiveEffectConfig,
+  type LiveStickerConfig,
+  type StickerCategoryId,
+  type StudioAppliedSettings,
+} from '../liveSetupTypes';
+import { LIVE_AMBIENT_TRACKS, type LiveAmbientTrack } from '../../../utils/liveSound';
+
+export type ThreeLineMenuTab =
+  | 'hub'
+  | 'guests'
+  | 'background'
+  | 'filter'
+  | 'effects'
+  | 'sticker'
+  | 'seats'
+  | 'multi_guest'
+  | 'settings'
+  | 'live_info';
+
+interface ThreeLineMenuSheetProps {
+  open: boolean;
+  initialTab?: ThreeLineMenuTab;
+  room: LiveRoom;
+  myAccount: UserAccount;
+  isHost: boolean;
+  isSeatedGuest: boolean;
+  isMutedAccount: boolean;
+  isCameraCapable: boolean;
+  isMicEnabled: boolean;
+  isCameraEnabled: boolean;
+  flippingCamera: boolean;
+  isSpeakerMuted: boolean;
+  audioPlaybackBlocked: boolean;
+  seats: LiveRoomSeat[];
+  seatRequests: LiveSeatRequest[];
+  lockedSeatsSet: Set<number>;
+  updatingSeatCount: boolean;
+  updatingLock: boolean;
+  viewerCount: number;
+  heartCount: number;
+  studioSettings: StudioAppliedSettings;
+  beforeAfterMode: BeforeAfterMode;
+  activeMusicId: LiveAmbientTrack['id'] | null;
+  uploadingCustomBg: boolean;
+  onClose: () => void;
+  onToggleMic: () => void;
+  onToggleCamera: () => void;
+  onFlipCamera: () => void;
+  onToggleSpeaker: () => void;
+  onEnableAudioPlayback: () => void;
+  onShareRoom: () => void;
+  onChangeStudioSettings: (
+    updater: (prev: StudioAppliedSettings) => StudioAppliedSettings
+  ) => void;
+  onChangeBeforeAfterMode: (mode: BeforeAfterMode) => void;
+  onUploadCustomBackground: (file: File) => Promise<void>;
+  onRemoveCustomBackground: () => Promise<void>;
+  onAdjustMaxSeats: (nextSeats: number) => Promise<void>;
+  onApproveSeatRequest: (req: LiveSeatRequest, approve: boolean) => void;
+  onKickSeat: (seatIndex: number) => void;
+  onToggleLockSeat: (seatIndex: number) => void;
+  onTakeEmptySeat: (seatIndex: number) => void;
+  onRequestPrivateSeat: () => void;
+  onUpdateRoomDetails: (updates: {
+    title?: string;
+    category?: string;
+    accessMode?: LiveAccessMode;
+  }) => Promise<void>;
+  onToggleAmbientTrack: (id: LiveAmbientTrack['id']) => void;
+  onOpenInviteModal: () => void;
+  onOpenPkModal: () => void;
+  onMinimize: () => void;
+}
+
+export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
+  open,
+  initialTab = 'hub',
+  room,
+  myAccount,
+  isHost,
+  isSeatedGuest,
+  isMutedAccount,
+  isCameraCapable,
+  isMicEnabled,
+  isCameraEnabled,
+  flippingCamera,
+  isSpeakerMuted,
+  audioPlaybackBlocked,
+  seats,
+  seatRequests,
+  lockedSeatsSet,
+  updatingSeatCount,
+  updatingLock,
+  viewerCount,
+  heartCount,
+  studioSettings,
+  beforeAfterMode,
+  activeMusicId,
+  uploadingCustomBg,
+  onClose,
+  onToggleMic,
+  onToggleCamera,
+  onFlipCamera,
+  onToggleSpeaker,
+  onEnableAudioPlayback,
+  onShareRoom,
+  onChangeStudioSettings,
+  onChangeBeforeAfterMode,
+  onUploadCustomBackground,
+  onRemoveCustomBackground,
+  onAdjustMaxSeats,
+  onApproveSeatRequest,
+  onKickSeat,
+  onToggleLockSeat,
+  onTakeEmptySeat,
+  onRequestPrivateSeat,
+  onUpdateRoomDetails,
+  onToggleAmbientTrack,
+  onOpenInviteModal,
+  onOpenPkModal,
+  onMinimize,
+}: ThreeLineMenuSheetProps) {
+  const [tab, setTab] = useState<ThreeLineMenuTab>(initialTab);
+  const [bgCategory, setBgCategory] = useState<BackgroundCategoryId>('default');
+  const [beautyCategory, setBeautyCategory] =
+    useState<BeautyCategoryId>('presets');
+  const [stickerCategory, setStickerCategory] =
+    useState<StickerCategoryId>('cute');
+  const [pendingShrinkPreset, setPendingShrinkPreset] = useState<number | null>(
+    null
+  );
+
+  // Room settings local form
+  const [draftTitle, setDraftTitle] = useState(room.title);
+  const [draftCategory, setDraftCategory] = useState(
+    room.category || 'Just Chatting'
+  );
+  const [draftAccessMode, setDraftAccessMode] = useState<LiveAccessMode>(
+    room.accessMode === 'private' ? 'private' : 'public'
+  );
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsMsg, setSettingsMsg] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const bgFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+      setPendingShrinkPreset(null);
+      setDraftTitle(room.title);
+      setDraftCategory(room.category || 'Just Chatting');
+      setDraftAccessMode(room.accessMode === 'private' ? 'private' : 'public');
+      setSettingsMsg(null);
+    }
+  }, [open, initialTab, room.title, room.category, room.accessMode]);
+
+  const seatByIndex = useMemo(() => {
+    const map = new Map<number, LiveRoomSeat>();
+    for (const s of seats) {
+      map.set(s.seatIndex, s);
+    }
+    return map;
+  }, [seats]);
+
+  const beautyConfig: BeautyFilterConfig = useMemo(
+    () => studioSettings.beautyFilter ?? createBeautyConfig('natural'),
+    [studioSettings.beautyFilter]
+  );
+
+  const effectConfig: LiveEffectConfig = useMemo(
+    () =>
+      studioSettings.effectConfig ?? {
+        enabled: studioSettings.effectId !== 'none',
+        id:
+          studioSettings.effectId === 'hearts'
+            ? 'floating_hearts'
+            : studioSettings.effectId === 'sparkle'
+            ? 'sparkles'
+            : studioSettings.effectId === 'crown'
+            ? 'magical_particles'
+            : 'none',
+        intensity: 60,
+      },
+    [studioSettings.effectConfig, studioSettings.effectId]
+  );
+
+  const stickerConfig: LiveStickerConfig = useMemo(
+    () =>
+      studioSettings.stickerConfig ?? {
+        enabled: Boolean(studioSettings.stickerBadge),
+        id: null,
+      },
+    [studioSettings.stickerConfig, studioSettings.stickerBadge]
+  );
+
+  if (!open) return null;
+
+  const canBroadcastMedia = isHost || isSeatedGuest;
+  const openSlotCount = Math.max(
+    0,
+    room.maxSeats - seats.length - Array.from(lockedSeatsSet).filter((i) => i < room.maxSeats && !seatByIndex.has(i)).length
+  );
+
+  const updateBeauty = (nextBeauty: BeautyFilterConfig) => {
+    onChangeStudioSettings((prev) => ({
+      ...prev,
+      beautyFilter: nextBeauty,
+      filterCss: buildLegacyFilterCss(nextBeauty),
+      filterId: nextBeauty.enabled ? 'glow' : 'none',
+    }));
+  };
+
+  const handleSelectBeautyPreset = (presetId: BeautyPresetId) => {
+    updateBeauty(createBeautyConfig(presetId));
+  };
+
+  const handleSliderChange = (key: keyof BeautyFilterValues, val: number) => {
+    updateBeauty({
+      ...beautyConfig,
+      enabled: true,
+      activePreset: null,
+      values: {
+        ...beautyConfig.values,
+        [key]: val,
+      },
+    });
+  };
+
+  const handleResetBeauty = () => {
+    updateBeauty({
+      enabled: false,
+      activePreset: null,
+      values: { ...NEUTRAL_BEAUTY_VALUES },
+    });
+    onChangeBeforeAfterMode('off');
+  };
+
+  const handleSelectBackdrop = (backdropId: string) => {
+    const found =
+      STAGE_BACKDROPS.find((b) => b.id === backdropId) ?? STAGE_BACKDROPS[0];
+    onChangeStudioSettings((prev) => ({
+      ...prev,
+      backgroundId: found.id,
+      backdropId: found.legacyId,
+      backdropGradient: found.gradient,
+    }));
+  };
+
+  const handleBgFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await onUploadCustomBackground(file);
+  };
+
+  const handleSelectEffect = (effectId: LiveEffectConfig['id']) => {
+    const meta = STAGE_EFFECTS_CATALOG.find((ef) => ef.id === effectId);
+    const enabled = effectId !== 'none';
+    onChangeStudioSettings((prev) => ({
+      ...prev,
+      effectId: meta?.legacyId ?? 'none',
+      effectConfig: {
+        enabled,
+        id: effectId,
+        intensity: effectConfig.intensity || 60,
+      },
+    }));
+  };
+
+  const handleSelectSticker = (stickerId: string | null) => {
+    if (!stickerId) {
+      onChangeStudioSettings((prev) => ({
+        ...prev,
+        stickerBadge: '',
+        stickerConfig: { enabled: false, id: null },
+      }));
+      return;
+    }
+    const found = LIVE_STICKERS_CATALOG.find((s) => s.id === stickerId);
+    onChangeStudioSettings((prev) => ({
+      ...prev,
+      stickerBadge: found?.badge ?? '',
+      stickerConfig: { enabled: true, id: stickerId },
+    }));
+  };
+
+  const handleSelectSeatPreset = async (preset: number) => {
+    if (!isHost || updatingSeatCount || preset === room.maxSeats) return;
+    const displacedGuests = seats.filter((s) => s.seatIndex >= preset);
+    if (displacedGuests.length > 0) {
+      setPendingShrinkPreset(preset);
+      return;
+    }
+    await onAdjustMaxSeats(preset);
+  };
+
+  const confirmShrinkSeats = async () => {
+    if (pendingShrinkPreset === null) return;
+    const target = pendingShrinkPreset;
+    setPendingShrinkPreset(null);
+    await onAdjustMaxSeats(target);
+  };
+
+  const handleSaveRoomSettings = async () => {
+    if (!isHost || savingSettings) return;
+    setSavingSettings(true);
+    setSettingsMsg(null);
+    try {
+      await onUpdateRoomDetails({
+        title: draftTitle,
+        category: draftCategory,
+        accessMode: draftAccessMode,
+      });
+      setSettingsMsg('Room settings updated!');
+    } catch (err) {
+      setSettingsMsg(
+        err instanceof Error ? err.message : 'Unable to save room settings.'
+      );
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    onShareRoom();
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 1800);
+  };
+
+  const affectedSeatsOnShrink =
+    pendingShrinkPreset !== null
+      ? seats.filter((s) => s.seatIndex >= pendingShrinkPreset)
+      : [];
+
+  const titleByTab: Record<ThreeLineMenuTab, string> = {
+    hub: 'Live Menu & Controls',
+    guests: `Guests & Requests (${seats.length}/${room.maxSeats})`,
+    background: 'Stage Background',
+    filter: 'Beauty & Filter',
+    effects: 'Visual Effects',
+    sticker: 'Live Stickers',
+    seats: 'Seat Adjustment (Guest Slots)',
+    multi_guest: 'Multi-Guest LIVE Info',
+    settings: 'Room Settings & Audio',
+    live_info: 'Live Information',
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="HIRAYA Live Menu"
+      onClick={onClose}
+      className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-xs flex items-end justify-center p-0 sm:p-3 animate-[fadeIn_160ms_ease-out]"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[520px] rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-[#210A4D] via-[#130530] to-[#090218] border-t sm:border border-[#C084FC]/55 shadow-[0_-18px_50px_rgba(124,58,237,0.5)] overflow-hidden flex flex-col max-h-[82vh]"
+      >
+        {/* Top Sheet Header */}
+        <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {tab !== 'hub' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('hub');
+                  setPendingShrinkPreset(null);
+                }}
+                aria-label="Back to Live Menu"
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#F5D0FE] flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <ArrowLeft size={14} />
+              </button>
+            )}
+            <h3 className="text-xs font-extrabold text-[#FFF7D6] truncate">
+              {titleByTab[tab]}
+            </h3>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Live Menu"
+            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <X size={14} />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5">
+          {tab === 'hub' && (
+            <div className="space-y-2.5">
+              {/* Row 1: Mic, Camera, Flip Camera, Speaker */}
+              <div className="grid grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  disabled={!canBroadcastMedia}
+                  onClick={onToggleMic}
+                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors ${
+                    isMicEnabled && canBroadcastMedia
+                      ? 'bg-[#072B1C]/85 border-[#34D399]/60 text-[#6EE7B7]'
+                      : 'bg-[#170738] border-[#7C3AED]/45 text-white'
+                  }`}
+                >
+                  {isMicEnabled && canBroadcastMedia ? (
+                    <Mic size={16} />
+                  ) : (
+                    <MicOff size={16} className="text-[#FDA4AF]" />
+                  )}
+                  <span className="text-[10px] font-bold">
+                    {isMicEnabled && canBroadcastMedia ? 'Mic On' : 'Mic Off'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canBroadcastMedia || !isCameraCapable}
+                  onClick={onToggleCamera}
+                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors ${
+                    isCameraEnabled && canBroadcastMedia
+                      ? 'bg-[#072B1C]/85 border-[#34D399]/60 text-[#6EE7B7]'
+                      : 'bg-[#170738] border-[#7C3AED]/45 text-white'
+                  }`}
+                >
+                  {isCameraEnabled && canBroadcastMedia ? (
+                    <Video size={16} />
+                  ) : (
+                    <VideoOff size={16} className="text-[#FDA4AF]" />
+                  )}
+                  <span className="text-[10px] font-bold">
+                    {isCameraEnabled && canBroadcastMedia ? 'Cam On' : 'Cam Off'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canBroadcastMedia || !isCameraCapable || flippingCamera}
+                  onClick={onFlipCamera}
+                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 transition-colors"
+                >
+                  <SwitchCamera size={16} className="text-[#F4D06F]" />
+                  <span className="text-[10px] font-bold">Flip Cam</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onToggleSpeaker}
+                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                    isSpeakerMuted
+                      ? 'bg-[#360E20] border-[#F43F5E]/60 text-[#FDA4AF]'
+                      : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                  }`}
+                >
+                  {isSpeakerMuted ? <VolumeX size={16} /> : <Volume2 size={16} className="text-[#34D399]" />}
+                  <span className="text-[10px] font-bold">
+                    {isSpeakerMuted ? 'Spk Muted' : 'Speaker'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Row 2: Guests, Share LIVE, Background, Filter */}
+              <div className="grid grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTab('guests')}
+                  className="relative py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  {isHost && seatRequests.length > 0 && (
+                    <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#EC4899] text-[9px] font-extrabold text-white flex items-center justify-center">
+                      {seatRequests.length}
+                    </span>
+                  )}
+                  <Users size={16} className="text-[#C084FC]" />
+                  <span className="text-[10px] font-bold">Guests</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyShareLink()}
+                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  {copiedLink ? (
+                    <Check size={16} className="text-[#34D399]" />
+                  ) : (
+                    <Share2 size={16} className="text-[#38BDF8]" />
+                  )}
+                  <span className="text-[10px] font-bold">
+                    {copiedLink ? 'Copied' : 'Share LIVE'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('background')}
+                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <ImageIcon size={16} className="text-[#A78BFA]" />
+                  <span className="text-[10px] font-bold">Background</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('filter')}
+                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                    beautyConfig.enabled
+                      ? 'bg-[#2C105B] border-[#F4D06F]/55 text-white'
+                      : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                  }`}
+                >
+                  <Sparkles size={16} className="text-[#F4D06F]" />
+                  <span className="text-[10px] font-bold">Filter</span>
+                </button>
+              </div>
+
+              {/* Row 3: Effects, Sticker, Seat Adjustment, Multi-Guest LIVE */}
+              <div className="grid grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTab('effects')}
+                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                    effectConfig.enabled && effectConfig.id !== 'none'
+                      ? 'bg-[#2C105B] border-[#E879F9]/60 text-white'
+                      : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                  }`}
+                >
+                  <Wand2 size={16} className="text-[#E879F9]" />
+                  <span className="text-[10px] font-bold">Effects</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('sticker')}
+                  className={`py-2.5 px-1 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                    stickerConfig.enabled && stickerConfig.id
+                      ? 'bg-[#2C105B] border-[#F472B6]/60 text-white'
+                      : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/45 text-white'
+                  }`}
+                >
+                  <Sticker size={16} className="text-[#F472B6]" />
+                  <span className="text-[10px] font-bold">Sticker</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('seats')}
+                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Grid2x2 size={16} className="text-[#F4D06F]" />
+                  <span className="text-[10px] font-bold">Seat Adjust</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('multi_guest')}
+                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Crown size={16} className="text-[#F4D06F]" />
+                  <span className="text-[10px] font-bold text-center leading-tight">
+                    Multi-Guest
+                  </span>
+                </button>
+              </div>
+
+              {/* Row 4: Settings, Live Information + Host Invite / PK */}
+              <div className="grid grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTab('settings')}
+                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Settings size={16} className="text-[#C4B5FD]" />
+                  <span className="text-[10px] font-bold">Settings</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('live_info')}
+                  className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Info size={16} className="text-[#93C5FD]" />
+                  <span className="text-[10px] font-bold">Live Info</span>
+                </button>
+
+                {isHost ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenInviteModal();
+                    }}
+                    className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <UserPlus size={16} className="text-[#34D399]" />
+                    <span className="text-[10px] font-bold">Invite</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onMinimize();
+                    }}
+                    className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Minimize2 size={16} className="text-[#F4D06F]" />
+                    <span className="text-[10px] font-bold">Minimize</span>
+                  </button>
+                )}
+
+                {isHost ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPkModal();
+                    }}
+                    className="py-2.5 px-1 rounded-2xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/45 text-white flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Swords size={16} className="text-[#F4D06F]" />
+                    <span className="text-[10px] font-bold">PK Battle</span>
+                  </button>
+                ) : (
+                  <div />
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* SUB-PANEL: GUESTS */}
+          {tab === 'guests' && (
+            <div className="space-y-3">
+              {isHost && seatRequests.length > 0 && (
+                <div className="rounded-2xl bg-[#1B0841] border border-[#F4D06F]/45 p-3 space-y-2">
+                  <p className="text-[11px] font-extrabold text-[#F4D06F]">
+                    Pending Join Requests ({seatRequests.length})
+                  </p>
+                  <div className="space-y-1.5">
+                    {seatRequests.map((req) => (
+                      <div
+                        key={req.uid}
+                        className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#0B0419] border border-white/10"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <img
+                            src={req.avatarUrl || '/hiraya-emblem.svg'}
+                            alt={req.displayName}
+                            className="w-8 h-8 rounded-full object-cover shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-white truncate">
+                              {req.displayName}
+                            </p>
+                            <p className="text-[10px] text-[#C4B5FD]">
+                              Requesting{' '}
+                              {req.requestMode === 'voice'
+                                ? 'Voice Seat'
+                                : 'Video Seat'}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onApproveSeatRequest(req, true)}
+                            className="px-2.5 h-7 rounded-full bg-[#10B981] text-[#03150E] text-[10px] font-extrabold cursor-pointer"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onApproveSeatRequest(req, false)}
+                            className="px-2.5 h-7 rounded-full bg-[#3A0C18] text-[#FDA4AF] text-[10px] font-bold cursor-pointer"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between text-[11px] text-[#DDD6FE] px-1">
+                <span>
+                  Guest Capacity: <strong className="text-white">{room.maxSeats}</strong> (Host separate)
+                </span>
+                <span>
+                  Open: <strong className="text-[#34D399]">{openSlotCount}</strong>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {Array.from({ length: room.maxSeats }, (_, idx) => {
+                  const seat = seatByIndex.get(idx);
+                  const locked = lockedSeatsSet.has(idx);
+                  return (
+                    <div
+                      key={idx}
+                      className="px-2.5 py-2 rounded-xl bg-[#0D0420] border border-[#7C3AED]/40 flex items-center justify-between gap-1.5"
+                    >
+                      <span className="text-[11px] font-semibold text-white truncate">
+                        {seat
+                          ? `${idx + 1}. ${seat.displayName}`
+                          : locked
+                          ? `${idx + 1}. Locked`
+                          : `${idx + 1}. Open`}
+                      </span>
+                      {isHost ? (
+                        seat ? (
+                          <button
+                            type="button"
+                            onClick={() => onKickSeat(idx)}
+                            className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#FDA4AF] cursor-pointer shrink-0"
+                          >
+                            <UserMinus size={10} />
+                            <span>Kick</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={updatingLock}
+                            onClick={() => onToggleLockSeat(idx)}
+                            className={`inline-flex items-center gap-0.5 text-[10px] font-bold cursor-pointer shrink-0 ${
+                              locked ? 'text-[#34D399]' : 'text-[#F4D06F]'
+                            }`}
+                          >
+                            {locked ? <Unlock size={10} /> : <Lock size={10} />}
+                            <span>{locked ? 'Unlock' : 'Lock'}</span>
+                          </button>
+                        )
+                      ) : !seat && !locked && !isSeatedGuest ? (
+                        <button
+                          type="button"
+                          disabled={isMutedAccount}
+                          onClick={() => {
+                            onClose();
+                            if (room.accessMode === 'private') {
+                              onRequestPrivateSeat();
+                            } else {
+                              onTakeEmptySeat(idx);
+                            }
+                          }}
+                          className="text-[10px] font-bold text-[#34D399] cursor-pointer shrink-0"
+                        >
+                          {room.accessMode === 'private' ? 'Request' : 'Join'}
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* SUB-PANEL: BACKGROUND */}
+          {tab === 'background' && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                {BACKGROUND_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setBgCategory(cat.id)}
+                    className={`px-3 py-1 rounded-full text-[10.5px] font-bold whitespace-nowrap cursor-pointer ${
+                      bgCategory === cat.id
+                        ? 'bg-[#7C3AED] text-white'
+                        : 'bg-[#0D0420] border border-white/10 text-[#DDD6FE]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              {bgCategory === 'custom' ? (
+                <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/40 p-3 space-y-2.5">
+                  <input
+                    ref={bgFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleBgFileChange}
+                    className="hidden"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={uploadingCustomBg}
+                      onClick={() => bgFileInputRef.current?.click()}
+                      className="flex-1 h-9 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {uploadingCustomBg ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <ImageIcon size={13} />
+                      )}
+                      <span>
+                        {uploadingCustomBg ? 'Uploading...' : 'Upload Custom Backdrop'}
+                      </span>
+                    </button>
+                    {room.coverUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void onRemoveCustomBackground()}
+                        aria-label="Remove custom background"
+                        className="w-9 h-9 rounded-xl bg-[#3A0C18] text-[#FDA4AF] flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[10.5px] text-[#C4B5FD]">
+                    {isHost
+                      ? 'Uploaded image updates the live room backdrop.'
+                      : 'Select any preset theme below for your viewing backdrop.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {STAGE_BACKDROPS.filter((b) => b.category === bgCategory).map(
+                    (b) => {
+                      const active =
+                        (studioSettings.backgroundId ?? 'royal') === b.id;
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => handleSelectBackdrop(b.id)}
+                          className={`p-2 rounded-2xl border text-left cursor-pointer transition-all ${
+                            active
+                              ? 'border-[#F4D06F] bg-[#240B56]'
+                              : 'border-white/10 bg-[#0D0420] hover:border-[#C084FC]/50'
+                          }`}
+                        >
+                          <div
+                            className="w-full h-11 rounded-xl mb-1.5 border border-white/15"
+                            style={{ background: b.previewSwatch }}
+                          />
+                          <p className="text-[10.5px] font-bold text-white truncate">
+                            {b.label}
+                          </p>
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleSelectBackdrop('royal')}
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#F4D06F] cursor-pointer"
+              >
+                <RotateCcw size={12} />
+                <span>Restore Default HIRAYA Background</span>
+              </button>
+            </div>
+          )}
+
+          {/* SUB-PANEL: FILTER (FULL BEAUTY STUDIO) */}
+          {tab === 'filter' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateBeauty({
+                        ...beautyConfig,
+                        enabled: !beautyConfig.enabled,
+                      })
+                    }
+                    className={`px-3 py-1 rounded-full text-[10.5px] font-bold cursor-pointer ${
+                      beautyConfig.enabled
+                        ? 'bg-[#10B981]/25 border border-[#34D399]/60 text-[#6EE7B7]'
+                        : 'bg-white/10 border border-white/20 text-[#DDD6FE]'
+                    }`}
+                  >
+                    {beautyConfig.enabled ? 'Filter ON' : 'Filter OFF'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeBeforeAfterMode(
+                        beforeAfterMode === 'off'
+                          ? 'split'
+                          : beforeAfterMode === 'split'
+                          ? 'original'
+                          : 'off'
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#1C0842] border border-[#C084FC]/45 text-[10.5px] font-bold text-[#F5D0FE] cursor-pointer"
+                  >
+                    {beforeAfterMode === 'split' ? (
+                      <Columns2 size={11} />
+                    ) : beforeAfterMode === 'original' ? (
+                      <EyeOff size={11} />
+                    ) : (
+                      <Eye size={11} />
+                    )}
+                    <span>
+                      {beforeAfterMode === 'split'
+                        ? 'Split Compare'
+                        : beforeAfterMode === 'original'
+                        ? 'Original'
+                        : 'Before / After'}
+                    </span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleResetBeauty}
+                  className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#FDA4AF] cursor-pointer"
+                >
+                  <RotateCcw size={11} />
+                  <span>Reset</span>
+                </button>
+              </div>
+
+              {/* Beauty Categories */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                {BEAUTY_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setBeautyCategory(cat.id)}
+                    className={`px-3 py-1 rounded-full text-[10.5px] font-bold whitespace-nowrap cursor-pointer ${
+                      beautyCategory === cat.id
+                        ? 'bg-[#7C3AED] text-white'
+                        : 'bg-[#0D0420] border border-white/10 text-[#DDD6FE]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              {beautyCategory === 'presets' ? (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                  {BEAUTY_PRESETS.map((preset) => {
+                    const active =
+                      beautyConfig.enabled &&
+                      beautyConfig.activePreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleSelectBeautyPreset(preset.id)}
+                        className={`p-2.5 rounded-2xl border text-center cursor-pointer transition-all ${
+                          active
+                            ? 'bg-gradient-to-br from-[#7C3AED]/65 to-[#EC4899]/55 border-[#F4D06F] text-white'
+                            : 'bg-[#0D0420] border-white/10 text-[#E9D5FF] hover:border-[#C084FC]/50'
+                        }`}
+                      >
+                        <Sparkles size={14} className="mx-auto mb-1 text-[#F4D06F]" />
+                        <p className="text-[10.5px] font-bold truncate">
+                          {preset.label}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {BEAUTY_CATEGORIES.find(
+                    (c) => c.id === beautyCategory
+                  )?.controls.map((ctrl) => {
+                    const val = beautyConfig.values[ctrl.key];
+                    return (
+                      <div key={ctrl.key} className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-[#E9D5FF]">
+                            {ctrl.label}
+                          </span>
+                          <span className="font-bold text-[#F4D06F] tabular-nums">
+                            {val}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={val}
+                          onChange={(e) =>
+                            handleSliderChange(ctrl.key, Number(e.target.value))
+                          }
+                          className="w-full accent-[#A855F7] cursor-pointer"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SUB-PANEL: EFFECTS */}
+          {tab === 'effects' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[11px]">
+                  <SlidersHorizontal size={12} className="text-[#E879F9]" />
+                  <span className="font-bold text-[#E9D5FF]">Intensity</span>
+                  <span className="font-extrabold text-[#F4D06F] tabular-nums">
+                    {effectConfig.intensity}%
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectEffect('none')}
+                  className="text-[11px] font-bold text-[#FDA4AF] cursor-pointer"
+                >
+                  Turn Off
+                </button>
+              </div>
+
+              <input
+                type="range"
+                min={10}
+                max={100}
+                value={effectConfig.intensity}
+                onChange={(e) => {
+                  const intensity = Number(e.target.value);
+                  onChangeStudioSettings((prev) => ({
+                    ...prev,
+                    effectConfig: {
+                      ...effectConfig,
+                      intensity,
+                    },
+                  }));
+                }}
+                className="w-full accent-[#EC4899] cursor-pointer"
+              />
+
+              <div className="grid grid-cols-3 gap-2">
+                {STAGE_EFFECTS_CATALOG.map((ef) => {
+                  const active =
+                    (effectConfig.enabled && effectConfig.id === ef.id) ||
+                    (!effectConfig.enabled && ef.id === 'none');
+                  return (
+                    <button
+                      key={ef.id}
+                      type="button"
+                      onClick={() => handleSelectEffect(ef.id)}
+                      className={`p-2 rounded-2xl border text-left cursor-pointer transition-all ${
+                        active
+                          ? 'bg-[#2C105B] border-[#F4D06F] text-white'
+                          : 'bg-[#0D0420] border-white/10 text-[#DDD6FE] hover:border-[#C084FC]/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full"
+                          style={{ backgroundColor: ef.accentColor }}
+                        />
+                        {ef.faceTracked && (
+                          <span className="text-[8.5px] font-bold text-[#34D399]">
+                            FACE
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10.5px] font-bold truncate">
+                        {ef.label}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* SUB-PANEL: STICKER (STRICTLY SEPARATE FROM VIRTUAL GIFTS) */}
+          {tab === 'sticker' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] text-[#C4B5FD]">
+                  Face &amp; overlay stickers (separate from Gifts)
+                </p>
+                {stickerConfig.enabled && stickerConfig.id && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSticker(null)}
+                    className="text-[11px] font-bold text-[#FDA4AF] cursor-pointer"
+                  >
+                    Remove Sticker
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                {STICKER_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setStickerCategory(cat.id)}
+                    className={`px-3 py-1 rounded-full text-[10.5px] font-bold whitespace-nowrap cursor-pointer ${
+                      stickerCategory === cat.id
+                        ? 'bg-[#7C3AED] text-white'
+                        : 'bg-[#0D0420] border border-white/10 text-[#DDD6FE]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {LIVE_STICKERS_CATALOG.filter(
+                  (s) => s.category === stickerCategory
+                ).map((st) => {
+                  const active =
+                    stickerConfig.enabled && stickerConfig.id === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() =>
+                        handleSelectSticker(active ? null : st.id)
+                      }
+                      className={`p-2.5 rounded-2xl border text-center cursor-pointer transition-all ${
+                        active
+                          ? 'bg-[#2C105B] border-[#F4D06F] text-white'
+                          : 'bg-[#0D0420] border-white/10 text-[#E9D5FF]'
+                      }`}
+                    >
+                      <span className="text-xl block mb-1">{st.emoji}</span>
+                      <p className="text-[10.5px] font-bold truncate">
+                        {st.label}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* SUB-PANEL: SEAT ADJUSTMENT (STRICT PRESETS 2, 4, 6, 8, 10, 12 + CONFIRM ON SHRINK) */}
+          {tab === 'seats' && (
+            <div className="space-y-3">
+              <div className="rounded-2xl bg-[#1A083E] border border-[#C084FC]/35 p-3 space-y-1">
+                <p className="text-xs font-extrabold text-[#FFF7D6]">
+                  1 Host (Permanent) + {room.maxSeats} Guest Slots
+                </p>
+                <p className="text-[11px] text-[#DDD6FE]">
+                  Host is always separate from Guest capacity. Select a Guest Slot layout below.
+                </p>
+              </div>
+
+              {!isHost ? (
+                <p className="text-xs text-[#C4B5FD] text-center py-3">
+                  Only the Room Host can change Guest Slot capacity.
+                </p>
+              ) : pendingShrinkPreset !== null ? (
+                <div className="rounded-2xl bg-[#2A0918] border border-[#F43F5E]/60 p-3.5 space-y-3">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle
+                      size={16}
+                      className="text-[#F4D06F] shrink-0 mt-0.5"
+                    />
+                    <div className="space-y-1">
+                      <p className="text-xs font-extrabold text-white">
+                        Confirm Reducing Guest Slots to {pendingShrinkPreset}?
+                      </p>
+                      <p className="text-[11px] text-[#FECDD3] leading-relaxed">
+                        {affectedSeatsOnShrink.length} occupied guest slot
+                        {affectedSeatsOnShrink.length > 1 ? 's' : ''} above Slot{' '}
+                        {pendingShrinkPreset} will be removed:
+                      </p>
+                      <ul className="text-[11px] text-[#FFF7D6] font-semibold space-y-0.5">
+                        {affectedSeatsOnShrink.map((s) => (
+                          <li key={s.uid}>
+                            • Seat {s.seatIndex + 1}: {s.displayName}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPendingShrinkPreset(null)}
+                      className="flex-1 h-9 rounded-xl bg-white/10 text-xs font-bold text-white cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={updatingSeatCount}
+                      onClick={() => void confirmShrinkSeats()}
+                      className="flex-1 h-9 rounded-xl bg-gradient-to-r from-[#E11D48] to-[#7C3AED] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+                    >
+                      Confirm Adjustment
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2">
+                  {GUEST_SLOT_PRESETS.map((preset) => {
+                    const active = room.maxSeats === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={updatingSeatCount}
+                        onClick={() => void handleSelectSeatPreset(preset)}
+                        className={`py-3 px-2 rounded-2xl border text-center cursor-pointer transition-all disabled:opacity-50 ${
+                          active
+                            ? 'bg-gradient-to-br from-[#7C3AED] to-[#EC4899] border-[#F4D06F] text-white shadow-[0_6px_18px_rgba(168,85,247,0.45)]'
+                            : 'bg-[#0D0420] border-[#7C3AED]/40 text-[#E9D5FF] hover:border-[#F4D06F]/60'
+                        }`}
+                      >
+                        <p className="text-sm font-extrabold">{preset} Guests</p>
+                        <p className="text-[10px] text-white/80">
+                          1 Host + {preset}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SUB-PANEL: MULTI-GUEST LIVE INFO */}
+          {tab === 'multi_guest' && (
+            <div className="space-y-3">
+              <div className="rounded-2xl bg-[#1A083E] border border-[#C084FC]/45 p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#F4D06F]">
+                    <Crown size={14} />
+                    <span>Multi-Guest LIVE Stage</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-[#7C3AED]/55 text-[10px] font-bold text-white">
+                    {room.accessMode === 'private' ? 'Private Room' : 'Public Room'}
+                  </span>
+                </div>
+                <p className="text-xs text-[#E9D5FF] leading-relaxed">
+                  Dedicated permanent Host video/audio tile paired with {room.maxSeats} interactive Guest slots ({seats.length} occupied, {openSlotCount} open).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setTab('guests')}
+                  className="h-10 rounded-xl bg-[#0D0420] border border-[#7C3AED]/45 text-[#F5D0FE] font-bold cursor-pointer"
+                >
+                  Manage Guests ({seats.length}/{room.maxSeats})
+                </button>
+                {isHost && (
+                  <button
+                    type="button"
+                    onClick={() => setTab('seats')}
+                    className="h-10 rounded-xl bg-[#7C3AED] text-white font-bold cursor-pointer"
+                  >
+                    Adjust Slots ({room.maxSeats})
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* SUB-PANEL: SETTINGS (HOST SETTINGS + MUSIC + AUDIO FIX) */}
+          {tab === 'settings' && (
+            <div className="space-y-3.5">
+              {audioPlaybackBlocked && (
+                <button
+                  type="button"
+                  onClick={onEnableAudioPlayback}
+                  className="w-full h-10 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EC4899] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Volume2 size={14} />
+                  <span>Tap to Unblock Room Audio Playback</span>
+                </button>
+              )}
+
+              {isHost && (
+                <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/45 p-3 space-y-2.5">
+                  <p className="text-[11px] font-extrabold text-[#F4D06F]">
+                    Live Broadcast Settings
+                  </p>
+                  <input
+                    type="text"
+                    value={draftTitle}
+                    onChange={(e) => setDraftTitle(e.target.value)}
+                    maxLength={100}
+                    placeholder="Live Room Title"
+                    className="w-full h-9 px-3 rounded-xl bg-[#160738] border border-white/15 text-xs text-white focus:outline-none focus:border-[#F4D06F]"
+                  />
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={draftCategory}
+                      onChange={(e) => setDraftCategory(e.target.value)}
+                      className="h-9 px-2.5 rounded-xl bg-[#160738] border border-white/15 text-xs text-white focus:outline-none"
+                    >
+                      {LIVE_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-[#160738] border border-white/15">
+                      <button
+                        type="button"
+                        onClick={() => setDraftAccessMode('public')}
+                        className={`rounded-lg text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer ${
+                          draftAccessMode === 'public'
+                            ? 'bg-[#10B981] text-[#03150E]'
+                            : 'text-[#C4B5FD]'
+                        }`}
+                      >
+                        <Globe size={10} />
+                        <span>Public</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDraftAccessMode('private')}
+                        className={`rounded-lg text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer ${
+                          draftAccessMode === 'private'
+                            ? 'bg-[#7C3AED] text-white'
+                            : 'text-[#C4B5FD]'
+                        }`}
+                      >
+                        <Lock size={10} />
+                        <span>Private</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {settingsMsg && (
+                    <p className="text-[11px] font-semibold text-[#34D399]">
+                      {settingsMsg}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={savingSettings}
+                    onClick={() => void handleSaveRoomSettings()}
+                    className="w-full h-9 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    {savingSettings ? 'Saving...' : 'Save Room Settings'}
+                  </button>
+                </div>
+              )}
+
+              {/* Ambient Room Music */}
+              <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/45 p-3 space-y-2">
+                <p className="text-[11px] font-extrabold text-[#E879F9] flex items-center gap-1.5">
+                  <Music size={12} />
+                  <span>Ambient Background Music</span>
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {LIVE_AMBIENT_TRACKS.map((tr) => {
+                    const playing = activeMusicId === tr.id;
+                    return (
+                      <button
+                        key={tr.id}
+                        type="button"
+                        onClick={() => onToggleAmbientTrack(tr.id)}
+                        className={`py-2 px-2 rounded-xl text-[10.5px] font-bold border cursor-pointer ${
+                          playing
+                            ? 'bg-[#7C3AED] border-[#F5D0FE] text-white'
+                            : 'bg-[#160738] border-white/10 text-[#DDD6FE]'
+                        }`}
+                      >
+                        {playing ? '❚❚ ' : '▶ '}
+                        {tr.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onMinimize();
+                }}
+                className="w-full h-9 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-[#F4D06F] flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Minimize2 size={13} />
+                <span>Minimize to Floating Mini-Player</span>
+              </button>
+            </div>
+          )}
+
+          {/* SUB-PANEL: LIVE INFORMATION */}
+          {tab === 'live_info' && (
+            <div className="space-y-2.5 text-xs">
+              <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/40 p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[#C4B5FD]">Stream Title</span>
+                  <span className="font-bold text-white truncate max-w-[60%]">
+                    {room.title}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[#C4B5FD]">Host</span>
+                  <span className="font-bold text-[#F4D06F]">
+                    {room.hostName}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[#C4B5FD]">Category</span>
+                  <span className="font-semibold text-white">
+                    {room.category || 'Just Chatting'}
+                  </span>
+                </div>
+                {room.activeEventTitle && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#C4B5FD]">Event</span>
+                    <span className="font-semibold text-[#F5D0FE]">
+                      {room.activeEventTitle}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-[#C4B5FD]">Access Mode</span>
+                  <span className="font-bold text-[#6EE7B7]">
+                    {room.accessMode === 'private' ? 'Private (Host Approval)' : 'Public (Instant Join)'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[#C4B5FD]">Capacity</span>
+                  <span className="font-bold text-white">
+                    1 Host + {room.maxSeats} Guests
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[#C4B5FD]">Active Viewers / Hearts</span>
+                  <span className="font-bold text-white tabular-nums">
+                    {viewerCount} · {heartCount} ❤️
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleCopyShareLink()}
+                className="w-full h-10 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {copiedLink ? <Check size={14} /> : <Copy size={14} />}
+                <span>{copiedLink ? 'Invite Link Copied!' : 'Copy / Share Live Link'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});

@@ -475,6 +475,7 @@
           "items": { "type": "integer" },
           "maxItems": 12
         },
+        "accessMode": { "type": "string", "enum": ["public", "private"] },
         "isRestricted": { "type": "boolean" },
         "isActive": { "type": "boolean" },
         "coverUrl": { "type": "string", "maxLength": 131072 },
@@ -482,6 +483,8 @@
         "activeEventTitle": { "type": "string", "maxLength": 120 },
         "pkBattleId": { "type": "string", "maxLength": 128 },
         "diamondScore": { "type": "integer" },
+        "heartCount": { "type": "integer" },
+        "peakViewers": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -526,6 +529,34 @@
         "isMicOn",
         "joinedAt",
         "updatedAt"
+      ]
+    },
+    "LiveRoomViewer": {
+      "title": "LiveRoomViewer",
+      "description": "Active viewer presence entry (no PII) inside a HIRAYA live room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "avatarUrl": { "type": "string", "maxLength": 65536 },
+        "bigoId": { "type": "string", "maxLength": 64 },
+        "familyRole": { "type": "string", "maxLength": 32 },
+        "userLevel": { "type": "integer" },
+        "vipLevel": { "type": "integer" },
+        "isVerifiedBadge": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "roomId",
+        "username",
+        "displayName",
+        "familyRole",
+        "joinedAt",
+        "lastSeenAt"
       ]
     }
   },
@@ -605,6 +636,10 @@
     "/liveRooms/{roomId}/seats/{seatId}": {
       "schema": { "$ref": "#/entities/LiveRoomSeat" },
       "description": "Panel seats (0..11) inside a HIRAYA live room."
+    },
+    "/liveRooms/{roomId}/viewers/{viewerUid}": {
+      "schema": { "$ref": "#/entities/LiveRoomViewer" },
+      "description": "Real-time non-PII viewer presence inside a HIRAYA live room."
     },
     "/liveRooms/{roomId}/messages/{messageId}": {
       "description": "Real-time in-room live chat and gift broadcast messages."

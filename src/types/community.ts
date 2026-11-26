@@ -271,6 +271,8 @@ export type LiveRoomType =
   | 'game_live'
   | 'camera';
 
+export type LiveAccessMode = 'public' | 'private';
+
 export interface LiveRoom {
   id: string;
   title: string;
@@ -281,6 +283,7 @@ export interface LiveRoom {
   hostBigoId: string;
   maxSeats: number;
   lockedSeats?: number[];
+  accessMode?: LiveAccessMode;
   isRestricted: boolean;
   isActive: boolean;
   coverUrl?: string;
@@ -288,6 +291,8 @@ export interface LiveRoom {
   activeEventTitle?: string;
   pkBattleId?: string;
   diamondScore?: number;
+  heartCount?: number;
+  peakViewers?: number;
   createdAt: TnoTimestamp | null;
   updatedAt: TnoTimestamp | null;
 }
@@ -333,8 +338,24 @@ export interface LiveSeatRequest {
   bigoId: string;
   familyRole: string;
   requestedSeatIndex: number;
+  requestMode?: 'video' | 'voice';
   status: 'pending' | 'approved' | 'declined';
   createdAt: TnoTimestamp | null;
+}
+
+export interface LiveRoomViewer {
+  uid: string;
+  roomId: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string;
+  bigoId?: string;
+  familyRole: string;
+  userLevel?: number;
+  vipLevel?: number;
+  isVerifiedBadge?: boolean;
+  joinedAt: TnoTimestamp | null;
+  lastSeenAt: TnoTimestamp | null;
 }
 
 export interface FollowRelation {

@@ -476,13 +476,24 @@ export default function App() {
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
 
   // Live Stage Control State
+  const [initialRoomParam] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const val = new URLSearchParams(window.location.search).get('room');
+      return val && val.trim() ? val.trim() : null;
+    } catch {
+      return null;
+    }
+  });
   const [hasActivatedLiveStage, setHasActivatedLiveStage] = useState(() => {
     const initial = getSectionFromLocation();
-    return initial === 'live' || initial === 'voice' || initial === 'video';
+    return Boolean(initialRoomParam) || initial === 'live' || initial === 'voice' || initial === 'video';
   });
   const [isLiveMinimized, setIsLiveMinimized] = useState(false);
   const [hasActiveLiveRoom, setHasActiveLiveRoom] = useState(false);
-  const [pendingJoinRoomId, setPendingJoinRoomId] = useState<string | null>(null);
+  const [pendingJoinRoomId, setPendingJoinRoomId] = useState<string | null>(
+    () => initialRoomParam
+  );
   const [liveSetupTrigger, setLiveSetupTrigger] = useState<{
     nonce: number;
     mode?: LiveRoomType;
@@ -1890,6 +1901,7 @@ export default function App() {
             onNavigateWallet={() => switchSection('wallet')}
             onNavigateProfile={() => switchSection('profile')}
             onNavigateNotification={handleNotificationNavigate}
+            onStartDirectMessage={handleStartDirectMessage}
             onBackFromLiveSetup={handleMinimizeLiveRoom}
             onMinimize={handleMinimizeLiveRoom}
             onMaximize={handleMaximizeLiveRoom}

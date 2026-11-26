@@ -408,6 +408,227 @@ function drawStickerOnCanvas(
   ctx.restore();
 }
 
+export type EffectParticle = Particle;
+
+export function createEffectParticles(count = 28): EffectParticle[] {
+  const list: EffectParticle[] = [];
+  for (let i = 0; i < count; i += 1) {
+    list.push({
+      x: Math.random(),
+      y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.12,
+      vy: 0.08 + Math.random() * 0.18,
+      size: 3 + Math.random() * 6,
+      alpha: 0.4 + Math.random() * 0.6,
+      phase: Math.random() * Math.PI * 2,
+      hue: 265 + Math.random() * 65,
+    });
+  }
+  return list;
+}
+
+export function drawEffectsAndStickerFrame(params: {
+  ctx: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+  dt: number;
+  timeSec: number;
+  effectConfig: LiveEffectConfig;
+  stickerConfig: LiveStickerConfig;
+  anchors: FaceAnchors;
+  videoAspect: number;
+  mirror: boolean;
+  particles: EffectParticle[];
+  reduceMotion?: boolean;
+}): void {
+  const {
+    ctx,
+    width: w,
+    height: h,
+    dt,
+    timeSec: t,
+    effectConfig: eff,
+    stickerConfig: stk,
+    anchors,
+    videoAspect,
+    mirror,
+    particles,
+    reduceMotion = false,
+  } = params;
+
+  const intensity = Math.max(0, Math.min(1, eff.intensity / 100));
+
+  if (eff.enabled && eff.id !== 'none' && intensity > 0.01 && w > 8 && h > 8) {
+    // Lighting / Glow effects
+    if (
+      eff.id === 'soft_lighting' ||
+      eff.id === 'golden_glow' ||
+      eff.id === 'pink_glow'
+    ) {
+      const g = ctx.createRadialGradient(
+        w * 0.5,
+        h * 0.42,
+        w * 0.18,
+        w * 0.5,
+        h * 0.5,
+        Math.max(w, h) * 0.72
+      );
+      if (eff.id === 'golden_glow') {
+        g.addColorStop(0, `rgba(250, 204, 21, ${0.1 * intensity})`);
+        g.addColorStop(0.6, `rgba(244, 208, 111, ${0.06 * intensity})`);
+        g.addColorStop(1, `rgba(217, 119, 6, ${0.32 * intensity})`);
+      } else if (eff.id === 'pink_glow') {
+        g.addColorStop(0, `rgba(249, 168, 212, ${0.1 * intensity})`);
+        g.addColorStop(0.65, `rgba(236, 72, 153, ${0.12 * intensity})`);
+        g.addColorStop(1, `rgba(190, 24, 93, ${0.34 * intensity})`);
+      } else {
+        g.addColorStop(0, `rgba(255, 255, 255, ${0.12 * intensity})`);
+        g.addColorStop(0.7, `rgba(233, 213, 255, ${0.08 * intensity})`);
+        g.addColorStop(1, `rgba(168, 85, 247, ${0.24 * intensity})`);
+      }
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Particle effects
+    if (
+      eff.id === 'sparkles' ||
+      eff.id === 'floating_hearts' ||
+      eff.id === 'stars' ||
+      eff.id === 'snow' ||
+      eff.id === 'magical_particles' ||
+      eff.id === 'fantasy_effects'
+    ) {
+      const count = Math.max(6, Math.round(particles.length * intensity));
+      for (let i = 0; i < count; i += 1) {
+        const p = particles[i];
+        if (!reduceMotion) {
+          if (eff.id === 'floating_hearts') {
+            p.y -= p.vy * dt * 0.75;
+            p.x += Math.sin(t * 2 + p.phase) * 0.04 * dt;
+            if (p.y < -0.05) {
+              p.y = 1.05;
+              p.x = Math.random();
+            }
+          } else if (eff.id === 'snow') {
+            p.y += p.vy * dt * 0.85;
+            p.x += Math.sin(t * 1.5 + p.phase) * 0.06 * dt;
+            if (p.y > 1.05) {
+              p.y = -0.05;
+              p.x = Math.random();
+            }
+          } else {
+            p.y -= p.vy * dt * 0.35;
+            p.x += p.vx * dt * 0.35;
+            if (p.y < -0.05) p.y = 1.05;
+            if (p.x < -0.05) p.x = 1.05;
+            if (p.x > 1.05) p.x = -0.05;
+          }
+        }
+
+        const px = p.x * w;
+        const py = p.y * h;
+        const twinkle = 0.55 + 0.45 * Math.sin(t * 3.5 + p.phase);
+        const alpha = p.alpha * twinkle * intensity;
+
+        if (eff.id === 'floating_hearts') {
+          drawHeart(ctx, px, py, p.size * 1.4, '#F472B6', alpha);
+        } else if (eff.id === 'snow') {
+          ctx.save();
+          ctx.globalAlpha = alpha * 0.9;
+          ctx.fillStyle = '#E0F2FE';
+          ctx.beginPath();
+          ctx.arc(px, py, p.size * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (eff.id === 'stars' || eff.id === 'sparkles') {
+          drawStar(
+            ctx,
+            px,
+            py,
+            p.size * 0.85,
+            eff.id === 'sparkles' ? 4 : 5,
+            eff.id === 'sparkles' ? '#FDE047' : '#DDD6FE',
+            alpha,
+            t + p.phase
+          );
+        } else {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = `hsla(${p.hue}, 92%, 76%, 1)`;
+          ctx.shadowColor = '#E879F9';
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.arc(px, py, p.size * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    // Face-tracked AR Rigs
+    if (
+      eff.id === 'bunny_effects' ||
+      eff.id === 'cat_effects' ||
+      eff.id === 'fantasy_effects'
+    ) {
+      const faceW = Math.max(58, anchors.faceWidth * Math.min(w, h) * 0.95);
+      const forehead = anchors.detected
+        ? mapVideoPointToScreen(anchors.forehead, w, h, videoAspect, mirror)
+        : { x: w * 0.5, y: h * 0.24 };
+      const nose = anchors.detected
+        ? mapVideoPointToScreen(anchors.noseTip, w, h, videoAspect, mirror)
+        : { x: w * 0.5, y: h * 0.5 };
+      const leftCheek = anchors.detected
+        ? mapVideoPointToScreen(anchors.leftCheek, w, h, videoAspect, mirror)
+        : { x: w * 0.34, y: h * 0.55 };
+      const rightCheek = anchors.detected
+        ? mapVideoPointToScreen(anchors.rightCheek, w, h, videoAspect, mirror)
+        : { x: w * 0.66, y: h * 0.55 };
+      const roll = anchors.detected
+        ? mirror
+          ? -anchors.rollAngle
+          : anchors.rollAngle
+        : 0;
+
+      if (eff.id === 'bunny_effects') {
+        drawBunnyFaceRig(
+          ctx,
+          forehead,
+          nose,
+          leftCheek,
+          rightCheek,
+          faceW,
+          roll,
+          t,
+          intensity
+        );
+      } else if (eff.id === 'cat_effects') {
+        drawCatFaceRig(ctx, forehead, nose, faceW, roll, t, intensity);
+      } else {
+        drawFantasyCrownRig(ctx, forehead, faceW, roll, t, intensity);
+      }
+    }
+  }
+
+  // Live Stickers (separate from Virtual Gifts)
+  if (stk.enabled && stk.id && w > 8 && h > 8) {
+    const stickerItem = LIVE_STICKERS_CATALOG.find((s) => s.id === stk.id);
+    if (stickerItem) {
+      drawStickerOnCanvas(
+        ctx,
+        stickerItem,
+        anchors,
+        w,
+        h,
+        videoAspect,
+        mirror,
+        t
+      );
+    }
+  }
+}
+
 export function LiveEffectStickerOverlay({
   effectConfig,
   stickerConfig,
@@ -439,18 +660,7 @@ export function LiveEffectStickerOverlay({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     if (particlesRef.current.length === 0) {
-      for (let i = 0; i < 28; i += 1) {
-        particlesRef.current.push({
-          x: Math.random(),
-          y: Math.random(),
-          vx: (Math.random() - 0.5) * 0.12,
-          vy: 0.08 + Math.random() * 0.18,
-          size: 3 + Math.random() * 6,
-          alpha: 0.4 + Math.random() * 0.6,
-          phase: Math.random() * Math.PI * 2,
-          hue: 265 + Math.random() * 65,
-        });
-      }
+      particlesRef.current = createEffectParticles(28);
     }
 
     let rafId = 0;
@@ -475,205 +685,20 @@ export function LiveEffectStickerOverlay({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      const eff = effectRef.current;
-      const stk = stickerRef.current;
-      const anchors = anchorsRef.current;
-      const intensity = Math.max(0, Math.min(1, eff.intensity / 100));
-
-      if (eff.enabled && eff.id !== 'none' && intensity > 0.01 && w > 8 && h > 8) {
-        // Lighting / Glow effects
-        if (
-          eff.id === 'soft_lighting' ||
-          eff.id === 'golden_glow' ||
-          eff.id === 'pink_glow'
-        ) {
-          const g = ctx.createRadialGradient(
-            w * 0.5,
-            h * 0.42,
-            w * 0.18,
-            w * 0.5,
-            h * 0.5,
-            Math.max(w, h) * 0.72
-          );
-          if (eff.id === 'golden_glow') {
-            g.addColorStop(0, `rgba(250, 204, 21, ${0.1 * intensity})`);
-            g.addColorStop(0.6, `rgba(244, 208, 111, ${0.06 * intensity})`);
-            g.addColorStop(1, `rgba(217, 119, 6, ${0.32 * intensity})`);
-          } else if (eff.id === 'pink_glow') {
-            g.addColorStop(0, `rgba(249, 168, 212, ${0.1 * intensity})`);
-            g.addColorStop(0.65, `rgba(236, 72, 153, ${0.12 * intensity})`);
-            g.addColorStop(1, `rgba(190, 24, 93, ${0.34 * intensity})`);
-          } else {
-            g.addColorStop(0, `rgba(255, 255, 255, ${0.12 * intensity})`);
-            g.addColorStop(0.7, `rgba(233, 213, 255, ${0.08 * intensity})`);
-            g.addColorStop(1, `rgba(168, 85, 247, ${0.24 * intensity})`);
-          }
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, w, h);
-        }
-
-        // Particle effects
-        if (
-          eff.id === 'sparkles' ||
-          eff.id === 'floating_hearts' ||
-          eff.id === 'stars' ||
-          eff.id === 'snow' ||
-          eff.id === 'magical_particles' ||
-          eff.id === 'fantasy_effects'
-        ) {
-          const count = Math.max(6, Math.round(particlesRef.current.length * intensity));
-          for (let i = 0; i < count; i += 1) {
-            const p = particlesRef.current[i];
-            if (!reduceMotion) {
-              if (eff.id === 'floating_hearts') {
-                p.y -= p.vy * dt * 0.75;
-                p.x += Math.sin(t * 2 + p.phase) * 0.04 * dt;
-                if (p.y < -0.05) {
-                  p.y = 1.05;
-                  p.x = Math.random();
-                }
-              } else if (eff.id === 'snow') {
-                p.y += p.vy * dt * 0.85;
-                p.x += Math.sin(t * 1.5 + p.phase) * 0.06 * dt;
-                if (p.y > 1.05) {
-                  p.y = -0.05;
-                  p.x = Math.random();
-                }
-              } else {
-                p.y -= p.vy * dt * 0.35;
-                p.x += p.vx * dt * 0.35;
-                if (p.y < -0.05) p.y = 1.05;
-                if (p.x < -0.05) p.x = 1.05;
-                if (p.x > 1.05) p.x = -0.05;
-              }
-            }
-
-            const px = p.x * w;
-            const py = p.y * h;
-            const twinkle = 0.55 + 0.45 * Math.sin(t * 3.5 + p.phase);
-            const alpha = p.alpha * twinkle * intensity;
-
-            if (eff.id === 'floating_hearts') {
-              drawHeart(ctx, px, py, p.size * 1.4, '#F472B6', alpha);
-            } else if (eff.id === 'snow') {
-              ctx.save();
-              ctx.globalAlpha = alpha * 0.9;
-              ctx.fillStyle = '#E0F2FE';
-              ctx.beginPath();
-              ctx.arc(px, py, p.size * 0.45, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
-            } else if (eff.id === 'stars' || eff.id === 'sparkles') {
-              drawStar(
-                ctx,
-                px,
-                py,
-                p.size * 0.85,
-                eff.id === 'sparkles' ? 4 : 5,
-                eff.id === 'sparkles' ? '#FDE047' : '#DDD6FE',
-                alpha,
-                t + p.phase
-              );
-            } else {
-              // Magical Particles / Fantasy Effects
-              ctx.save();
-              ctx.globalAlpha = alpha;
-              ctx.fillStyle = `hsla(${p.hue}, 92%, 76%, 1)`;
-              ctx.shadowColor = '#E879F9';
-              ctx.shadowBlur = 8;
-              ctx.beginPath();
-              ctx.arc(px, py, p.size * 0.42, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
-            }
-          }
-        }
-
-        // Face-tracked AR Rigs
-        if (
-          eff.id === 'bunny_effects' ||
-          eff.id === 'cat_effects' ||
-          eff.id === 'fantasy_effects'
-        ) {
-          const faceW = Math.max(58, anchors.faceWidth * Math.min(w, h) * 0.95);
-          const forehead = anchors.detected
-            ? mapVideoPointToScreen(
-                anchors.forehead,
-                w,
-                h,
-                aspectRef.current,
-                mirrorRef.current
-              )
-            : { x: w * 0.5, y: h * 0.24 };
-          const nose = anchors.detected
-            ? mapVideoPointToScreen(
-                anchors.noseTip,
-                w,
-                h,
-                aspectRef.current,
-                mirrorRef.current
-              )
-            : { x: w * 0.5, y: h * 0.5 };
-          const leftCheek = anchors.detected
-            ? mapVideoPointToScreen(
-                anchors.leftCheek,
-                w,
-                h,
-                aspectRef.current,
-                mirrorRef.current
-              )
-            : { x: w * 0.34, y: h * 0.55 };
-          const rightCheek = anchors.detected
-            ? mapVideoPointToScreen(
-                anchors.rightCheek,
-                w,
-                h,
-                aspectRef.current,
-                mirrorRef.current
-              )
-            : { x: w * 0.66, y: h * 0.55 };
-          const roll = anchors.detected
-            ? mirrorRef.current
-              ? -anchors.rollAngle
-              : anchors.rollAngle
-            : 0;
-
-          if (eff.id === 'bunny_effects') {
-            drawBunnyFaceRig(
-              ctx,
-              forehead,
-              nose,
-              leftCheek,
-              rightCheek,
-              faceW,
-              roll,
-              t,
-              intensity
-            );
-          } else if (eff.id === 'cat_effects') {
-            drawCatFaceRig(ctx, forehead, nose, faceW, roll, t, intensity);
-          } else {
-            drawFantasyCrownRig(ctx, forehead, faceW, roll, t, intensity);
-          }
-        }
-      }
-
-      // Live Stickers (separate from Virtual Gifts)
-      if (stk.enabled && stk.id && w > 8 && h > 8) {
-        const stickerItem = LIVE_STICKERS_CATALOG.find((s) => s.id === stk.id);
-        if (stickerItem) {
-          drawStickerOnCanvas(
-            ctx,
-            stickerItem,
-            anchors,
-            w,
-            h,
-            aspectRef.current,
-            mirrorRef.current,
-            t
-          );
-        }
-      }
+      drawEffectsAndStickerFrame({
+        ctx,
+        width: w,
+        height: h,
+        dt,
+        timeSec: t,
+        effectConfig: effectRef.current,
+        stickerConfig: stickerRef.current,
+        anchors: anchorsRef.current,
+        videoAspect: aspectRef.current,
+        mirror: mirrorRef.current,
+        particles: particlesRef.current,
+        reduceMotion: Boolean(reduceMotion),
+      });
 
       if (!reduceMotion) {
         rafId = window.requestAnimationFrame(loop);
