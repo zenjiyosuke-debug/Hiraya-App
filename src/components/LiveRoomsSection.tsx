@@ -93,6 +93,7 @@ import type {
   LiveRoomSeat,
   LiveRoomType,
   LiveRoomViewer,
+  LiveRoomYouTubeState,
   LiveSeatRequest,
   MemberDirectoryProfile,
   NotificationItem,
@@ -105,9 +106,12 @@ import {
   claimFirstAvailableSeat,
   claimLiveRoomSeat,
   createLiveRoom,
+  decodeYouTubeSyncSystemMessage,
+  encodeYouTubeSyncSystemText,
   endLiveRoom,
   fetchLiveRoomOccupiedSeats,
   incrementLiveRoomHearts,
+  isYouTubeSyncSystemText,
   leaveLiveRoomSeat,
   removeLiveRoomViewer,
   requestLiveKitToken,
@@ -127,7 +131,9 @@ import {
   updateLiveRoomPeakViewers,
   updateLiveRoomSeatNetworkStatus,
   updateLiveRoomSeatState,
+  updateLiveRoomYouTubeVideo,
   upsertLiveRoomViewer,
+  type YouTubeSearchVideoItem,
 } from '../services/liveRoomService';
 import {
   createPkBattleInvite,
@@ -168,6 +174,7 @@ import {
 import { LiveNetworkIndicator } from './live/actual/LiveNetworkIndicator';
 import { ViewerListAndProfileModal } from './live/actual/ViewerListAndProfileModal';
 import { ActualMultiGuestGrid } from './live/actual/ActualMultiGuestGrid';
+import { YouTubeCleanPlayer } from './live/actual/YouTubeCleanPlayer';
 import { PublicPrivateJoinModal } from './live/actual/PublicPrivateJoinModal';
 import {
   ActualLiveChatAndToolbar,
@@ -254,7 +261,8 @@ interface RoomChatPacket {
     | 'gift'
     | 'room_ended'
     | 'timer_sync'
-    | 'music_sync';
+    | 'music_sync'
+    | 'youtube_sync';
   uid: string;
   name: string;
   avatar: string;
@@ -278,6 +286,7 @@ interface RoomChatPacket {
   musicCurrentSec?: number;
   musicDurationSec?: number;
   musicSource?: 'phone' | 'ambient';
+  youtubeVideo?: LiveRoomYouTubeState | null;
   ts: number;
 }
 
@@ -1137,6 +1146,19 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const [threeLineMenuOpen, setThreeLineMenuOpen] = useState(false);
   const [threeLineMenuTab, setThreeLineMenuTab] =
     useState<ThreeLineMenuTab>('hub');
+  const [syncedYouTubeVideo, setSyncedYouTubeVideo] =
+    useState<LiveRoomYouTubeState | null>(null);
+  const activeYouTubeVideoRef = useRef<LiveRoomYouTubeState | null>(null);
+  const youtubePlaybackSnapshotRef = useRef<{
+    isPlaying: boolean;
+    positionSec: number;
+  }>({ isPlaying: true, positionSec: 0 });
+  const handleYouTubePlaybackProgress = useCallback(
+    (snap: { isPlaying: boolean; positionSec: number }) => {
+      youtubePlaybackSnapshotRef.current = snap;
+    },
+    []
+  );
   const [beforeAfterMode, setBeforeAfterMode] = useState<BeforeAfterMode>('off');
   const [usingMediaPipeline, setUsingMediaPipeline] = useState(false);
   const [uploadingCustomBg, setUploadingCustomBg] = useState(false);
@@ -1305,6 +1327,65 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const isHost = Boolean(
     activeRoom && myAccount && activeRoom.hostUid === myAccount.uid
   );
+  const canControlYouTube = Boolean(
+    activeRoom &&
+      myAccount &&
+      (activeRoom.hostUid === myAccount.uid ||
+        activeRoom.adminIds?.includes(myAccount.uid) ||
+        isAdmin)
+  );
+  const activeYouTubeVideo = syncedYouTubeVideo;
+  activeYouTubeVideoRef.current = activeYouTubeVideo;
+
+  const latestDbYouTubeSync = useMemo(() => {
+    if (!activeRoom) return null;
+    for (let i = dbRoomMessages.length - 1; i >= 0; i -= 1) {
+      const m = dbRoomMessages[i];
+      if (m.roomId !== activeRoom.id) continue;
+      if (m.type !== 'system' || !isYouTubeSyncSystemText(m.text)) continue;
+      const isAuthorizedSender =
+        m.senderUid === activeRoom.hostUid ||
+        Boolean(activeRoom.adminIds?.includes(m.senderUid));
+      if (!isAuthorizedSender) continue;
+      const decoded = decodeYouTubeSyncSystemMessage(m);
+      if (decoded.found) {
+        return { msgId: m.id, video: decoded.video };
+      }
+    }
+    return null;
+  }, [dbRoomMessages, activeRoom]);
+
+  const roomDocYouTubeKey = activeRoom?.youtubeVideo
+    ? `${activeRoom.id}:${activeRoom.youtubeVideo.videoId}:${activeRoom.youtubeVideo.isPlaying ? '1' : '0'}:${activeRoom.youtubeVideo.startedAtMs}`
+    : `${activeRoom?.id ?? ''}:none`;
+  const prevRoomIdForYtRef = useRef<string | null>(null);
+  const prevRoomDocYtKeyRef = useRef<string>('');
+  const prevMsgYtIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const currRoomId = activeRoom?.id ?? null;
+    if (prevRoomIdForYtRef.current !== currRoomId) {
+      prevRoomIdForYtRef.current = currRoomId;
+      prevRoomDocYtKeyRef.current = roomDocYouTubeKey;
+      prevMsgYtIdRef.current = latestDbYouTubeSync?.msgId ?? null;
+      setSyncedYouTubeVideo(
+        activeRoom?.youtubeVideo ?? latestDbYouTubeSync?.video ?? null
+      );
+      return;
+    }
+
+    if (prevRoomDocYtKeyRef.current !== roomDocYouTubeKey) {
+      prevRoomDocYtKeyRef.current = roomDocYouTubeKey;
+      setSyncedYouTubeVideo(activeRoom?.youtubeVideo ?? null);
+    }
+  }, [activeRoom?.id, activeRoom?.youtubeVideo, roomDocYouTubeKey, latestDbYouTubeSync]);
+
+  useEffect(() => {
+    const nextMsgId = latestDbYouTubeSync?.msgId ?? null;
+    if (!nextMsgId || prevMsgYtIdRef.current === nextMsgId) return;
+    prevMsgYtIdRef.current = nextMsgId;
+    setSyncedYouTubeVideo(latestDbYouTubeSync?.video ?? null);
+  }, [latestDbYouTubeSync]);
 
   const canCaptureScreen = useMemo(() => {
     if (typeof window === 'undefined' || typeof navigator === 'undefined') {
@@ -2010,6 +2091,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const mergedMessages = useMemo(() => {
     const map = new Map<string, ActualLiveChatItem>();
     for (const m of dbRoomMessages) {
+      if (m.type === 'system' && isYouTubeSyncSystemText(m.text)) {
+        continue;
+      }
       const id = `db_${m.id}`;
       let ts = m.createdAt?.toMillis() ?? 0;
       if (!ts) {
@@ -2557,7 +2641,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         type !== 'room_ended' &&
         type !== 'gift' &&
         type !== 'timer_sync' &&
-        type !== 'music_sync'
+        type !== 'music_sync' &&
+        type !== 'youtube_sync'
       ) {
         pushRoomPacket(packet);
       }
@@ -2569,7 +2654,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             type === 'room_ended' ||
             type === 'gift' ||
             type === 'timer_sync' ||
-            type === 'music_sync',
+            type === 'music_sync' ||
+            type === 'youtube_sync',
           topic: ROOM_CHAT_TOPIC,
         });
       } catch {
@@ -3105,6 +3191,24 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               musicSource: currentMusic.source ?? 'phone',
             });
           }
+          const currentYoutube = activeYouTubeVideoRef.current;
+          if (currentYoutube && roomDoc.hostUid === myAccountRef.current?.uid) {
+            const snap = youtubePlaybackSnapshotRef.current;
+            const now = Date.now();
+            const safePos = Math.max(0, Math.round(snap.positionSec * 10) / 10);
+            const liveYoutube: LiveRoomYouTubeState = {
+              ...currentYoutube,
+              isPlaying: snap.isPlaying,
+              positionSec: safePos,
+              updatedAtMs: now,
+              startedAtMs: snap.isPlaying
+                ? Math.max(0, Math.round(now - safePos * 1000))
+                : Math.max(0, Math.round(safePos * 1000)),
+            };
+            void publishRoomPacket('youtube_sync', '', room, {
+              youtubeVideo: liveYoutube,
+            });
+          }
         });
 
         room.on(RoomEvent.ParticipantDisconnected, (participant) => {
@@ -3325,6 +3429,49 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   source: parsed.musicSource ?? 'phone',
                   updatedAtMs: Date.now(),
                 });
+                return;
+              }
+
+              if (parsed.type === 'youtube_sync') {
+                const senderUid = participant?.identity || parsed.uid;
+                if (senderUid === myAccountRef.current?.uid) return;
+                const liveRoomNow = activeRoomRef.current ?? roomDoc;
+                const senderAllowed =
+                  senderUid === liveRoomNow.hostUid ||
+                  Boolean(liveRoomNow.adminIds?.includes(senderUid));
+                if (!senderAllowed) {
+                  return;
+                }
+                const incomingVideo = parsed.youtubeVideo;
+                if (
+                  !incomingVideo ||
+                  typeof incomingVideo.videoId !== 'string' ||
+                  !/^[a-zA-Z0-9_-]{11}$/.test(incomingVideo.videoId)
+                ) {
+                  setSyncedYouTubeVideo(null);
+                  return;
+                }
+                const incomingIsPlaying = incomingVideo.isPlaying !== false;
+                const rawPos = Number(incomingVideo.positionSec);
+                const rawUpdated = Number(incomingVideo.updatedAtMs);
+                const sanitized: LiveRoomYouTubeState = {
+                  videoId: incomingVideo.videoId,
+                  title: String(incomingVideo.title || 'YouTube Video').slice(0, 160),
+                  channelTitle: String(incomingVideo.channelTitle || '').slice(0, 100),
+                  thumbnailUrl:
+                    typeof incomingVideo.thumbnailUrl === 'string' &&
+                    incomingVideo.thumbnailUrl.startsWith('https://')
+                      ? incomingVideo.thumbnailUrl.slice(0, 512)
+                      : `https://i.ytimg.com/vi/${incomingVideo.videoId}/hqdefault.jpg`,
+                  startedByUid: String(incomingVideo.startedByUid || senderUid).slice(0, 128),
+                  isPlaying: incomingIsPlaying,
+                  startedAtMs: Math.max(0, Number(incomingVideo.startedAtMs ?? Date.now())),
+                  ...(Number.isFinite(rawPos) ? { positionSec: Math.max(0, rawPos) } : {}),
+                  ...(Number.isFinite(rawUpdated) && rawUpdated > 0
+                    ? { updatedAtMs: rawUpdated }
+                    : {}),
+                };
+                setSyncedYouTubeVideo(sanitized);
                 return;
               }
 
@@ -6407,6 +6554,156 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       timerAction: 'clear',
     });
   }, [publishRoomPacket]);
+
+  const handleSelectYouTubeVideo = useCallback(
+    async (item: YouTubeSearchVideoItem) => {
+      const currRoom = activeRoomRef.current;
+      const me = myAccountRef.current;
+      if (!currRoom || !me) return;
+      const allowed =
+        currRoom.hostUid === me.uid ||
+        Boolean(currRoom.adminIds?.includes(me.uid));
+      if (!allowed) return;
+
+      const now = Date.now();
+      youtubePlaybackSnapshotRef.current = { isPlaying: true, positionSec: 0 };
+      const nextVideo: LiveRoomYouTubeState = {
+        videoId: item.videoId,
+        title: item.title.trim().slice(0, 160) || 'YouTube Video',
+        channelTitle: item.channelTitle.trim().slice(0, 100),
+        thumbnailUrl:
+          item.thumbnailUrl.startsWith('https://')
+            ? item.thumbnailUrl.slice(0, 512)
+            : `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
+        startedByUid: me.uid,
+        isPlaying: true,
+        startedAtMs: now,
+        positionSec: 0,
+        updatedAtMs: now,
+      };
+
+      setSyncedYouTubeVideo(nextVideo);
+      void publishRoomPacket('youtube_sync', '', undefined, {
+        youtubeVideo: nextVideo,
+      });
+
+      const persistedOnRoom = await updateLiveRoomYouTubeVideo(currRoom.id, nextVideo);
+      if (!persistedOnRoom) {
+        await sendLiveRoomMessage({
+          roomId: currRoom.id,
+          senderUid: me.uid,
+          senderName: me.displayName || me.username || 'Host',
+          senderRole: me.familyRole || 'Host',
+          type: 'system',
+          text: encodeYouTubeSyncSystemText(nextVideo),
+        }).catch(() => {});
+      }
+    },
+    [publishRoomPacket]
+  );
+
+  const handleHostYouTubePlaybackChange = useCallback(
+    async (next: { isPlaying: boolean; positionSec: number }) => {
+      const currRoom = activeRoomRef.current;
+      const me = myAccountRef.current;
+      const currentVideo = activeYouTubeVideoRef.current;
+      if (!currRoom || !me || !currentVideo || currRoom.hostUid !== me.uid) return;
+
+      const now = Date.now();
+      const safePos = Math.max(0, Math.round(next.positionSec * 10) / 10);
+      youtubePlaybackSnapshotRef.current = {
+        isPlaying: next.isPlaying,
+        positionSec: safePos,
+      };
+
+      const updatedVideo: LiveRoomYouTubeState = {
+        ...currentVideo,
+        isPlaying: next.isPlaying,
+        positionSec: safePos,
+        updatedAtMs: now,
+        startedAtMs: next.isPlaying
+          ? Math.max(0, Math.round(now - safePos * 1000))
+          : Math.max(0, Math.round(safePos * 1000)),
+      };
+
+      setSyncedYouTubeVideo(updatedVideo);
+      void publishRoomPacket('youtube_sync', '', undefined, {
+        youtubeVideo: updatedVideo,
+      });
+
+      const persistedOnRoom = await updateLiveRoomYouTubeVideo(
+        currRoom.id,
+        updatedVideo
+      );
+      if (!persistedOnRoom) {
+        await sendLiveRoomMessage({
+          roomId: currRoom.id,
+          senderUid: me.uid,
+          senderName: me.displayName || me.username || 'Host',
+          senderRole: me.familyRole || 'Host',
+          type: 'system',
+          text: encodeYouTubeSyncSystemText(updatedVideo),
+        }).catch(() => {});
+      }
+    },
+    [publishRoomPacket]
+  );
+
+  useEffect(() => {
+    if (!isHost || !activeYouTubeVideo?.videoId) return;
+    const intervalId = window.setInterval(() => {
+      const currVideo = activeYouTubeVideoRef.current;
+      if (!currVideo || !livekitRoomRef.current) return;
+      const snap = youtubePlaybackSnapshotRef.current;
+      const now = Date.now();
+      const safePos = Math.max(0, Math.round(snap.positionSec * 10) / 10);
+      void publishRoomPacket('youtube_sync', '', undefined, {
+        youtubeVideo: {
+          ...currVideo,
+          isPlaying: snap.isPlaying,
+          positionSec: safePos,
+          updatedAtMs: now,
+          startedAtMs: snap.isPlaying
+            ? Math.max(0, Math.round(now - safePos * 1000))
+            : Math.max(0, Math.round(safePos * 1000)),
+        },
+      });
+    }, 8000);
+    return () => window.clearInterval(intervalId);
+  }, [isHost, activeYouTubeVideo?.videoId, publishRoomPacket]);
+
+  const handleStopYouTubeVideo = useCallback(async () => {
+    const currRoom = activeRoomRef.current;
+    const me = myAccountRef.current;
+    if (!currRoom || !me) return;
+    const allowed =
+      currRoom.hostUid === me.uid ||
+      Boolean(currRoom.adminIds?.includes(me.uid));
+    if (!allowed) return;
+
+    youtubePlaybackSnapshotRef.current = { isPlaying: false, positionSec: 0 };
+    setSyncedYouTubeVideo(null);
+    void publishRoomPacket('youtube_sync', '', undefined, {
+      youtubeVideo: null,
+    });
+
+    const persistedOnRoom = await updateLiveRoomYouTubeVideo(currRoom.id, null);
+    if (!persistedOnRoom) {
+      await sendLiveRoomMessage({
+        roomId: currRoom.id,
+        senderUid: me.uid,
+        senderName: me.displayName || me.username || 'Host',
+        senderRole: me.familyRole || 'Host',
+        type: 'system',
+        text: encodeYouTubeSyncSystemText(null),
+      }).catch(() => {});
+    }
+  }, [publishRoomPacket]);
+
+  const handleOpenYouTubeSearch = useCallback(() => {
+    setThreeLineMenuTab('youtube');
+    setThreeLineMenuOpen(true);
+  }, []);
   const handleToggleGiftDrawer = useCallback(
     () => setGiftDrawerOpen((v) => !v),
     []
@@ -6693,6 +6990,16 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     ? Math.max(0, Math.ceil((activePkBattle.endsAtMs - nowMs) / 1000))
     : 0;
 
+  const isStageVisible = Boolean(isVisible && !isMinimized);
+
+  useEffect(() => {
+    if (!isStageVisible) {
+      setThreeLineMenuOpen(false);
+      setViewerModalOpen(false);
+      setGiftDrawerOpen(false);
+    }
+  }, [isStageVisible]);
+
   if (!myAccount || !isApproved) {
     if (!isVisible) return null;
     return (
@@ -6727,7 +7034,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   }
 
   const showFloatingMiniPlayer = Boolean(
-    activeRoom && (!isVisible || isMinimized)
+    activeRoom && !isStageVisible
   );
 
   return (
@@ -6970,6 +7277,24 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 </div>
               </div>
             )}
+
+            {activeYouTubeVideo && (
+              <div className="pointer-events-none absolute top-1 inset-x-1 z-20 flex items-center">
+                <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/75 border border-[#C084FC]/60 max-w-full shadow-sm">
+                  <Music
+                    size={9}
+                    className={`shrink-0 ${
+                      activeYouTubeVideo.isPlaying
+                        ? 'text-[#F4D06F] animate-pulse'
+                        : 'text-[#C4B5FD]'
+                    }`}
+                  />
+                  <span className="text-[8px] font-semibold text-[#FFF7D6] truncate">
+                    {activeYouTubeVideo.title}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Mini Bottom Control Strip */}
@@ -7029,22 +7354,30 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         </div>
       )}
 
-      {/* Full Live Rooms Section (or Immediate Live Setup Screen) */}
-      {isVisible && !isMinimized && (
-        activeRoom ? (
+      {/* Active Live Stage (kept mounted silently when minimized so YouTube background music continues playing) */}
+      {activeRoom && (
         <section
           ref={stageRootRef}
           id="live-rooms"
           role="region"
           aria-label="HIRAYA Active Live Stage"
-          style={vvOffsetTopPx > 0 ? { paddingTop: `${vvOffsetTopPx}px` } : undefined}
-          onTouchStart={handleStageTouchStart}
-          onTouchEnd={handleStageTouchEnd}
-          onTouchCancel={handleStageTouchCancel}
-          onMouseDown={handleStageMouseDown}
-          onWheel={handleStageWheel}
-          onClickCapture={handleStageClickCapture}
-          className="fixed inset-0 z-50 bg-[#080217] text-[#F8F5FF] flex flex-col overflow-hidden overscroll-none select-none"
+          aria-hidden={!isStageVisible}
+          style={
+            isStageVisible && vvOffsetTopPx > 0
+              ? { paddingTop: `${vvOffsetTopPx}px` }
+              : undefined
+          }
+          onTouchStart={isStageVisible ? handleStageTouchStart : undefined}
+          onTouchEnd={isStageVisible ? handleStageTouchEnd : undefined}
+          onTouchCancel={isStageVisible ? handleStageTouchCancel : undefined}
+          onMouseDown={isStageVisible ? handleStageMouseDown : undefined}
+          onWheel={isStageVisible ? handleStageWheel : undefined}
+          onClickCapture={isStageVisible ? handleStageClickCapture : undefined}
+          className={`fixed inset-0 bg-[#080217] text-[#F8F5FF] flex flex-col overflow-hidden overscroll-none select-none ${
+            isStageVisible
+              ? 'z-50 opacity-100 pointer-events-auto'
+              : '-z-50 opacity-0 pointer-events-none'
+          }`}
         >
           {/* Ambient Outer Cosmic Backdrop */}
           <div
@@ -7882,6 +8215,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     onToggleHostCamera={handleToggleCamera}
                     onFlipHostCamera={handleFlipCamera}
                     onHostInviteSlot={handleOpenInviteModal}
+                    activeYouTubeVideo={activeYouTubeVideo}
+                    canControlYouTube={canControlYouTube}
+                    onHostYouTubePlaybackChange={(next) =>
+                      void handleHostYouTubePlaybackChange(next)
+                    }
+                    onYouTubePlaybackProgress={handleYouTubePlaybackProgress}
+                    onOpenYouTubeSearch={handleOpenYouTubeSearch}
+                    onCloseYouTube={() => void handleStopYouTubeVideo()}
                   />
                   <div
                     aria-hidden="true"
@@ -7893,8 +8234,33 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               {/* MODE 2: STANDARD LIVE (Full-Screen Video + Compact Upper-Right Mini Guest Column) */}
               {activeRoom.roomType === 'standard_live' && (
                 <div className="relative w-full h-full">
+                  {activeYouTubeVideo && (
+                    <div className="mx-2.5 mt-1 relative aspect-video rounded-md overflow-hidden bg-black ring-1 ring-inset ring-[#C084FC]/80 shadow-[0_10px_28px_rgba(0,0,0,0.65)] z-20">
+                      <YouTubeCleanPlayer
+                        key={activeYouTubeVideo.videoId}
+                        videoId={activeYouTubeVideo.videoId}
+                        title={activeYouTubeVideo.title}
+                        canControl={canControlYouTube}
+                        canPlaybackControl={isHost}
+                        syncedIsPlaying={activeYouTubeVideo.isPlaying}
+                        syncedPositionSec={activeYouTubeVideo.positionSec}
+                        syncedUpdatedAtMs={activeYouTubeVideo.updatedAtMs}
+                        syncedStartedAtMs={activeYouTubeVideo.startedAtMs}
+                        onHostPlaybackChange={(next) =>
+                          void handleHostYouTubePlaybackChange(next)
+                        }
+                        onPlaybackProgress={handleYouTubePlaybackProgress}
+                        onOpenSearch={handleOpenYouTubeSearch}
+                        onClose={() => void handleStopYouTubeVideo()}
+                      />
+                    </div>
+                  )}
                   {activeRoom.maxSeats > 0 && (
-                    <div className="absolute top-1 right-2.5 z-20 flex flex-col gap-1.5 max-h-[144px] overflow-y-auto no-scrollbar">
+                    <div
+                      className={`absolute right-2.5 z-20 flex flex-col gap-1.5 max-h-[144px] overflow-y-auto no-scrollbar ${
+                        activeYouTubeVideo ? 'bottom-3' : 'top-1'
+                      }`}
+                    >
                       {Array.from({ length: activeRoom.maxSeats }, (_, idx) => {
                         const seat = seatByIndex.get(idx);
                         const videoTrack = seat ? videoTracksByUid[seat.uid] : undefined;
@@ -7945,6 +8311,27 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   data-voice-seat-scroll="true"
                   className="relative w-full flex-1 min-h-0 flex flex-col items-center justify-start px-3 pt-1 overflow-y-auto no-scrollbar"
                 >
+                  {activeYouTubeVideo && (
+                    <div className="w-full shrink-0 mb-2 relative aspect-video rounded-md overflow-hidden bg-black ring-1 ring-inset ring-[#C084FC]/80 shadow-[0_8px_24px_rgba(0,0,0,0.65)]">
+                      <YouTubeCleanPlayer
+                        key={activeYouTubeVideo.videoId}
+                        videoId={activeYouTubeVideo.videoId}
+                        title={activeYouTubeVideo.title}
+                        canControl={canControlYouTube}
+                        canPlaybackControl={isHost}
+                        syncedIsPlaying={activeYouTubeVideo.isPlaying}
+                        syncedPositionSec={activeYouTubeVideo.positionSec}
+                        syncedUpdatedAtMs={activeYouTubeVideo.updatedAtMs}
+                        syncedStartedAtMs={activeYouTubeVideo.startedAtMs}
+                        onHostPlaybackChange={(next) =>
+                          void handleHostYouTubePlaybackChange(next)
+                        }
+                        onPlaybackProgress={handleYouTubePlaybackProgress}
+                        onOpenSearch={handleOpenYouTubeSearch}
+                        onClose={() => void handleStopYouTubeVideo()}
+                      />
+                    </div>
+                  )}
                   <div className="relative flex flex-col items-center justify-center shrink-0 mb-2">
                     <div
                       className={`relative p-1 rounded-full transition-all duration-150 ${
@@ -9389,6 +9776,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               onRemovePhoneMusicTrack={handleRemovePhoneMusicTrack}
               onStopPhoneMusic={handleStopPhoneMusic}
               onTogglePhoneMusicMonitor={handleTogglePhoneMusicMonitorMuted}
+              canControlYouTube={canControlYouTube}
+              activeYouTubeVideo={activeYouTubeVideo}
+              onSelectYouTubeVideo={handleSelectYouTubeVideo}
+              onStopYouTubeVideo={handleStopYouTubeVideo}
             />
 
             <ViewerListAndProfileModal
@@ -9418,7 +9809,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
           </div>
         </section>
-        ) : (joiningRoomId || initialJoinRoomId) ? (
+      )}
+
+      {/* Setup / Connecting Screen when no activeRoom is open */}
+      {isStageVisible && !activeRoom && (
+        (joiningRoomId || initialJoinRoomId) ? (
           <section className="fixed inset-0 z-50 bg-[#080217] flex items-center justify-center px-6">
             <div className="rounded-2xl bg-[#160736] border border-[#A855F7]/70 px-6 py-5 flex items-center gap-3 text-sm font-bold text-[#FFF7D6] shadow-[0_0_28px_rgba(168,85,247,0.45)]">
               <Loader2 size={18} className="animate-spin text-[#F4D06F]" />

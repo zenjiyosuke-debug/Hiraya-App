@@ -605,6 +605,9 @@ export function getIntegrationsStatusPayload() {
   const geminiMissing: string[] = [];
   if (!process.env.GEMINI_API_KEY) geminiMissing.push('GEMINI_API_KEY');
 
+  const youtubeMissing: string[] = [];
+  if (!process.env.YOUTUBE_API_KEY) youtubeMissing.push('YOUTUBE_API_KEY');
+
   const serviceAccountConfigured = Boolean(getServiceAccountCredentials());
 
   return {
@@ -617,6 +620,7 @@ export function getIntegrationsStatusPayload() {
       Boolean(process.env.PAYMONGO_SECRET_KEY) &&
       Boolean(process.env.PAYMONGO_WEBHOOK_SECRET),
     geminiModerationConfigured: geminiMissing.length === 0,
+    youtubeConfigured: youtubeMissing.length === 0,
     firestoreServiceAccountConfigured: serviceAccountConfigured,
     missingEnv: {
       cloudinary: cloudinaryMissing,
@@ -624,6 +628,7 @@ export function getIntegrationsStatusPayload() {
       firebase: firebaseMissing,
       paymongo: paymongoMissing,
       gemini: geminiMissing,
+      youtube: youtubeMissing,
     },
   };
 }

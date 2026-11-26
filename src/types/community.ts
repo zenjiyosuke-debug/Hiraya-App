@@ -307,8 +307,21 @@ export interface LiveRoom {
   peakViewers?: number;
   adminIds?: string[];
   hostNetworkStatus?: 'stable' | 'weak' | 'connecting';
+  youtubeVideo?: LiveRoomYouTubeState | null;
   createdAt: TnoTimestamp | null;
   updatedAt: TnoTimestamp | null;
+}
+
+export interface LiveRoomYouTubeState {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  thumbnailUrl: string;
+  startedByUid: string;
+  isPlaying: boolean;
+  startedAtMs: number;
+  positionSec?: number;
+  updatedAtMs?: number;
 }
 
 export interface LiveRoomSeat {

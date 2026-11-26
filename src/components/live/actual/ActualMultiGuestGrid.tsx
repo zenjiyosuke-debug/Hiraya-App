@@ -15,11 +15,17 @@ import {
   VideoOff,
 } from 'lucide-react';
 import type { VideoTrack } from 'livekit-client';
-import type { LiveRoom, LiveRoomSeat, MemberDirectoryProfile } from '../../../types/community';
+import type {
+  LiveRoom,
+  LiveRoomSeat,
+  LiveRoomYouTubeState,
+  MemberDirectoryProfile,
+} from '../../../types/community';
 import {
   computeGridRowSlices,
   getMultiGuestGridLayout,
 } from '../MultiGuestStagePreview';
+import { YouTubeCleanPlayer } from './YouTubeCleanPlayer';
 
 type VoiceLevel = 0 | 1 | 2 | 3;
 
@@ -64,7 +70,7 @@ export const LiveTrackVideoSurface = memo(function LiveTrackVideoSurface({
 });
 
 function getSpotlightOtherRowCounts(otherCount: number): readonly number[] {
-  switch (Math.max(1, Math.min(12, otherCount))) {
+  switch (Math.max(1, Math.min(13, otherCount))) {
     case 1:
       return [1];
     case 2:
@@ -88,8 +94,10 @@ function getSpotlightOtherRowCounts(otherCount: number): readonly number[] {
     case 11:
       return [5, 6];
     case 12:
-    default:
       return [6, 6];
+    case 13:
+    default:
+      return [6, 7];
   }
 }
 
@@ -127,6 +135,12 @@ interface ActualMultiGuestGridProps {
   onFlipHostCamera?: () => void;
   onHostInviteSlot?: (seatIndex: number) => void;
   onTapUserTile?: (uid: string) => void;
+  activeYouTubeVideo?: LiveRoomYouTubeState | null;
+  canControlYouTube?: boolean;
+  onHostYouTubePlaybackChange?: (next: { isPlaying: boolean; positionSec: number }) => void;
+  onYouTubePlaybackProgress?: (snap: { isPlaying: boolean; positionSec: number }) => void;
+  onOpenYouTubeSearch?: () => void;
+  onCloseYouTube?: () => void;
 }
 
 export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
@@ -154,6 +168,12 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   onToggleHostCamera,
   onFlipHostCamera,
   onHostInviteSlot,
+  activeYouTubeVideo = null,
+  canControlYouTube = false,
+  onHostYouTubePlaybackChange,
+  onYouTubePlaybackProgress,
+  onOpenYouTubeSearch,
+  onCloseYouTube,
 }: ActualMultiGuestGridProps) {
   const [isLandscape, setIsLandscape] = useState(() =>
     typeof window !== 'undefined'
@@ -255,11 +275,19 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
     }
   }, [zoomedUid, effectiveZoomedState]);
 
-  const isZoomActive = Boolean(effectiveZoomedState);
-  const zoomedGlobalIdx = effectiveZoomedState?.globalIdx ?? -1;
+  const hasYouTubeSpotlight = Boolean(
+    activeYouTubeVideo?.videoId && /^[a-zA-Z0-9_-]{11}$/.test(activeYouTubeVideo.videoId)
+  );
+  const isTileZoomActive = !hasYouTubeSpotlight && Boolean(effectiveZoomedState);
+  const isSpotlightActive = hasYouTubeSpotlight || isTileZoomActive;
+  const zoomedGlobalIdx = isTileZoomActive ? (effectiveZoomedState?.globalIdx ?? -1) : -1;
   const totalBoxes = 1 + safeGuestCount;
-  const otherCount = Math.max(1, totalBoxes - 1);
+  const otherCount = hasYouTubeSpotlight ? totalBoxes : Math.max(1, totalBoxes - 1);
   const spotlightHeightPct = getSpotlightHeightPct(otherCount);
+  const spotlightHeightCss =
+    hasYouTubeSpotlight && !isLandscape
+      ? 'min(calc(100cqw * 9 / 16), 72%)'
+      : `${spotlightHeightPct}%`;
   const otherRowSlices = useMemo(
     () => computeGridRowSlices(getSpotlightOtherRowCounts(otherCount)),
     [otherCount]
@@ -267,15 +295,19 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
 
   const getSlotWrapperStyle = useCallback(
     (globalIdx: number) => {
-      if (isZoomActive) {
-        if (globalIdx === zoomedGlobalIdx) {
+      if (isSpotlightActive) {
+        if (isTileZoomActive && globalIdx === zoomedGlobalIdx) {
           return {
             order: -1,
             width: '100%',
-            height: `${spotlightHeightPct}%`,
+            height: spotlightHeightCss,
           } as const;
         }
-        const compactIdx = globalIdx < zoomedGlobalIdx ? globalIdx : globalIdx - 1;
+        const compactIdx = hasYouTubeSpotlight
+          ? globalIdx
+          : globalIdx < zoomedGlobalIdx
+            ? globalIdx
+            : globalIdx - 1;
         const slice =
           otherRowSlices.find(
             (s) => compactIdx >= s.startItemIndex && compactIdx < s.startItemIndex + s.cols
@@ -284,7 +316,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
         return {
           order: compactIdx,
           width: rowCols === 1 ? '100%' : `calc((100% - 0.5px) / ${rowCols})`,
-          height: `calc((100% - ${spotlightHeightPct}% - 0.5px) / ${otherRowSlices.length})`,
+          height: `calc((100% - ${spotlightHeightCss} - 0.5px) / ${otherRowSlices.length})`,
         } as const;
       }
 
@@ -300,7 +332,15 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
         height: totalRows === 1 ? '100%' : `calc((100% - 0.5px) / ${totalRows})`,
       } as const;
     },
-    [isZoomActive, zoomedGlobalIdx, spotlightHeightPct, otherRowSlices, rowSlices]
+    [
+      isSpotlightActive,
+      isTileZoomActive,
+      hasYouTubeSpotlight,
+      zoomedGlobalIdx,
+      spotlightHeightCss,
+      otherRowSlices,
+      rowSlices,
+    ]
   );
 
   const handleUserTileDoubleTap = useCallback(
@@ -338,7 +378,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
 
   const gridStyle = useMemo(
     () =>
-      isZoomActive
+      isSpotlightActive
         ? isLandscape
           ? {
               width: '100%',
@@ -368,7 +408,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                 width: `min(100cqw, calc(var(--hiraya-grid-h, 48vh) * (${layout.visualRatio})))`,
                 height: `min(var(--hiraya-grid-h, 48vh), calc(100cqw / (${layout.visualRatio})))`,
               },
-    [isZoomActive, isLandscape, isThreeSlot, layout.visualRatio]
+    [isSpotlightActive, isLandscape, isThreeSlot, layout.visualRatio]
   );
 
   const renderHostTile = (isZoomedSelf: boolean, isStripCompact: boolean) => (
@@ -871,24 +911,58 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
       <div
         style={gridStyle}
         className={`relative overflow-hidden bg-[#09021A]/25 flex flex-wrap content-start mx-auto ${
-          isThreeSlot && !isZoomActive ? 'rounded-xl border border-white/10' : ''
+          isThreeSlot && !isSpotlightActive ? 'rounded-xl border border-white/10' : ''
         }`}
       >
+        {hasYouTubeSpotlight && activeYouTubeVideo && (
+          <div
+            key="youtube-spotlight-wrap"
+            style={{
+              order: -1,
+              width: '100%',
+              height: spotlightHeightCss,
+            }}
+            className="box-border p-[1px] min-w-0 min-h-0 shrink-0 grow-0"
+          >
+            <div
+              data-seat-slot-box="true"
+              data-youtube-spotlight-box="true"
+              className="relative rounded-md overflow-hidden bg-black min-w-0 min-h-0 w-full h-full ring-1 ring-inset ring-[#C084FC]/80"
+            >
+              <YouTubeCleanPlayer
+                key={activeYouTubeVideo.videoId}
+                videoId={activeYouTubeVideo.videoId}
+                title={activeYouTubeVideo.title}
+                canControl={canControlYouTube}
+                canPlaybackControl={isHost}
+                syncedIsPlaying={activeYouTubeVideo.isPlaying}
+                syncedPositionSec={activeYouTubeVideo.positionSec}
+                syncedUpdatedAtMs={activeYouTubeVideo.updatedAtMs}
+                syncedStartedAtMs={activeYouTubeVideo.startedAtMs}
+                onHostPlaybackChange={onHostYouTubePlaybackChange}
+                onPlaybackProgress={onYouTubePlaybackProgress}
+                onOpenSearch={onOpenYouTubeSearch}
+                onClose={onCloseYouTube}
+              />
+            </div>
+          </div>
+        )}
+
         <div
           key="host-slot-wrap"
           style={getSlotWrapperStyle(0)}
           className="box-border p-[1px] min-w-0 min-h-0 shrink-0 grow-0"
         >
           {renderHostTile(
-            isZoomActive && zoomedGlobalIdx === 0,
-            isZoomActive && zoomedGlobalIdx !== 0 && otherCount >= 5
+            isTileZoomActive && zoomedGlobalIdx === 0,
+            isSpotlightActive && (!isTileZoomActive || zoomedGlobalIdx !== 0) && otherCount >= 5
           )}
         </div>
 
         {Array.from({ length: safeGuestCount }, (_, slotIdx) => {
           const globalIdx = slotIdx + 1;
-          const isZoomedSelf = isZoomActive && globalIdx === zoomedGlobalIdx;
-          const isStripCompact = isZoomActive && !isZoomedSelf && otherCount >= 5;
+          const isZoomedSelf = isTileZoomActive && globalIdx === zoomedGlobalIdx;
+          const isStripCompact = isSpotlightActive && !isZoomedSelf && otherCount >= 5;
           return (
             <div
               key={`guest-slot-wrap-${slotIdx}`}

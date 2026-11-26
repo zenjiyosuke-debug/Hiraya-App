@@ -57,16 +57,22 @@ import {
   VolumeX,
   Wand2,
   X,
+  Youtube,
 } from 'lucide-react';
 import type { LiveTimerDisplayState } from './ActualLiveChatAndToolbar';
 import type {
   LiveRoom,
   LiveRoomSeat,
   LiveRoomViewer,
+  LiveRoomYouTubeState,
   LiveSeatRequest,
   MemberDirectoryProfile,
   UserAccount,
 } from '../../../types/community';
+import {
+  searchYouTubeVideos,
+  type YouTubeSearchVideoItem,
+} from '../../../services/liveRoomService';
 import type { BeforeAfterMode } from '../beautyEngine';
 import {
   BACKGROUND_CATEGORIES,
@@ -102,6 +108,7 @@ import {
 export type ThreeLineMenuTab =
   | 'hub'
   | 'music'
+  | 'youtube'
   | 'timer'
   | 'guests'
   | 'make_admin'
@@ -187,6 +194,10 @@ interface ThreeLineMenuSheetProps {
   onRemovePhoneMusicTrack?: (trackId: string) => void;
   onStopPhoneMusic?: () => void;
   onTogglePhoneMusicMonitor?: () => void;
+  canControlYouTube?: boolean;
+  activeYouTubeVideo?: LiveRoomYouTubeState | null;
+  onSelectYouTubeVideo?: (video: YouTubeSearchVideoItem) => Promise<void> | void;
+  onStopYouTubeVideo?: () => Promise<void> | void;
 }
 
 export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
@@ -256,6 +267,10 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   onRemovePhoneMusicTrack,
   onStopPhoneMusic,
   onTogglePhoneMusicMonitor,
+  canControlYouTube,
+  activeYouTubeVideo = null,
+  onSelectYouTubeVideo,
+  onStopYouTubeVideo,
 }: ThreeLineMenuSheetProps) {
   const [tab, setTab] = useState<ThreeLineMenuTab>(initialTab);
   const [adminSearch, setAdminSearch] = useState('');
@@ -285,20 +300,137 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   const [settingsMsg, setSettingsMsg] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  const [youtubeQuery, setYoutubeQuery] = useState('');
+  const [youtubeResults, setYoutubeResults] = useState<YouTubeSearchVideoItem[]>([]);
+  const [youtubeLoading, setYoutubeLoading] = useState(false);
+  const [youtubeError, setYoutubeError] = useState<string | null>(null);
+  const [selectingYoutubeId, setSelectingYoutubeId] = useState<string | null>(null);
+
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
   const musicFileInputRef = useRef<HTMLInputElement | null>(null);
+  const youtubeInputRef = useRef<HTMLInputElement | null>(null);
+  const youtubeAbortRef = useRef<AbortController | null>(null);
+  const hasYouTubeAccess = canControlYouTube ?? isHost;
 
   useEffect(() => {
     if (open) {
-      setTab(initialTab === 'music' && !isHost ? 'hub' : initialTab);
+      setTab(
+        initialTab === 'music' && !isHost
+          ? 'hub'
+          : initialTab === 'youtube' && !hasYouTubeAccess
+            ? 'hub'
+            : initialTab
+      );
       setAdminSearch('');
       setPendingShrinkPreset(null);
       setDraftTitle(room.title);
       setDraftCategory(room.category || 'Just Chatting');
       setDraftAccessMode(room.accessMode === 'private' ? 'private' : 'public');
       setSettingsMsg(null);
+      setYoutubeError(null);
     }
-  }, [open, initialTab, isHost, room.title, room.category, room.accessMode]);
+  }, [open, initialTab, isHost, hasYouTubeAccess, room.title, room.category, room.accessMode]);
+
+  useEffect(() => {
+    if (open && tab === 'youtube' && hasYouTubeAccess) {
+      const id = window.setTimeout(() => {
+        youtubeInputRef.current?.focus();
+      }, 80);
+      return () => window.clearTimeout(id);
+    }
+    return undefined;
+  }, [open, tab, hasYouTubeAccess]);
+
+  const executeYouTubeSearch = async (queryText: string) => {
+    const q = queryText.trim();
+    if (!q) return;
+
+    youtubeAbortRef.current?.abort();
+    const controller = new AbortController();
+    youtubeAbortRef.current = controller;
+
+    setYoutubeLoading(true);
+    setYoutubeError(null);
+    try {
+      const items = await searchYouTubeVideos(q, controller.signal);
+      if (controller.signal.aborted) return;
+      setYoutubeResults(items);
+      if (items.length === 0) {
+        setYoutubeError('No embeddable YouTube videos matched your search.');
+      }
+    } catch (err) {
+      if (
+        controller.signal.aborted ||
+        (err instanceof DOMException && err.name === 'AbortError')
+      ) {
+        return;
+      }
+      setYoutubeError(
+        err instanceof Error ? err.message : 'Unable to search YouTube right now.'
+      );
+    } finally {
+      if (!controller.signal.aborted) {
+        setYoutubeLoading(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!open || tab !== 'youtube' || !hasYouTubeAccess) {
+      youtubeAbortRef.current?.abort();
+      return;
+    }
+
+    const q = youtubeQuery.trim();
+    if (!q) {
+      youtubeAbortRef.current?.abort();
+      setYoutubeResults([]);
+      setYoutubeError(null);
+      setYoutubeLoading(false);
+      return;
+    }
+
+    if (q.length < 2) {
+      return;
+    }
+
+    const delayMs = /^(https?:\/\/|youtu\.be\/)/i.test(q) ? 120 : 300;
+    const timer = window.setTimeout(() => {
+      void executeYouTubeSearch(q);
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [open, tab, hasYouTubeAccess, youtubeQuery]);
+
+  const handleRunYouTubeSearch = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? youtubeQuery).trim();
+    if (!q) {
+      setYoutubeError('Type a song, video title, or paste a YouTube link.');
+      return;
+    }
+    if (overrideQuery !== undefined) {
+      setYoutubeQuery(overrideQuery);
+    }
+    await executeYouTubeSearch(q);
+  };
+
+  const handleChooseYouTubeResult = async (item: YouTubeSearchVideoItem) => {
+    if (!onSelectYouTubeVideo || selectingYoutubeId) return;
+    setSelectingYoutubeId(item.videoId);
+    setYoutubeError(null);
+    try {
+      await onSelectYouTubeVideo(item);
+      onClose();
+    } catch (err) {
+      setYoutubeError(
+        err instanceof Error ? err.message : 'Failed to load YouTube video on stage.'
+      );
+    } finally {
+      setSelectingYoutubeId(null);
+    }
+  };
 
   const adminCandidates = useMemo(() => {
     const map = new Map<
@@ -569,6 +701,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   const titleByTab: Record<ThreeLineMenuTab, string> = {
     hub: 'Live Controls',
     music: 'Live Music Player',
+    youtube: 'Hiraya Youtube Search',
     timer: 'Live Countdown Timer',
     guests: `Guests & Requests (${seats.length}/${room.maxSeats})`,
     make_admin: `Make Admin (${(room.adminIds ?? []).length})`,
@@ -784,6 +917,24 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                       )}
                       <Music size={14} className="text-[#E879F9]" />
                       <span className="text-[9.5px] font-bold leading-tight">Music</span>
+                    </button>
+                  )}
+
+                  {hasYouTubeAccess && (
+                    <button
+                      type="button"
+                      onClick={() => setTab('youtube')}
+                      className={`relative py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                        activeYouTubeVideo
+                          ? 'bg-[#2C105B] border-[#FF4D4D]/75 text-white'
+                          : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
+                      }`}
+                    >
+                      {activeYouTubeVideo && (
+                        <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#FF4D4D] animate-pulse" />
+                      )}
+                      <Youtube size={14} className="text-[#FF4D4D]" />
+                      <span className="text-[9.5px] font-bold leading-tight">YouTube</span>
                     </button>
                   )}
 
@@ -1192,6 +1343,173 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                 <div className="rounded-xl bg-[#160738] border border-[#7C3AED]/40 px-3 py-2 text-[11px] text-[#DDD6FE] text-center">
                   Only the Host can add, save, or control room music.
                 </div>
+              )}
+            </div>
+          )}
+
+          {/* SUB-PANEL: YOUTUBE SEARCH & STAGE WATCH PARTY */}
+          {tab === 'youtube' && (
+            <div className="space-y-2.5">
+              {!hasYouTubeAccess ? (
+                <div className="rounded-2xl bg-[#160738] border border-[#7C3AED]/45 p-4 text-center space-y-2">
+                  <Youtube size={22} className="mx-auto text-[#FF4D4D]" />
+                  <p className="text-xs font-bold text-white">
+                    Only the Host or a Room Admin can pick YouTube videos for the stage.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {activeYouTubeVideo && (
+                    <div className="rounded-2xl bg-[#18073B] border border-[#FF4D4D]/50 p-2.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <img
+                          src={activeYouTubeVideo.thumbnailUrl}
+                          alt={activeYouTubeVideo.title}
+                          className="w-14 aspect-video rounded-lg object-cover shrink-0 bg-black"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-extrabold text-[#FFF7D6] truncate">
+                            {activeYouTubeVideo.title}
+                          </p>
+                          <p className="text-[9.5px] font-semibold text-[#6EE7B7] truncate">
+                            Playing in landscape grid box
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void onStopYouTubeVideo?.()}
+                        className="px-2.5 py-1 rounded-lg bg-[#3A0C18] border border-[#F43F5E]/50 text-[10px] font-bold text-[#FDA4AF] hover:text-white cursor-pointer shrink-0"
+                      >
+                        Stop
+                      </button>
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleRunYouTubeSearch();
+                    }}
+                    className="flex items-center gap-1.5"
+                  >
+                    <div className="relative flex-1 min-w-0">
+                      <Search
+                        size={13}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[#C4B5FD] pointer-events-none"
+                      />
+                      <input
+                        ref={youtubeInputRef}
+                        type="text"
+                        value={youtubeQuery}
+                        onChange={(e) => setYoutubeQuery(e.target.value)}
+                        placeholder="Search YouTube or paste link..."
+                        className="w-full h-9 pl-8 pr-8 rounded-xl bg-[#0D0420] border border-[#7C3AED]/45 text-xs text-white placeholder:text-[#A78BFA]/70 focus:outline-none focus:border-[#FF4D4D]"
+                      />
+                      {youtubeQuery && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            youtubeAbortRef.current?.abort();
+                            setYoutubeQuery('');
+                            setYoutubeResults([]);
+                            setYoutubeError(null);
+                            youtubeInputRef.current?.focus();
+                          }}
+                          aria-label="Clear search"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 text-[#DDD6FE] flex items-center justify-center cursor-pointer"
+                        >
+                          <X size={11} />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={youtubeLoading}
+                      className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-[#DC2626] to-[#EC4899] text-xs font-extrabold text-white flex items-center gap-1 cursor-pointer disabled:opacity-55 shrink-0"
+                    >
+                      {youtubeLoading ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Search size={13} />
+                      )}
+                      <span>Search</span>
+                    </button>
+                  </form>
+
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {['OPM Hits', 'Karaoke', 'Lo-Fi Beats', 'K-Pop MV', 'Relaxing Rain'].map(
+                      (presetQuery) => (
+                        <button
+                          key={presetQuery}
+                          type="button"
+                          disabled={youtubeLoading}
+                          onClick={() => void handleRunYouTubeSearch(presetQuery)}
+                          className="px-2.5 py-1 rounded-full bg-[#160738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-[10px] font-bold text-[#E9D5FF] whitespace-nowrap cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          {presetQuery}
+                        </button>
+                      )
+                    )}
+                  </div>
+
+                  {youtubeError && (
+                    <div className="rounded-xl bg-[#2A0918] border border-[#F43F5E]/50 px-3 py-2 text-[11px] text-[#FECDD3]">
+                      {youtubeError}
+                    </div>
+                  )}
+
+                  {youtubeResults.length > 0 && (
+                    <div className="space-y-1.5 max-h-[28vh] overflow-y-auto pr-0.5">
+                      {youtubeResults.map((item) => {
+                        const isSelected = activeYouTubeVideo?.videoId === item.videoId;
+                        const isPicking = selectingYoutubeId === item.videoId;
+                        return (
+                          <button
+                            key={item.videoId}
+                            type="button"
+                            disabled={Boolean(selectingYoutubeId)}
+                            onClick={() => void handleChooseYouTubeResult(item)}
+                            className={`w-full p-2 rounded-xl border flex items-center gap-2.5 text-left cursor-pointer transition-colors disabled:opacity-60 ${
+                              isSelected
+                                ? 'bg-[#2C105B] border-[#FF4D4D]/75'
+                                : 'bg-[#0D0420] hover:bg-[#19093C] border-[#7C3AED]/35'
+                            }`}
+                          >
+                            <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-black shrink-0">
+                              <img
+                                src={item.thumbnailUrl}
+                                alt={item.title}
+                                loading="lazy"
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                                {isPicking ? (
+                                  <Loader2 size={14} className="text-white animate-spin" />
+                                ) : (
+                                  <Play size={14} className="text-white fill-white/90" />
+                                )}
+                              </span>
+                            </div>
+                            <div className="flex-1 min-w-0 space-y-0.5">
+                              <p className="text-[11px] font-bold text-white line-clamp-2 leading-snug">
+                                {item.title}
+                              </p>
+                              <p className="text-[9.5px] font-semibold text-[#C4B5FD] truncate">
+                                {item.channelTitle}
+                              </p>
+                            </div>
+                            {isSelected && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#FF4D4D]/25 text-[#FCA5A5] text-[9px] font-extrabold shrink-0">
+                                Live
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}

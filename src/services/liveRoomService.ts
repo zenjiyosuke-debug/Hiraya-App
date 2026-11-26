@@ -31,9 +31,147 @@ import type {
   LiveRoomSeat,
   LiveRoomType,
   LiveRoomViewer,
+  LiveRoomYouTubeState,
   LiveSeatRequest,
   UserAccount,
 } from '../types/community';
+
+const YOUTUBE_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+export const YOUTUBE_SYNC_PREFIX = '[[YT_SYNC]]';
+export const YOUTUBE_STOP_TOKEN = '[[YT_STOP]]';
+
+export function isYouTubeSyncSystemText(text: string): boolean {
+  return text.startsWith(YOUTUBE_SYNC_PREFIX) || text === YOUTUBE_STOP_TOKEN;
+}
+
+export function encodeYouTubeSyncSystemText(
+  video: LiveRoomYouTubeState | null
+): string {
+  if (!video) return YOUTUBE_STOP_TOKEN;
+  const cleanId = video.videoId.trim();
+  const cleanChannel = video.channelTitle.replace(/\|/g, ' ').trim().slice(0, 60);
+  const cleanTitle = video.title.trim().slice(0, 160) || 'YouTube Video';
+  const playFlag = video.isPlaying ? '1' : '0';
+  const posSec = Math.max(0, Math.round((video.positionSec ?? 0) * 10) / 10);
+  const updatedMs = Math.max(0, Math.round(video.updatedAtMs ?? Date.now()));
+  return `${YOUTUBE_SYNC_PREFIX}${cleanId}|@${playFlag}:${posSec}:${updatedMs}|${cleanChannel}|${cleanTitle}`.slice(
+    0,
+    395
+  );
+}
+
+export function decodeYouTubeSyncSystemMessage(
+  msg: LiveRoomMessage
+): { found: boolean; video: LiveRoomYouTubeState | null } {
+  const raw = (msg.text || '').trim();
+  if (raw === YOUTUBE_STOP_TOKEN) {
+    return { found: true, video: null };
+  }
+  if (!raw.startsWith(YOUTUBE_SYNC_PREFIX)) {
+    return { found: false, video: null };
+  }
+  const rest = raw.slice(YOUTUBE_SYNC_PREFIX.length);
+  const firstSep = rest.indexOf('|');
+  const secondSep = firstSep >= 0 ? rest.indexOf('|', firstSep + 1) : -1;
+  if (firstSep < 0 || secondSep < 0) {
+    return { found: false, video: null };
+  }
+  const videoId = rest.slice(0, firstSep).trim();
+  if (!YOUTUBE_VIDEO_ID_RE.test(videoId)) {
+    return { found: false, video: null };
+  }
+
+  const secondSegment = rest.slice(firstSep + 1, secondSep).trim();
+  const fallbackUpdatedMs = msg.createdAt?.toMillis() ?? Date.now();
+
+  if (secondSegment.startsWith('@')) {
+    const thirdSep = rest.indexOf('|', secondSep + 1);
+    if (thirdSep >= 0) {
+      const metaParts = secondSegment.slice(1).split(':');
+      const isPlaying = metaParts[0] !== '0';
+      const parsedPos = Number(metaParts[1] ?? 0);
+      const parsedUpdated = Number(metaParts[2] ?? fallbackUpdatedMs);
+      const positionSec = Number.isFinite(parsedPos) ? Math.max(0, parsedPos) : 0;
+      const updatedAtMs =
+        Number.isFinite(parsedUpdated) && parsedUpdated > 0
+          ? parsedUpdated
+          : fallbackUpdatedMs;
+      const channelTitle = rest.slice(secondSep + 1, thirdSep).trim().slice(0, 100);
+      const title = rest.slice(thirdSep + 1).trim().slice(0, 160) || 'YouTube Video';
+      return {
+        found: true,
+        video: {
+          videoId,
+          title,
+          channelTitle,
+          thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          startedByUid: msg.senderUid,
+          isPlaying,
+          startedAtMs: isPlaying
+            ? Math.max(0, Math.round(updatedAtMs - positionSec * 1000))
+            : Math.max(0, Math.round(positionSec * 1000)),
+          positionSec,
+          updatedAtMs,
+        },
+      };
+    }
+  }
+
+  const channelTitle = secondSegment.slice(0, 100);
+  const title = rest.slice(secondSep + 1).trim().slice(0, 160) || 'YouTube Video';
+  return {
+    found: true,
+    video: {
+      videoId,
+      title,
+      channelTitle,
+      thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      startedByUid: msg.senderUid,
+      isPlaying: true,
+      startedAtMs: fallbackUpdatedMs,
+      positionSec: 0,
+      updatedAtMs: fallbackUpdatedMs,
+    },
+  };
+}
+
+function parseYouTubeVideoState(raw: unknown): LiveRoomYouTubeState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const videoId = typeof obj.videoId === 'string' ? obj.videoId.trim() : '';
+  if (!YOUTUBE_VIDEO_ID_RE.test(videoId)) return null;
+  const title = typeof obj.title === 'string' ? obj.title.trim().slice(0, 160) : '';
+  if (!title) return null;
+  const isPlaying = obj.isPlaying !== false;
+  const startedAtMs = Math.max(0, Math.round(Number(obj.startedAtMs ?? 0)));
+  const rawPos = Number(obj.positionSec);
+  const positionSec = Number.isFinite(rawPos)
+    ? Math.max(0, rawPos)
+    : !isPlaying && startedAtMs < 1_000_000_000_000
+      ? startedAtMs / 1000
+      : undefined;
+  const rawUpdated = Number(obj.updatedAtMs);
+  const updatedAtMs =
+    Number.isFinite(rawUpdated) && rawUpdated > 0 ? rawUpdated : undefined;
+  return {
+    videoId,
+    title,
+    channelTitle:
+      typeof obj.channelTitle === 'string'
+        ? obj.channelTitle.trim().slice(0, 100)
+        : '',
+    thumbnailUrl:
+      typeof obj.thumbnailUrl === 'string' && obj.thumbnailUrl.startsWith('https://')
+        ? obj.thumbnailUrl.slice(0, 512)
+        : `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+    startedByUid:
+      typeof obj.startedByUid === 'string' ? obj.startedByUid.trim().slice(0, 128) : '',
+    isPlaying,
+    startedAtMs,
+    ...(positionSec !== undefined ? { positionSec } : {}),
+    ...(updatedAtMs !== undefined ? { updatedAtMs } : {}),
+  };
+}
 
 function toTs(val: unknown): Timestamp | null {
   return val instanceof Timestamp ? val : null;
@@ -128,6 +266,7 @@ export function subscribeLiveRooms(
               data.hostNetworkStatus === 'weak' || data.hostNetworkStatus === 'connecting'
                 ? data.hostNetworkStatus
                 : 'stable',
+            youtubeVideo: parseYouTubeVideoState(data.youtubeVideo),
             createdAt: toTs(data.createdAt),
             updatedAt: toTs(data.updatedAt),
           };
@@ -1195,4 +1334,143 @@ export async function requestLiveKitToken(
   }
 
   return body as LiveKitTokenResponse;
+}
+
+export interface YouTubeSearchVideoItem {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  thumbnailUrl: string;
+  publishedAt: string;
+}
+
+export function extractYouTubeVideoId(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (YOUTUBE_VIDEO_ID_RE.test(trimmed)) return trimmed;
+  try {
+    const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const url = new URL(withProto);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    if (host === 'youtu.be') {
+      const seg = url.pathname.split('/').filter(Boolean)[0] || '';
+      return YOUTUBE_VIDEO_ID_RE.test(seg) ? seg : null;
+    }
+    if (
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'music.youtube.com' ||
+      host === 'youtube-nocookie.com'
+    ) {
+      const vParam = url.searchParams.get('v') || '';
+      if (YOUTUBE_VIDEO_ID_RE.test(vParam)) return vParam;
+      const segments = url.pathname.split('/').filter(Boolean);
+      if (
+        segments.length >= 2 &&
+        ['embed', 'shorts', 'live', 'v'].includes(segments[0]) &&
+        YOUTUBE_VIDEO_ID_RE.test(segments[1])
+      ) {
+        return segments[1];
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function searchYouTubeVideos(
+  queryText: string,
+  signal?: AbortSignal
+): Promise<YouTubeSearchVideoItem[]> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Please sign in to search YouTube videos.');
+  }
+  const cleanQuery = queryText.trim().slice(0, 160);
+  if (!cleanQuery) {
+    throw new Error('Enter a song, video title, or YouTube link.');
+  }
+
+  const token = await user.getIdToken();
+  const res = await fetch(
+    `/api/youtube/search?q=${encodeURIComponent(cleanQuery)}`,
+    {
+      method: 'GET',
+      signal,
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  const body = (await res.json().catch(() => ({}))) as {
+    items?: YouTubeSearchVideoItem[];
+    error?: string;
+    missingEnv?: string[];
+  };
+
+  if (!res.ok) {
+    const missingNote =
+      Array.isArray(body.missingEnv) && body.missingEnv.length > 0
+        ? ` (${body.missingEnv.join(', ')})`
+        : '';
+    throw new Error((body.error || 'YouTube search failed.') + missingNote);
+  }
+
+  return Array.isArray(body.items) ? body.items : [];
+}
+
+export async function updateLiveRoomYouTubeVideo(
+  roomId: string,
+  video: LiveRoomYouTubeState | null
+): Promise<boolean> {
+  if (!auth.currentUser || !roomId) return false;
+  const nowMs = Date.now();
+  const isPlaying = video ? Boolean(video.isPlaying) : false;
+  const posMs = video
+    ? Math.max(0, Math.round(Number(video.positionSec ?? 0) * 1000))
+    : 0;
+  const computedStartedAtMs = video
+    ? isPlaying
+      ? Math.max(
+          0,
+          video.positionSec !== undefined
+            ? Math.round((video.updatedAtMs ?? nowMs) - posMs)
+            : Math.round(video.startedAtMs || nowMs)
+        )
+      : posMs
+    : 0;
+
+  const payloadValue: LiveRoomYouTubeState | null = video
+    ? {
+        videoId: video.videoId.trim(),
+        title: video.title.trim().slice(0, 160) || 'YouTube Video',
+        channelTitle: video.channelTitle.trim().slice(0, 100),
+        thumbnailUrl:
+          video.thumbnailUrl.startsWith('https://')
+            ? video.thumbnailUrl.slice(0, 512)
+            : `https://i.ytimg.com/vi/${video.videoId.trim()}/hqdefault.jpg`,
+        startedByUid: video.startedByUid.trim() || auth.currentUser.uid,
+        isPlaying,
+        startedAtMs: computedStartedAtMs,
+      }
+    : null;
+
+  if (payloadValue && !YOUTUBE_VIDEO_ID_RE.test(payloadValue.videoId)) {
+    throw new Error('Invalid YouTube video ID.');
+  }
+
+  try {
+    await updateDoc(doc(db, 'liveRooms', roomId), {
+      youtubeVideo: payloadValue,
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      return false;
+    }
+    return false;
+  }
 }

@@ -1021,6 +1021,25 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
     // LiveKit-Backed HIRAYA Live, Multi-guest, Voice, Video & Game LIVE Rooms
     // -------------------------------------------------------------------------
+    function isValidLiveRoomYouTube(yv) {
+      return yv is map
+        && yv.keys().hasAll([
+          'videoId', 'title', 'channelTitle', 'thumbnailUrl',
+          'startedByUid', 'isPlaying', 'startedAtMs'
+        ])
+        && yv.keys().hasOnly([
+          'videoId', 'title', 'channelTitle', 'thumbnailUrl',
+          'startedByUid', 'isPlaying', 'startedAtMs'
+        ])
+        && yv.videoId is string && yv.videoId.matches('^[a-zA-Z0-9_\\-]{11}$')
+        && yv.title is string && yv.title.size() >= 1 && yv.title.size() <= 160
+        && yv.channelTitle is string && yv.channelTitle.size() <= 100
+        && yv.thumbnailUrl is string && yv.thumbnailUrl.size() <= 512
+        && isValidId(yv.startedByUid)
+        && yv.isPlaying is bool
+        && yv.startedAtMs is int && yv.startedAtMs >= 0;
+    }
+
     function isValidLiveRoom(data, roomId) {
       return data.keys().hasAll([
           'id', 'title', 'roomType', 'hostUid', 'hostName',
@@ -1032,7 +1051,7 @@ service cloud.firestore {
           'hostAvatar', 'hostBigoId', 'maxSeats', 'lockedSeats', 'accessMode',
           'isRestricted', 'isActive', 'coverUrl', 'category', 'activeEventTitle',
           'pkBattleId', 'diamondScore', 'heartCount', 'peakViewers',
-          'adminIds', 'hostNetworkStatus',
+          'adminIds', 'hostNetworkStatus', 'youtubeVideo',
           'createdAt', 'updatedAt'
         ])
         && data.id == roomId
@@ -1055,7 +1074,8 @@ service cloud.firestore {
         && (!('heartCount' in data) || (data.heartCount is int && data.heartCount >= 0))
         && (!('peakViewers' in data) || (data.peakViewers is int && data.peakViewers >= 0 && data.peakViewers <= 50000))
         && (!('adminIds' in data) || (data.adminIds is list && data.adminIds.size() <= 20 && (data.adminIds.size() == 0 || isValidId(data.adminIds[0]))))
-        && (!('hostNetworkStatus' in data) || data.hostNetworkStatus in ['stable', 'weak', 'connecting']);
+        && (!('hostNetworkStatus' in data) || data.hostNetworkStatus in ['stable', 'weak', 'connecting'])
+        && (!('youtubeVideo' in data) || data.youtubeVideo == null || isValidLiveRoomYouTube(data.youtubeVideo));
     }
 
     function isValidSeatId(seatId) {
@@ -1153,12 +1173,12 @@ service cloud.firestore {
           (
             isApprovedMember()
             && existing().hostUid == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'maxSeats', 'lockedSeats', 'accessMode', 'isActive', 'isRestricted', 'coverUrl', 'category', 'pkBattleId', 'diamondScore', 'heartCount', 'peakViewers', 'adminIds', 'hostNetworkStatus', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'maxSeats', 'lockedSeats', 'accessMode', 'isActive', 'isRestricted', 'coverUrl', 'category', 'pkBattleId', 'diamondScore', 'heartCount', 'peakViewers', 'adminIds', 'hostNetworkStatus', 'youtubeVideo', 'updatedAt'])
           )
           || (
             isApprovedMember()
             && request.auth.uid in existing().get('adminIds', [])
-            && incoming().diff(existing()).affectedKeys().hasOnly(['lockedSeats', 'isRestricted', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lockedSeats', 'isRestricted', 'youtubeVideo', 'updatedAt'])
           )
           || (
             isAdmin()

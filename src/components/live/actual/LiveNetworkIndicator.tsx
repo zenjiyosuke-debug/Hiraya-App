@@ -90,7 +90,7 @@ export function useLiveNetworkSnapshot(
         effectiveType,
         downlinkMbps,
         rttMs,
-        bars: !online ? 0 : 1,
+        bars: !online ? 0 : 2,
         statusLabel: 'Connecting',
       };
     }
@@ -98,15 +98,13 @@ export function useLiveNetworkSnapshot(
     const isPoorNet =
       signalQuality === 'weak' ||
       effectiveType === '2g' ||
-      effectiveType === 'slow-2g' ||
-      (rttMs !== null && rttMs >= 420) ||
-      (downlinkMbps !== null && downlinkMbps < 1.2);
+      effectiveType === 'slow-2g';
 
     const isFairNet =
       !isPoorNet &&
       (effectiveType === '3g' ||
-        (rttMs !== null && rttMs >= 200) ||
-        (downlinkMbps !== null && downlinkMbps < 3.5));
+        (rttMs !== null && rttMs >= 500) ||
+        (downlinkMbps !== null && downlinkMbps > 0 && downlinkMbps < 0.8));
 
     return {
       online,

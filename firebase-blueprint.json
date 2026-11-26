@@ -526,6 +526,10 @@
           "maxItems": 20
         },
         "hostNetworkStatus": { "type": "string", "enum": ["stable", "weak", "connecting"] },
+        "youtubeVideo": {
+          "type": "object",
+          "description": "Active YouTube video watch-party state for the live room grid spotlight."
+        },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

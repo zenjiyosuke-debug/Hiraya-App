@@ -11,6 +11,7 @@ import {
   verifyBearerIdentity,
 } from './server/authAndConfig.ts';
 import { analyzeContentForModeration } from './server/moderationService.ts';
+import { searchYouTubeVideosForMember } from './server/youtubeService.ts';
 import {
   AUTHORITATIVE_DIAMOND_PACKAGES,
   createPaymongoCheckoutSession,
@@ -103,6 +104,17 @@ async function startServer() {
     try {
       const identity = await verifyBearerIdentity(req.headers.authorization);
       const result = await analyzeContentForModeration(identity, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/youtube/search', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const rawQ = Array.isArray(req.query.q) ? req.query.q[0] : req.query.q;
+      const result = await searchYouTubeVideosForMember(identity, rawQ);
       res.json(result);
     } catch (err) {
       next(err);
