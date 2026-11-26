@@ -45,9 +45,10 @@ interface ActualLiveChatAndToolbarProps {
   room: LiveRoom;
   isHost: boolean;
   isSeatedGuest: boolean;
-  canQuickJoinPublic: boolean;
   canRequestPrivate: boolean;
   hasPendingSeatRequest: boolean;
+  vvKeyboardInsetPx?: number;
+  isKeyboardOpen?: boolean;
   messages: ActualLiveChatItem[];
   members?: MemberDirectoryProfile[];
   viewers?: LiveRoomViewer[];
@@ -71,13 +72,14 @@ interface ActualLiveChatAndToolbarProps {
   emojiPickerOpen: boolean;
   quickReactions: readonly string[];
   onChangeChatInput: (val: string) => void;
+  onChatInputFocus?: () => void;
+  onChatInputBlur?: () => void;
   onToggleEmojiPicker: () => void;
   onPickQuickEmoji: (emoji: string) => void;
   onSendChat: (e: FormEvent) => void;
   onOpenThreeLineMenu: () => void;
   onOpenGiftDrawer: () => void;
   onTapHeart: () => void;
-  onQuickJoinPublic: () => void;
   onRequestPrivateSeat: () => void;
   onStepDownSeat: () => void;
   onTapChatUser: (uid: string) => void;
@@ -96,9 +98,10 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   room,
   isHost,
   isSeatedGuest,
-  canQuickJoinPublic,
   canRequestPrivate,
   hasPendingSeatRequest,
+  vvKeyboardInsetPx = 0,
+  isKeyboardOpen = false,
   messages,
   members = [],
   viewers = [],
@@ -110,13 +113,14 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   emojiPickerOpen,
   quickReactions,
   onChangeChatInput,
+  onChatInputFocus,
+  onChatInputBlur,
   onToggleEmojiPicker,
   onPickQuickEmoji,
   onSendChat,
   onOpenThreeLineMenu,
   onOpenGiftDrawer,
   onTapHeart,
-  onQuickJoinPublic,
   onRequestPrivateSeat,
   onStepDownSeat,
   onTapChatUser,
@@ -172,11 +176,129 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
     }
   };
 
+  const useFloatingInputBar = isKeyboardOpen && vvKeyboardInsetPx > 24;
+
+  const toolbarRowNode = (
+    <div
+      style={
+        useFloatingInputBar
+          ? { bottom: `${vvKeyboardInsetPx}px` }
+          : undefined
+      }
+      className={
+        useFloatingInputBar
+          ? 'fixed left-0 right-0 z-[70] mx-auto w-full max-w-[540px] px-2 py-1.5 bg-[#0A031D]/96 backdrop-blur-md border-t border-white/15 space-y-1 shadow-[0_-10px_28px_rgba(0,0,0,0.75)]'
+          : 'space-y-1'
+      }
+    >
+      {/* Quick Emoji Strip */}
+      {emojiPickerOpen && (
+        <div className="flex items-center gap-1 bg-black/80 border border-[#C084FC]/45 rounded-full px-2.5 py-1 w-fit">
+          {quickReactions.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => onPickQuickEmoji(emoji)}
+              className="w-6.5 h-6.5 rounded-full hover:bg-white/15 text-sm flex items-center justify-center cursor-pointer"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Single Flush Bottom Bar: [Compact Comment Input] [Emoji Icon] [3-Line Menu Icon] ... [Gift Box Icon Flush Right] */}
+      <div className="flex items-center gap-1.5">
+        <form
+          onSubmit={onSendChat}
+          className="flex-1 max-w-[66%] min-w-0 flex items-center gap-1 bg-black/50 backdrop-blur-md border border-white/18 rounded-full pl-2.5 pr-1 h-8.5"
+        >
+          <input
+            type="text"
+            value={chatInput}
+            onChange={(e) => onChangeChatInput(e.target.value)}
+            onFocus={onChatInputFocus}
+            onBlur={onChatInputBlur}
+            maxLength={160}
+            placeholder="Comment..."
+            className="flex-1 bg-transparent text-[11px] text-white placeholder-white/60 focus:outline-none min-w-0"
+          />
+
+          {!isHost && isSeatedGuest && (
+            <button
+              type="button"
+              onClick={onStepDownSeat}
+              className="px-1.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[9px] font-bold text-[#FDA4AF] cursor-pointer shrink-0"
+            >
+              Step Down
+            </button>
+          )}
+
+          {!isHost && !isSeatedGuest && canRequestPrivate && (
+            <button
+              type="button"
+              disabled={hasPendingSeatRequest}
+              onClick={onRequestPrivateSeat}
+              className="px-1.5 py-0.5 rounded-full bg-[#3B147E] text-[9px] font-bold text-[#F4D06F] disabled:opacity-65 cursor-pointer shrink-0"
+            >
+              {hasPendingSeatRequest ? 'Pending' : 'Request'}
+            </button>
+          )}
+
+          {chatInput.trim() && (
+            <button
+              type="submit"
+              aria-label="Send comment"
+              className="w-6 h-6 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <Send size={10} />
+            </button>
+          )}
+        </form>
+
+        {/* Emoji Comment Icon Button */}
+        <button
+          type="button"
+          onClick={onToggleEmojiPicker}
+          aria-label="Emoji comments"
+          className="w-8.5 h-8.5 rounded-full bg-black/50 hover:bg-black/75 border border-white/18 text-white/90 flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
+        >
+          <Smile size={15} />
+        </button>
+
+        {/* 3-Line Menu Icon Button (Icon Only) */}
+        <button
+          type="button"
+          onClick={onOpenThreeLineMenu}
+          aria-label="Open live menu"
+          className="w-8.5 h-8.5 rounded-full bg-[#1A083E]/85 hover:bg-[#280D5C] border border-[#C084FC]/45 text-white flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
+        >
+          <Menu size={16} className="text-[#F5D0FE]" />
+        </button>
+
+        {/* Gift Box Icon Button Flush Bottom-Right (Icon Only, No Text) */}
+        <button
+          type="button"
+          onClick={onOpenGiftDrawer}
+          aria-label="Send Gift"
+          className="relative ml-auto w-9 h-9 rounded-full bg-gradient-to-br from-[#EC4899] via-[#A855F7] to-[#F59E0B] border border-[#FFF7D6]/60 text-white flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform shadow-[0_4px_14px_rgba(236,72,153,0.45)]"
+        >
+          <Gift size={17} />
+          {giftCountBadge > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-[#14052B] border border-[#F4D06F] text-[8.5px] font-extrabold text-[#F4D06F] flex items-center justify-center tabular-nums">
+              {giftCountBadge}
+            </span>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="relative z-20 shrink-0 px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 bg-gradient-to-t from-[#080217]/95 via-[#0F0428]/78 to-transparent space-y-1">
-      {/* Translucent Bottom-Anchored Comments + Right-Side Heart Tap Space */}
-      <div className="relative flex items-end justify-between gap-2">
-        <div className="min-w-0 flex-1 max-w-[78%] space-y-1 relative">
+    <div className="relative z-30 flex-1 min-h-0 flex flex-col justify-end px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 bg-gradient-to-t from-[#080217]/95 via-[#0F0428]/78 to-transparent gap-1.5">
+      {/* Spacious BIGO-style Bottom-Anchored Comments + Right-Side Heart Tap Space */}
+      <div className="relative flex-1 min-h-0 flex items-end justify-between gap-2">
+        <div className="min-w-0 flex-1 h-full max-w-[82%] flex flex-col justify-end space-y-1 relative">
           {recentGiftToasts.length > 0 && (
             <div className="flex flex-col items-start gap-1">
               {recentGiftToasts.map((toast) => (
@@ -216,11 +338,11 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             </div>
           )}
 
-          {/* Chat Feed pushed flush to bottom; newest always lands at bottom with smooth fade-in */}
+          {/* Spacious Scrollable Chat Feed filling the lower half cleanly */}
           <div
             ref={scrollRef}
             onScroll={handleScroll}
-            className="max-h-28 sm:max-h-32 overflow-y-auto flex flex-col justify-end pr-1 no-scrollbar"
+            className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-end pr-1 no-scrollbar"
           >
             <div className="space-y-1">
               {messages.length === 0 ? (
@@ -350,113 +472,64 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
         </button>
       </div>
 
-      {/* Quick Emoji Strip */}
-      {emojiPickerOpen && (
-        <div className="flex items-center gap-1 bg-black/80 border border-[#C084FC]/45 rounded-full px-2.5 py-1 w-fit">
-          {quickReactions.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => onPickQuickEmoji(emoji)}
-              className="w-6.5 h-6.5 rounded-full hover:bg-white/15 text-sm flex items-center justify-center cursor-pointer"
-            >
-              {emoji}
-            </button>
-          ))}
+      {toolbarRowNode}
+      {useFloatingInputBar && <div className="h-10 shrink-0" />}
+    </div>
+  );
+});
+
+export const LeaveLiveConfirmationDialog = memo(function LeaveLiveConfirmationDialog({
+  open,
+  leaving,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  leaving: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Confirm Leave Live Room"
+      className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div className="w-full max-w-xs rounded-3xl bg-gradient-to-b from-[#21094A] to-[#0B031C] border border-[#C084FC]/55 p-5 space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-extrabold text-white">Leave Live Room?</h3>
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Cancel"
+            className="text-[#C4B5FD] hover:text-white cursor-pointer"
+          >
+            <X size={15} />
+          </button>
         </div>
-      )}
-
-      {/* Single Flush Bottom Bar: [Compact Comment Input] [Emoji Icon] [3-Line Menu Icon] ... [Gift Box Icon Flush Right] */}
-      <div className="flex items-center gap-1.5">
-        <form
-          onSubmit={onSendChat}
-          className="flex-1 max-w-[64%] min-w-0 flex items-center gap-1 bg-black/50 backdrop-blur-md border border-white/18 rounded-full pl-2.5 pr-1 h-8.5"
-        >
-          <input
-            type="text"
-            value={chatInput}
-            onChange={(e) => onChangeChatInput(e.target.value)}
-            maxLength={160}
-            placeholder="Comment..."
-            className="flex-1 bg-transparent text-[11px] text-white placeholder-white/60 focus:outline-none min-w-0"
-          />
-
-          {!isHost && isSeatedGuest && (
-            <button
-              type="button"
-              onClick={onStepDownSeat}
-              className="px-1.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[9px] font-bold text-[#FDA4AF] cursor-pointer shrink-0"
-            >
-              Step Down
-            </button>
-          )}
-
-          {!isHost && !isSeatedGuest && canQuickJoinPublic && (
-            <button
-              type="button"
-              onClick={onQuickJoinPublic}
-              className="px-1.5 py-0.5 rounded-full bg-[#7C3AED] text-[9px] font-bold text-white cursor-pointer shrink-0"
-            >
-              Join
-            </button>
-          )}
-
-          {!isHost && !isSeatedGuest && canRequestPrivate && (
-            <button
-              type="button"
-              disabled={hasPendingSeatRequest}
-              onClick={onRequestPrivateSeat}
-              className="px-1.5 py-0.5 rounded-full bg-[#3B147E] text-[9px] font-bold text-[#F4D06F] disabled:opacity-65 cursor-pointer shrink-0"
-            >
-              {hasPendingSeatRequest ? 'Pending' : 'Request'}
-            </button>
-          )}
-
-          {chatInput.trim() && (
-            <button
-              type="submit"
-              aria-label="Send comment"
-              className="w-6 h-6 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white flex items-center justify-center cursor-pointer shrink-0"
-            >
-              <Send size={10} />
-            </button>
-          )}
-        </form>
-
-        {/* Emoji Comment Icon Button */}
-        <button
-          type="button"
-          onClick={onToggleEmojiPicker}
-          aria-label="Emoji comments"
-          className="w-8.5 h-8.5 rounded-full bg-black/50 hover:bg-black/75 border border-white/18 text-white/90 flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
-        >
-          <Smile size={15} />
-        </button>
-
-        {/* 3-Line Menu Icon Button (Icon Only) */}
-        <button
-          type="button"
-          onClick={onOpenThreeLineMenu}
-          aria-label="Open live menu"
-          className="w-8.5 h-8.5 rounded-full bg-[#1A083E]/85 hover:bg-[#280D5C] border border-[#C084FC]/45 text-white flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
-        >
-          <Menu size={16} className="text-[#F5D0FE]" />
-        </button>
-
-        {/* Gift Box Icon Button Flush Bottom-Right (Icon Only, No Text) */}
-        <button
-          type="button"
-          onClick={onOpenGiftDrawer}
-          aria-label="Send Gift"
-          className="relative ml-auto w-9 h-9 rounded-full bg-gradient-to-br from-[#EC4899] via-[#A855F7] to-[#F59E0B] border border-[#FFF7D6]/60 text-white flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform shadow-[0_4px_14px_rgba(236,72,153,0.45)]"
-        >
-          <Gift size={17} />
-          {giftCountBadge > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-[#14052B] border border-[#F4D06F] text-[8.5px] font-extrabold text-[#F4D06F] flex items-center justify-center tabular-nums">
-              {giftCountBadge}
-            </span>
-          )}
-        </button>
+        <p className="text-xs text-[#E9D5FF] leading-relaxed">
+          Are you sure you want to leave this live room?
+        </p>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={leaving}
+            onClick={onCancel}
+            className="flex-1 h-10 rounded-2xl bg-white/10 hover:bg-white/18 text-xs font-bold text-white cursor-pointer"
+          >
+            Stay
+          </button>
+          <button
+            type="button"
+            disabled={leaving}
+            onClick={onConfirm}
+            className="flex-1 h-10 rounded-2xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+          >
+            {leaving ? 'Leaving...' : 'Leave Room'}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -479,7 +552,7 @@ export const EndLiveConfirmationDialog = memo(function EndLiveConfirmationDialog
       role="dialog"
       aria-modal="true"
       aria-label="Confirm End Live"
-      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <div className="w-full max-w-xs rounded-3xl bg-gradient-to-b from-[#21094A] to-[#0B031C] border border-[#F43F5E]/55 p-5 space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
         <div className="flex items-center justify-between">

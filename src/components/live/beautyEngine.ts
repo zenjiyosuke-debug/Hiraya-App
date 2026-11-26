@@ -262,6 +262,63 @@ export function extractFaceAnchors(
 let sharedLandmarkerPromise: Promise<FaceLandmarker | null> | null = null;
 let sharedLandmarkerInstance: FaceLandmarker | null = null;
 
+function isBenignTfliteLog(args: unknown[]): boolean {
+  const first = args[0];
+  const msg = typeof first === 'string' ? first : String(first ?? '');
+  return (
+    msg.startsWith('INFO:') ||
+    msg.includes('Created TensorFlow Lite XNNPACK delegate')
+  );
+}
+
+async function createFaceLandmarkerWithDelegate(
+  vision: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>,
+  delegate: 'GPU' | 'CPU'
+): Promise<FaceLandmarker> {
+  const g = globalThis as typeof globalThis & {
+    Module?: { printErr?: (...args: unknown[]) => void; [key: string]: unknown };
+  };
+  const prevModule = g.Module;
+  const origConsoleError = console.error;
+
+  const filteredErr = (...args: unknown[]) => {
+    if (isBenignTfliteLog(args)) {
+      return;
+    }
+    origConsoleError.apply(console, args);
+  };
+
+  g.Module = {
+    ...(prevModule ?? {}),
+    printErr: (text: unknown) => {
+      if (isBenignTfliteLog([text])) {
+        return;
+      }
+      origConsoleError.call(console, text);
+    },
+  };
+  console.error = filteredErr;
+
+  try {
+    return await FaceLandmarker.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath: '/mediapipe/models/face_landmarker.task',
+        delegate,
+      },
+      runningMode: 'VIDEO',
+      numFaces: 1,
+      minFaceDetectionConfidence: 0.45,
+      minFacePresenceConfidence: 0.45,
+      minTrackingConfidence: 0.45,
+    });
+  } finally {
+    console.error = origConsoleError;
+    if (g.Module) {
+      g.Module = prevModule;
+    }
+  }
+}
+
 export async function acquireFaceLandmarker(): Promise<{
   landmarker: FaceLandmarker | null;
   status: LandmarkerStatus;
@@ -275,31 +332,11 @@ export async function acquireFaceLandmarker(): Promise<{
       try {
         const vision = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
         try {
-          const gpuInstance = await FaceLandmarker.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: '/mediapipe/models/face_landmarker.task',
-              delegate: 'GPU',
-            },
-            runningMode: 'VIDEO',
-            numFaces: 1,
-            minFaceDetectionConfidence: 0.45,
-            minFacePresenceConfidence: 0.45,
-            minTrackingConfidence: 0.45,
-          });
+          const gpuInstance = await createFaceLandmarkerWithDelegate(vision, 'GPU');
           sharedLandmarkerInstance = gpuInstance;
           return gpuInstance;
         } catch {
-          const cpuInstance = await FaceLandmarker.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: '/mediapipe/models/face_landmarker.task',
-              delegate: 'CPU',
-            },
-            runningMode: 'VIDEO',
-            numFaces: 1,
-            minFaceDetectionConfidence: 0.45,
-            minFacePresenceConfidence: 0.45,
-            minTrackingConfidence: 0.45,
-          });
+          const cpuInstance = await createFaceLandmarkerWithDelegate(vision, 'CPU');
           sharedLandmarkerInstance = cpuInstance;
           return cpuInstance;
         }

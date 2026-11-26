@@ -158,6 +158,7 @@ import { PublicPrivateJoinModal } from './live/actual/PublicPrivateJoinModal';
 import {
   ActualLiveChatAndToolbar,
   EndLiveConfirmationDialog,
+  LeaveLiveConfirmationDialog,
   PostLiveSummaryModal,
   type PostLiveSummaryData,
 } from './live/actual/ActualLiveChatAndToolbar';
@@ -1016,11 +1017,25 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const [viewerProfileUid, setViewerProfileUid] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [endLiveConfirmOpen, setEndLiveConfirmOpen] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [leavingRoom, setLeavingRoom] = useState(false);
   const [postLiveSummary, setPostLiveSummary] =
     useState<PostLiveSummaryData | null>(null);
   const [unflushedHearts, setUnflushedHearts] = useState(0);
+  const [isChatFocused, setIsChatFocused] = useState(false);
+  const [baseStageHeightPx, setBaseStageHeightPx] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerHeight : 760
+  );
+  const [vvKeyboardInsetPx, setVvKeyboardInsetPx] = useState(0);
 
   const stageRootRef = useRef<HTMLElement | null>(null);
+  const lastStageWidthRef = useRef<number>(
+    typeof window !== 'undefined' ? window.innerWidth : 0
+  );
+  const baseStageHeightRef = useRef<number>(
+    typeof window !== 'undefined' ? window.innerHeight : 760
+  );
+  const autoJoinTargetRef = useRef<string | null>(null);
   const mediaProcessorRef = useRef<LiveStreamMediaProcessor | null>(null);
   const pendingHeartBatchRef = useRef(0);
   const heartFlushTimerRef = useRef<number | null>(null);
@@ -1385,13 +1400,56 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setLiveAmbientMusicMuted(isSpeakerMuted);
   }, [isSpeakerMuted]);
 
+  // Track pre-keyboard screen height for BIGO-style seat grid & track visualViewport inset for floating comment bar
+  useEffect(() => {
+    if (!activeRoom || typeof window === 'undefined') {
+      setVvKeyboardInsetPx(0);
+      return;
+    }
+
+    const measureViewportForKeyboard = () => {
+      const vv = window.visualViewport;
+      const widthNow = Math.round(vv?.width ?? window.innerWidth);
+      const visibleHeight = Math.round(vv?.height ?? window.innerHeight);
+      const visibleBottom = Math.round((vv?.offsetTop ?? 0) + visibleHeight);
+
+      if (Math.abs(widthNow - lastStageWidthRef.current) > 40) {
+        lastStageWidthRef.current = widthNow;
+        baseStageHeightRef.current = Math.max(window.innerHeight, visibleHeight);
+        setBaseStageHeightPx(baseStageHeightRef.current);
+      }
+
+      if (!isChatFocused && visibleHeight >= baseStageHeightRef.current - 80) {
+        baseStageHeightRef.current = Math.max(window.innerHeight, visibleHeight);
+        setBaseStageHeightPx(baseStageHeightRef.current);
+      } else if (visibleHeight > baseStageHeightRef.current) {
+        baseStageHeightRef.current = visibleHeight;
+        setBaseStageHeightPx(visibleHeight);
+      }
+
+      const inset = Math.max(0, window.innerHeight - visibleBottom);
+      setVvKeyboardInsetPx(inset);
+    };
+
+    measureViewportForKeyboard();
+    const vv = window.visualViewport;
+    window.addEventListener('resize', measureViewportForKeyboard);
+    vv?.addEventListener('resize', measureViewportForKeyboard);
+    vv?.addEventListener('scroll', measureViewportForKeyboard);
+    return () => {
+      window.removeEventListener('resize', measureViewportForKeyboard);
+      vv?.removeEventListener('resize', measureViewportForKeyboard);
+      vv?.removeEventListener('scroll', measureViewportForKeyboard);
+    };
+  }, [activeRoom?.id, isChatFocused]);
+
   // Clamp draggable mini-player position on viewport resize
   useEffect(() => {
     if (!miniPos || typeof window === 'undefined') return;
     const handleResize = () => {
       const el = miniPlayerRef.current;
-      const w = el?.offsetWidth ?? 290;
-      const h = el?.offsetHeight ?? 64;
+      const w = el?.offsetWidth ?? 164;
+      const h = el?.offsetHeight ?? 186;
       setMiniPos((curr) =>
         curr
           ? {
@@ -2308,6 +2366,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       prevLevelsRef.current = {};
 
       if (!options?.preserveSeat) {
+        autoJoinTargetRef.current = null;
         upgradingPublishForRoomRef.current = null;
         const existingSeat = activeSeatRef.current;
         activeSeatRef.current = null;
@@ -3200,9 +3259,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       found.roomType === 'camera' ||
       found.roomType === 'voice';
 
-    // Show stage immediately and begin subscribing to LiveKit stream in parallel
+    // Show stage immediately and connect as viewer in parallel
     setActiveRoom(found);
     setGiftReceiverUid(found.hostUid);
+    setJoinPromptState(null);
+    autoJoinTargetRef.current = found.id;
     void connectToLiveKitRoom(found, isMine);
 
     if (
@@ -3211,28 +3272,38 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       found.maxSeats > 0 &&
       !(myAccount?.isMuted && !isAdmin)
     ) {
-      let cancelled = false;
-      void fetchLiveRoomOccupiedSeats(found.id).then((occupied) => {
-        if (cancelled) return;
-        const lockedSet = new Set(found.lockedSeats ?? []);
-        let openCount = 0;
-        for (let idx = 0; idx < found.maxSeats; idx += 1) {
-          if (!occupied.has(idx) && !lockedSet.has(idx)) {
-            openCount += 1;
+      const lockedSet = new Set(found.lockedSeats ?? []);
+      const promptMode: 'public_prompt' | 'private_request' =
+        found.accessMode === 'private' ? 'private_request' : 'public_prompt';
+
+      void fetchLiveRoomOccupiedSeats(found.id)
+        .then((occupied) => {
+          if (autoJoinTargetRef.current !== found.id) return;
+          let openCount = 0;
+          for (let idx = 0; idx < found.maxSeats; idx += 1) {
+            if (!occupied.has(idx) && !lockedSet.has(idx)) {
+              openCount += 1;
+            }
           }
-        }
-        if (openCount > 0) {
-          setJoinPromptState({
-            room: found,
-            openCount,
-            mode:
-              found.accessMode === 'private' ? 'private_request' : 'public_prompt',
-          });
-        }
-      });
-      return () => {
-        cancelled = true;
-      };
+          if (openCount > 0) {
+            setJoinPromptState({
+              room: found,
+              openCount,
+              mode: promptMode,
+            });
+          }
+        })
+        .catch(() => {
+          if (autoJoinTargetRef.current !== found.id) return;
+          const fallbackOpen = Math.max(0, found.maxSeats - lockedSet.size);
+          if (fallbackOpen > 0) {
+            setJoinPromptState({
+              room: found,
+              openCount: fallbackOpen,
+              mode: promptMode,
+            });
+          }
+        });
     }
   }, [
     initialJoinRoomId,
@@ -3959,8 +4030,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setActiveRoom(null);
   };
 
+  const handleConfirmLeaveRoom = async () => {
+    setLeavingRoom(true);
+    try {
+      await handleLeaveRoom();
+      setLeaveConfirmOpen(false);
+    } finally {
+      setLeavingRoom(false);
+    }
+  };
+
   const handleConfirmEndLive = async () => {
-    if (!activeRoom || (!isHost && !isAdmin)) return;
+    if (!activeRoom || !isHost) return;
     setEndingRoom(true);
     const targetRoom = activeRoom;
     const summarySnapshot = buildSummarySnapshot(targetRoom);
@@ -3978,7 +4059,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handleEndRoomForAll = async () => {
-    if (!activeRoom || (!isHost && !isAdmin)) return;
+    if (!activeRoom || !isHost) return;
     await handleConfirmEndLive();
   };
 
@@ -4558,7 +4639,21 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         onDone={() => setPostLiveSummary(null)}
       />
 
-      {/* Draggable Floating Minimized Live Room Pill */}
+      {/* Host End Live Confirmation & Viewer Leave Room Confirmation */}
+      <EndLiveConfirmationDialog
+        open={endLiveConfirmOpen}
+        ending={endingRoom}
+        onCancel={() => setEndLiveConfirmOpen(false)}
+        onConfirm={() => void handleConfirmEndLive()}
+      />
+      <LeaveLiveConfirmationDialog
+        open={leaveConfirmOpen}
+        leaving={leavingRoom}
+        onCancel={() => setLeaveConfirmOpen(false)}
+        onConfirm={() => void handleConfirmLeaveRoom()}
+      />
+
+      {/* Compact Picture-in-Picture Floating Box showing live Guest / Voice / Stream Contents */}
       {showFloatingMiniPlayer && activeRoom && (
         <div
           ref={miniPlayerRef}
@@ -4579,73 +4674,194 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               : { willChange: 'transform' }
           }
           className={`fixed ${
-            miniPos ? '' : 'bottom-[76px] right-2.5 sm:right-5'
-          } z-50 w-[276px] sm:w-[310px] rounded-2xl bg-[#120729]/[0.97] border border-[#C084FC]/70 shadow-[0_14px_38px_rgba(0,0,0,0.9)] p-2 flex items-center gap-2 touch-none cursor-grab active:cursor-grabbing select-none`}
+            miniPos ? '' : 'bottom-[78px] right-2.5 sm:right-5'
+          } z-50 w-[158px] rounded-2xl bg-[#120729]/[0.97] border border-[#C084FC]/75 shadow-[0_14px_38px_rgba(0,0,0,0.92)] overflow-hidden touch-none cursor-grab active:cursor-grabbing select-none`}
         >
-          <div className="relative shrink-0" title="Drag to move · Tap to expand">
-            {hostVideoTrack ? (
-              <div className="w-11 h-11 rounded-xl overflow-hidden border border-[#34D399]/70 bg-[#070312]">
-                <LiveSeatVideo
-                  track={hostVideoTrack}
-                  isLocal={isHost}
-                  mirror={
-                    isHost &&
-                    !isScreenSharing &&
-                    cameraFacingMode === 'user'
-                  }
-                />
-              </div>
-            ) : (
-              <img
-                src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                alt={activeRoom.hostName}
-                className={`w-11 h-11 rounded-xl object-cover border-2 ${
-                  anyoneSpeaking
-                    ? 'border-[#34D399] tno-voice-ring'
-                    : 'border-[#C084FC]/75'
-                }`}
-              />
-            )}
-            <span className="absolute -bottom-1 -right-1 px-1 py-[1px] rounded bg-[#EC4899] text-[8px] font-extrabold text-white uppercase">
-              LIVE
+          {/* Mini Top Strip */}
+          <div className="px-2 py-1 bg-black/60 flex items-center justify-between gap-1 border-b border-white/10">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#EC4899] animate-pulse shrink-0" />
+              <p className="text-[9.5px] font-bold text-[#FFF7D6] truncate">
+                {activeRoom.title}
+              </p>
+            </div>
+            <span className="text-[8.5px] font-bold text-[#C4B5FD] tabular-nums shrink-0">
+              {participantCount}
             </span>
           </div>
 
-          <div className="min-w-0 flex-1 text-left">
-            <div className="flex items-center gap-1">
-              <p className="text-xs font-bold text-[#FFF7D6] truncate">
-                {activeRoom.title}
-              </p>
-              <Wifi
-                size={11}
-                className={
-                  signalQuality === 'stable'
-                    ? 'text-[#34D399] shrink-0'
-                    : 'text-[#F43F5E] shrink-0'
-                }
-              />
-            </div>
-            <p className="text-[10px] text-[#C4B5FD] truncate tabular-nums">
-              {isHost ? 'Hosting' : activeRoom.hostName} ·{' '}
-              {formatDuration(sessionSeconds)} · {participantCount} online
-            </p>
+          {/* Live Interior Preview Box */}
+          <div
+            onClick={onMaximize}
+            role="button"
+            tabIndex={0}
+            aria-label="Tap to expand live room"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onMaximize();
+              }
+            }}
+            className="relative w-full h-[112px] bg-[#090218] overflow-hidden cursor-pointer"
+          >
+            {isMultiGuestStage ? (
+              <div className="w-full h-full p-1 grid grid-cols-2 grid-rows-2 gap-0.5">
+                {/* Mini Host Tile */}
+                <div
+                  className={`relative rounded-lg overflow-hidden bg-[#160634] border ${
+                    isHostSpeaking ? 'border-[#34D399]' : 'border-[#C084FC]/45'
+                  }`}
+                >
+                  {hostVideoTrack && !hostVideoTrack.isMuted ? (
+                    <LiveSeatVideo
+                      track={hostVideoTrack}
+                      isLocal={isHost}
+                      mirror={isHost && !isScreenSharing && cameraFacingMode === 'user'}
+                    />
+                  ) : (
+                    <img
+                      src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                      alt={activeRoom.hostName}
+                      className="w-full h-full object-cover"
+                    />
+                  )}
+                  <span className="absolute bottom-0.5 left-0.5 px-1 rounded bg-black/75 text-[7px] font-extrabold text-[#F4D06F]">
+                    HOST
+                  </span>
+                </div>
+
+                {/* Mini Guest Slot Boxes */}
+                {Array.from({ length: Math.min(3, Math.max(1, activeRoom.maxSeats)) }, (_, idx) => {
+                  const seat = seatByIndex.get(idx);
+                  const track = seat ? videoTracksByUid[seat.uid] : undefined;
+                  const speaking = seat ? (speakingLevels[seat.uid] ?? 0) > 0 && seat.isMicOn : false;
+                  return (
+                    <div
+                      key={`mini-seat-${idx}`}
+                      className={`relative rounded-lg overflow-hidden bg-[#1B0942]/80 border flex items-center justify-center ${
+                        speaking ? 'border-[#34D399]' : 'border-white/10'
+                      }`}
+                    >
+                      {seat ? (
+                        <>
+                          {track && !track.isMuted ? (
+                            <LiveSeatVideo
+                              track={track}
+                              isLocal={seat.uid === myAccount.uid}
+                              mirror={seat.uid === myAccount.uid && cameraFacingMode === 'user'}
+                            />
+                          ) : (
+                            <img
+                              src={seat.avatarUrl || '/hiraya-emblem.svg'}
+                              alt={seat.displayName}
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                          <span className="absolute bottom-0.5 inset-x-0.5 px-1 rounded bg-black/70 text-[7px] font-semibold text-white truncate text-center">
+                            {seat.displayName.split(' ')[0]}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[8px] font-semibold text-[#C4B5FD]/60">
+                          G{idx + 1}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : activeRoom.roomType === 'voice' ? (
+              <div className="w-full h-full p-1.5 bg-[radial-gradient(circle_at_50%_30%,rgba(168,85,247,0.35),transparent_70%),#0E0425] flex flex-col items-center justify-center gap-1.5">
+                <div
+                  className={`relative p-0.5 rounded-full ${
+                    isHostSpeaking
+                      ? 'bg-[#34D399] shadow-[0_0_12px_rgba(52,211,153,0.75)]'
+                      : 'bg-gradient-to-b from-[#E879F9] to-[#7C3AED]'
+                  }`}
+                >
+                  <img
+                    src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                    alt={activeRoom.hostName}
+                    className="w-9 h-9 rounded-full object-cover border border-[#12042B]"
+                  />
+                </div>
+                <div className="flex items-center justify-center gap-1 max-w-full">
+                  {Array.from({ length: Math.min(4, Math.max(1, activeRoom.maxSeats)) }, (_, idx) => {
+                    const seat = seatByIndex.get(idx);
+                    const speaking = seat ? (speakingLevels[seat.uid] ?? 0) > 0 && seat.isMicOn : false;
+                    return seat ? (
+                      <img
+                        key={`mini-voice-${idx}`}
+                        src={seat.avatarUrl || '/hiraya-emblem.svg'}
+                        alt={seat.displayName}
+                        className={`w-6 h-6 rounded-full object-cover border ${
+                          speaking ? 'border-[#34D399]' : 'border-[#C084FC]/60'
+                        }`}
+                      />
+                    ) : (
+                      <div
+                        key={`mini-voice-${idx}`}
+                        className="w-6 h-6 rounded-full bg-white/8 border border-white/15 flex items-center justify-center text-[7px] text-[#C4B5FD]/70"
+                      >
+                        {idx + 1}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="relative w-full h-full">
+                {hostScreenTrack || hostVideoTrack ? (
+                  <LiveSeatVideo
+                    track={(hostScreenTrack || hostVideoTrack)!}
+                    isLocal={isHost}
+                    mirror={isHost && !isScreenSharing && cameraFacingMode === 'user'}
+                    fit={hostScreenTrack ? 'contain' : 'cover'}
+                  />
+                ) : (
+                  <img
+                    src={activeRoom.coverUrl || activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                    alt={activeRoom.title}
+                    className="w-full h-full object-cover"
+                  />
+                )}
+                <div className="absolute inset-x-0 bottom-0 px-1.5 py-0.5 bg-gradient-to-t from-black/80 to-transparent">
+                  <p className="text-[8.5px] font-semibold text-white truncate">
+                    {activeRoom.hostName}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-1 shrink-0" data-mini-action="true">
-            {(isHost || mySeat) && (
+          {/* Mini Bottom Control Strip */}
+          <div
+            className="px-2 py-1 bg-black/75 flex items-center justify-between gap-1 border-t border-white/10"
+            data-mini-action="true"
+          >
+            {(isHost || mySeat) ? (
               <button
                 type="button"
                 data-mini-action="true"
                 onClick={handleToggleMic}
                 aria-label={isMicEnabled ? 'Mute mic' : 'Unmute mic'}
-                className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
+                className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
                   isMicEnabled
                     ? 'bg-[#082418] text-[#34D399] border border-[#34D399]/60'
                     : 'bg-[#2C0B10] text-[#FCA5A5] border border-[#EF4444]/60'
                 }`}
               >
-                {isMicEnabled ? <Mic size={14} /> : <MicOff size={14} />}
+                {isMicEnabled ? <Mic size={12} /> : <MicOff size={12} />}
               </button>
+            ) : (
+              <Wifi
+                size={12}
+                className={
+                  signalQuality === 'stable'
+                    ? 'text-[#34D399] ml-1 shrink-0'
+                    : 'text-[#F43F5E] ml-1 shrink-0'
+                }
+              />
             )}
 
             <button
@@ -4653,19 +4869,23 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               data-mini-action="true"
               onClick={onMaximize}
               aria-label="Maximize Live Room"
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-[#F4D06F] flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#F4D06F] flex items-center justify-center cursor-pointer"
             >
-              <Maximize2 size={14} />
+              <Maximize2 size={12} />
             </button>
 
             <button
               type="button"
               data-mini-action="true"
-              onClick={isHost ? handleEndRoomForAll : handleLeaveRoom}
+              onClick={
+                isHost
+                  ? () => setEndLiveConfirmOpen(true)
+                  : () => setLeaveConfirmOpen(true)
+              }
               aria-label={isHost ? 'End Live Room' : 'Leave Live Room'}
-              className="w-8 h-8 rounded-full bg-[#3A0C18] hover:bg-[#52121B] text-[#FCA5A5] flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-full bg-[#3A0C18] hover:bg-[#52121B] text-[#FCA5A5] flex items-center justify-center cursor-pointer"
             >
-              <PhoneOff size={14} />
+              <PhoneOff size={12} />
             </button>
           </div>
         </div>
@@ -4845,11 +5065,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
             {/* 2. TOP HEADER & SIGNAL / PK BARS */}
             {isMultiGuestStage ? (
-              <div className="relative z-20 shrink-0">
+              <div className="relative z-30 shrink-0">
                 <ActualLiveHeader
                   room={activeRoom}
                   isHost={isHost}
-                  isModerator={isAdmin}
+                  isModerator={false}
                   isHostSpeaking={isHostSpeaking}
                   isHostVerified={isHostVerified}
                   isFollowingHost={isFollowingHost}
@@ -4875,9 +5095,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   onToggleFullscreen={() => void handleToggleFullscreen()}
                   onMinimize={onMinimize}
                   onCloseOrExit={
-                    isHost || isAdmin
+                    isHost
                       ? () => setEndLiveConfirmOpen(true)
-                      : handleLeaveRoom
+                      : () => setLeaveConfirmOpen(true)
                   }
                 />
 
@@ -4993,7 +5213,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 )}
               </div>
             ) : (
-            <div className="relative z-20 shrink-0">
+            <div className="relative z-30 shrink-0">
               <header className="px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1 flex items-center justify-between gap-1.5">
                 {/* Left: Host Pill + Verified Badge + Follow */}
                 <div className="flex items-center gap-1.5 min-w-0 max-w-[60%] bg-black/45 backdrop-blur-md border border-white/12 rounded-full pl-1 pr-1.5 py-0.5">
@@ -5095,12 +5315,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   <button
                     type="button"
                     onClick={
-                      isHost || isAdmin
+                      isHost
                         ? () => setEndLiveConfirmOpen(true)
-                        : handleLeaveRoom
+                        : () => setLeaveConfirmOpen(true)
                     }
-                    aria-label={isHost || isAdmin ? 'End Live Room' : 'Leave Live Room'}
-                    title={isHost || isAdmin ? 'End Live' : 'Leave Room'}
+                    aria-label={isHost ? 'End Live Room' : 'Leave Live Room'}
+                    title={isHost ? 'End Live' : 'Leave Room'}
                     className="w-6 h-6 rounded-full bg-black/40 hover:bg-[#3A0C18] text-white/95 hover:text-[#FCA5A5] flex items-center justify-center cursor-pointer"
                   >
                     <X size={16} />
@@ -5376,8 +5596,30 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
             {/* 3. CENTER STAGE BY MODE */}
             <div
-              className={`relative z-20 flex-1 min-h-0 flex flex-col justify-start ${
-                isMultiGuestStage ? 'pt-0.5' : 'pt-1.5'
+              style={
+                isMultiGuestStage
+                  ? ({
+                      '--hiraya-grid-h': `${Math.max(
+                        240,
+                        Math.min(
+                          440,
+                          Math.round(
+                            baseStageHeightPx *
+                              (activeRoom.maxSeats <= 4
+                                ? 0.43
+                                : activeRoom.maxSeats <= 8
+                                  ? 0.48
+                                  : 0.53)
+                          )
+                        )
+                      )}px`,
+                    } as Record<string, string>)
+                  : undefined
+              }
+              className={`relative z-20 flex flex-col justify-start ${
+                isMultiGuestStage
+                  ? 'h-[var(--hiraya-grid-h)] shrink-0 pt-0.5 landscape:min-[560px]:h-auto landscape:min-[560px]:flex-1 landscape:min-[560px]:min-h-0'
+                  : 'flex-1 min-h-0 pt-1.5'
               }`}
             >
               {/* MODE 1: MULTI-GUEST / VIDEO LIVE (Borderless Adaptive Zero-Gap Stage Grid) */}
@@ -6336,17 +6578,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 room={activeRoom}
                 isHost={isHost}
                 isSeatedGuest={Boolean(mySeat)}
-                canQuickJoinPublic={Boolean(
-                  activeRoom.accessMode !== 'private' &&
-                    openGuestSlotCount > 0 &&
-                    !(myAccount.isMuted && !isAdmin)
-                )}
                 canRequestPrivate={Boolean(
                   activeRoom.accessMode === 'private' &&
                     activeRoom.maxSeats > 0 &&
                     !(myAccount.isMuted && !isAdmin)
                 )}
                 hasPendingSeatRequest={hasPendingSeatRequest}
+                vvKeyboardInsetPx={vvKeyboardInsetPx}
+                isKeyboardOpen={isChatFocused || vvKeyboardInsetPx > 40}
                 messages={mergedMessages}
                 members={members}
                 viewers={roomViewers}
@@ -6358,6 +6597,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 emojiPickerOpen={emojiPickerOpen}
                 quickReactions={QUICK_REACTIONS}
                 onChangeChatInput={setRoomChatInput}
+                onChatInputFocus={() => setIsChatFocused(true)}
+                onChatInputBlur={() => setIsChatFocused(false)}
                 onToggleEmojiPicker={() => setEmojiPickerOpen((v) => !v)}
                 onPickQuickEmoji={(emoji) => {
                   setRoomChatInput((prev) => `${prev}${emoji}`);
@@ -6370,9 +6611,6 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 }}
                 onOpenGiftDrawer={() => setGiftDrawerOpen((v) => !v)}
                 onTapHeart={handleSendHeartTap}
-                onQuickJoinPublic={() =>
-                  openJoinPromptForRoom(activeRoom, 'public_prompt')
-                }
                 onRequestPrivateSeat={() =>
                   openJoinPromptForRoom(activeRoom, 'private_request')
                 }
@@ -6383,7 +6621,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 }}
               />
             ) : (
-            <div className="relative z-20 shrink-0 px-2.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1 flex flex-col justify-end gap-1.5">
+            <div className="relative z-30 shrink-0 px-2.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1 flex flex-col justify-end gap-1.5">
               {/* Gift Banners + Bottom-Anchored Comment Feed (Left) + Open Right-Side Tap Zone for Hearts */}
               <div className="relative flex items-end justify-between gap-2">
                 <div className="min-w-0 flex-1 max-w-[78%] flex flex-col justify-end space-y-1">
@@ -6620,7 +6858,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               )}
 
               {/* Flush Bottom Single Toolbar: [Compact Comment Input] [Emoji] [3-Line Menu] ... [Gift Box Flush Bottom-Right] */}
-              <div className="flex items-center gap-1.5 w-full">
+              <div
+                style={
+                  (isChatFocused || vvKeyboardInsetPx > 40) && vvKeyboardInsetPx > 24
+                    ? { bottom: `${vvKeyboardInsetPx}px` }
+                    : undefined
+                }
+                className={
+                  (isChatFocused || vvKeyboardInsetPx > 40) && vvKeyboardInsetPx > 24
+                    ? 'fixed left-0 right-0 z-[70] mx-auto w-full max-w-[540px] px-2.5 py-1.5 bg-[#0A031D]/96 backdrop-blur-md border-t border-white/15 flex items-center gap-1.5 shadow-[0_-10px_28px_rgba(0,0,0,0.75)]'
+                    : 'flex items-center gap-1.5 w-full'
+                }
+              >
                 <form
                   onSubmit={handleSendRoomChat}
                   className="flex items-center gap-1 bg-black/48 backdrop-blur-md border border-white/20 rounded-full pl-2.5 pr-1 h-8 max-w-[162px] sm:max-w-[190px] flex-1 min-w-0"
@@ -6629,6 +6878,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     type="text"
                     value={roomChatInput}
                     onChange={(e) => setRoomChatInput(e.target.value)}
+                    onFocus={() => setIsChatFocused(true)}
+                    onBlur={() => setIsChatFocused(false)}
                     maxLength={160}
                     placeholder="Comment..."
                     className="flex-1 bg-transparent text-[11px] text-white placeholder-white/65 focus:outline-none min-w-0"
@@ -6682,6 +6933,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   )}
                 </button>
               </div>
+              {(isChatFocused || vvKeyboardInsetPx > 40) && vvKeyboardInsetPx > 24 && (
+                <div className="h-10 shrink-0" />
+              )}
             </div>
             )}
 
@@ -6766,12 +7020,6 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               }
             />
 
-            <EndLiveConfirmationDialog
-              open={endLiveConfirmOpen}
-              ending={endingRoom}
-              onCancel={() => setEndLiveConfirmOpen(false)}
-              onConfirm={() => void handleConfirmEndLive()}
-            />
           </div>
         </section>
         ) : joiningRoomId ? (

@@ -531,7 +531,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                       : isHost
                         ? `Guest ${idx + 1}: Open`
                         : `Guest ${idx + 1}: ${
-                            room.accessMode === 'private' ? 'Request Seat' : 'Join Seat'
+                            room.accessMode === 'private' ? 'Request Seat' : 'Open Seat'
                           }`
                 }
                 className="w-full h-full flex flex-col items-center justify-center cursor-pointer disabled:cursor-default active:scale-[0.98] transition-transform"
@@ -562,7 +562,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                         ? 'Open'
                         : room.accessMode === 'private'
                           ? 'Request'
-                          : 'Join'}
+                          : 'Open'}
                 </span>
               </button>
             </div>

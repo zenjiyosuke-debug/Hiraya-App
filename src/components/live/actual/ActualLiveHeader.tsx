@@ -77,7 +77,7 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
   const overflowCount = Math.max(0, viewerCount - topThreeAvatars.length);
 
   return (
-    <header className="relative z-20 shrink-0 px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-1.5 bg-gradient-to-b from-[#090218]/90 via-[#12052E]/65 to-transparent">
+    <header className="relative z-30 shrink-0 px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-1.5 bg-gradient-to-b from-[#090218]/90 via-[#12052E]/65 to-transparent">
       {/* Left: Compact Host Profile Capsule (Pic + Name + Verified + Duration + Follow) */}
       <div className="flex items-center gap-1.5 min-w-0 max-w-[54%] bg-[#13052E]/78 backdrop-blur-md border border-[#C084FC]/30 rounded-full pl-1 pr-1.5 py-0.5">
         <button
@@ -198,14 +198,14 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
           —
         </button>
 
-        {/* Top X = End Live (Host/Mod) or Leave Live (Viewer) */}
+        {/* Top X = End Live (Host only) or Leave Live (Viewer) */}
         <button
           type="button"
           onClick={onCloseOrExit}
-          aria-label={isHost || isModerator ? 'End Live' : 'Leave Live'}
-          title={isHost || isModerator ? 'End Live' : 'Leave Live'}
+          aria-label={isHost ? 'End Live' : 'Leave Live'}
+          title={isHost ? 'End Live' : 'Leave Live'}
           className={`w-6 h-6 rounded-full flex items-center justify-center cursor-pointer ${
-            isHost || isModerator
+            isHost
               ? 'bg-[#BE123C]/80 hover:bg-[#E11D48] text-white'
               : 'bg-black/45 hover:bg-black/70 text-white/90 hover:text-white'
           }`}

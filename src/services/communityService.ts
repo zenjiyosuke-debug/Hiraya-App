@@ -65,6 +65,29 @@ function toTs(val: unknown): Timestamp | null {
   return val instanceof Timestamp ? val : null;
 }
 
+function isPermissionDeniedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = 'code' in err ? String((err as { code?: unknown }).code) : '';
+  const msg = 'message' in err ? String((err as { message?: unknown }).message) : '';
+  return (
+    code === 'permission-denied' ||
+    code.endsWith('/permission-denied') ||
+    msg.toLowerCase().includes('missing or insufficient permissions')
+  );
+}
+
+function sanitizeProfileImageField(raw: string, maxLen: number): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('https://')) {
+    return trimmed.length <= maxLen ? trimmed : '';
+  }
+  if (trimmed.startsWith('data:image/') && trimmed.length >= 22) {
+    return trimmed.length <= maxLen ? trimmed : '';
+  }
+  return '';
+}
+
 export function isAdminAccount(account: UserAccount | null | undefined): boolean {
   if (!account) return false;
   if (
@@ -310,32 +333,34 @@ export async function updateOwnMemberProfile(
 
   const userRef = doc(db, 'users', uid);
   const dirRef = doc(db, 'memberDirectory', uid);
-  const currentSnap = await getDoc(userRef);
+  const [currentSnap, dirSnap] = await Promise.all([
+    getDoc(userRef),
+    getDoc(dirRef).catch(() => null),
+  ]);
   if (!currentSnap.exists()) {
     throw new Error('Member profile not found.');
   }
   const currentData = currentSnap.data();
   const oldUsernameLower = String(currentData.usernameLower || '');
 
-  const batch = writeBatch(db);
-
+  let shouldDeleteOldUsername = false;
   if (usernameLower !== oldUsernameLower) {
-    const newUsernameSnap = await getDoc(doc(db, 'usernames', usernameLower));
+    const [newUsernameSnap, oldUsernameSnap] = await Promise.all([
+      getDoc(doc(db, 'usernames', usernameLower)),
+      oldUsernameLower
+        ? getDoc(doc(db, 'usernames', oldUsernameLower)).catch(() => null)
+        : Promise.resolve(null),
+    ]);
     if (newUsernameSnap.exists()) {
       throw new Error(`Username "@${username}" is already taken.`);
     }
-    if (oldUsernameLower) {
-      batch.delete(doc(db, 'usernames', oldUsernameLower));
-    }
-    batch.set(doc(db, 'usernames', usernameLower), {
-      uid,
-      username,
-      createdAt: serverTimestamp(),
-    });
+    shouldDeleteOldUsername = Boolean(
+      oldUsernameSnap?.exists() && oldUsernameSnap.data()?.uid === uid
+    );
   }
 
-  const profilePicture = input.profilePicture.slice(0, 65536);
-  const coverPhoto = input.coverPhoto.slice(0, 204800);
+  const profilePicture = sanitizeProfileImageField(input.profilePicture, 65536);
+  const coverPhoto = sanitizeProfileImageField(input.coverPhoto, 204800);
   const country = (input.country ?? 'Philippines').trim().slice(0, 80);
   const city = (input.city ?? '').trim().slice(0, 80);
   const familyName = (input.familyName ?? '').trim().slice(0, 40);
@@ -357,7 +382,7 @@ export async function updateOwnMemberProfile(
       ).slice(0, 12)
     : [];
 
-  const userPayload: Record<string, unknown> = {
+  const coreUserPayload: Record<string, unknown> = {
     displayName,
     username,
     usernameLower,
@@ -365,6 +390,34 @@ export async function updateOwnMemberProfile(
     profilePicture,
     coverPhoto,
     socialLinks: cleanSocials,
+    notificationPrefs: {
+      groupChat: Boolean(input.notificationPrefs.groupChat),
+      directMessages: Boolean(input.notificationPrefs.directMessages),
+      announcements: Boolean(input.notificationPrefs.announcements),
+      pushEnabled: Boolean(input.notificationPrefs.pushEnabled),
+    },
+    updatedAt: serverTimestamp(),
+  };
+
+  if (!Array.isArray(currentData.fcmTokens)) {
+    coreUserPayload.fcmTokens = [];
+  }
+  if (!Array.isArray(currentData.blockedUids)) {
+    coreUserPayload.blockedUids = [];
+  }
+
+  const coreDirPayload: Record<string, unknown> = {
+    displayName,
+    username,
+    usernameLower,
+    bio,
+    profilePicture,
+    coverPhoto,
+    socialLinks: cleanSocials,
+    updatedAt: serverTimestamp(),
+  };
+
+  const extendedProfileFields: Record<string, unknown> = {
     country,
     city,
     familyName,
@@ -373,13 +426,11 @@ export async function updateOwnMemberProfile(
     height,
     weight,
     hobbies,
-    notificationPrefs: {
-      groupChat: Boolean(input.notificationPrefs.groupChat),
-      directMessages: Boolean(input.notificationPrefs.directMessages),
-      announcements: Boolean(input.notificationPrefs.announcements),
-      pushEnabled: Boolean(input.notificationPrefs.pushEnabled),
-    },
-    updatedAt: serverTimestamp(),
+  };
+
+  const userPayload: Record<string, unknown> = {
+    ...coreUserPayload,
+    ...extendedProfileFields,
   };
 
   if (input.privacyPrefs) {
@@ -390,30 +441,85 @@ export async function updateOwnMemberProfile(
     };
   }
 
-  batch.update(userRef, userPayload);
+  const dirPayload: Record<string, unknown> = {
+    ...coreDirPayload,
+    ...extendedProfileFields,
+  };
 
-  batch.update(dirRef, {
-    displayName,
-    username,
-    usernameLower,
-    bio,
-    profilePicture,
-    coverPhoto,
-    socialLinks: cleanSocials,
-    country,
-    city,
-    familyName,
-    gender,
-    age,
-    height,
-    weight,
-    hobbies,
-    updatedAt: serverTimestamp(),
-  });
+  const dirExists = Boolean(dirSnap?.exists());
+  const dirData = dirSnap?.data();
+
+  const commitBatch = async (includeExtended: boolean) => {
+    const batch = writeBatch(db);
+
+    if (usernameLower !== oldUsernameLower) {
+      if (shouldDeleteOldUsername && oldUsernameLower) {
+        batch.delete(doc(db, 'usernames', oldUsernameLower));
+      }
+      batch.set(doc(db, 'usernames', usernameLower), {
+        uid,
+        username,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    batch.update(userRef, includeExtended ? userPayload : coreUserPayload);
+
+    const targetDirFields = includeExtended ? dirPayload : coreDirPayload;
+    if (dirExists) {
+      const healedDirFields: Record<string, unknown> = { ...targetDirFields };
+      if (typeof dirData?.isOnline !== 'boolean') {
+        healedDirFields.isOnline = true;
+      }
+      if (dirData?.bigoId !== currentData.bigoId && currentData.bigoId) {
+        healedDirFields.bigoId = currentData.bigoId;
+        healedDirFields.bigoIdLower =
+          currentData.bigoIdLower || normalizeBigoIdKey(String(currentData.bigoId));
+      }
+      if (dirData?.familyRole !== currentData.familyRole && currentData.familyRole) {
+        healedDirFields.familyRole = currentData.familyRole;
+      }
+      if (
+        dirData?.accountStatus !== currentData.accountStatus &&
+        currentData.accountStatus
+      ) {
+        healedDirFields.accountStatus = currentData.accountStatus;
+      }
+      if (typeof dirData?.isMuted !== 'boolean') {
+        healedDirFields.isMuted = Boolean(currentData.isMuted);
+      }
+      batch.update(dirRef, healedDirFields);
+    } else {
+      batch.set(dirRef, {
+        uid,
+        bigoId: String(currentData.bigoId || ''),
+        bigoIdLower: String(
+          currentData.bigoIdLower || normalizeBigoIdKey(String(currentData.bigoId || ''))
+        ),
+        familyRole: currentData.familyRole || 'Member',
+        accountStatus: currentData.accountStatus || 'approved',
+        isMuted: Boolean(currentData.isMuted),
+        isOnline: true,
+        createdAt: serverTimestamp(),
+        lastActive: serverTimestamp(),
+        ...targetDirFields,
+      });
+    }
+
+    await batch.commit();
+  };
 
   try {
-    await batch.commit();
+    await commitBatch(true);
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      try {
+        await commitBatch(false);
+        return;
+      } catch (retryError) {
+        handleFirestoreError(retryError, OperationType.UPDATE, `users/${uid}`);
+      }
+    }
     handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
 }

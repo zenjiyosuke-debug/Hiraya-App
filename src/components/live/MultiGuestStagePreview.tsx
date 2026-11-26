@@ -45,53 +45,71 @@ export function getMultiGuestGridLayout(
           hostClass: 'col-span-2 row-span-1',
           compactTile: false,
         };
+      case 3:
+        return {
+          gridClass: 'grid-cols-2 grid-rows-2',
+          hostClass: 'col-span-1 row-span-1',
+          compactTile: false,
+        };
       case 4:
         return {
           gridClass: 'grid-cols-4 grid-rows-2',
           hostClass: 'col-span-2 row-span-2',
           compactTile: false,
         };
+      case 5:
+        return {
+          gridClass: 'grid-cols-3 grid-rows-2',
+          hostClass: 'col-span-1 row-span-1',
+          compactTile: false,
+        };
       case 6:
         return {
-          gridClass: 'grid-cols-4 grid-rows-2 auto-rows-fr',
+          gridClass: 'grid-cols-4 grid-rows-2',
+          hostClass: 'col-span-1 row-span-2',
+          compactTile: true,
+        };
+      case 7:
+        return {
+          gridClass: 'grid-cols-4 grid-rows-2',
           hostClass: 'col-span-1 row-span-1',
           compactTile: true,
         };
       case 8:
         return {
-          gridClass: 'grid-cols-5 grid-rows-2 auto-rows-fr',
+          gridClass: 'grid-cols-5 grid-rows-2',
+          hostClass: 'col-span-1 row-span-2',
+          compactTile: true,
+        };
+      case 9:
+        return {
+          gridClass: 'grid-cols-5 grid-rows-2',
           hostClass: 'col-span-1 row-span-1',
           compactTile: true,
         };
       case 10:
         return {
-          gridClass: 'grid-cols-4 grid-rows-3 auto-rows-fr',
+          gridClass: 'grid-cols-4 grid-rows-3',
+          hostClass: 'col-span-1 row-span-2',
+          compactTile: true,
+        };
+      case 11:
+        return {
+          gridClass: 'grid-cols-4 grid-rows-3',
           hostClass: 'col-span-1 row-span-1',
           compactTile: true,
         };
       case 12:
+      default:
         return {
-          gridClass: 'grid-cols-5 grid-rows-3 auto-rows-fr',
-          hostClass: 'col-span-1 row-span-1',
+          gridClass: 'grid-cols-5 grid-rows-3',
+          hostClass: 'col-span-1 row-span-3',
           compactTile: true,
         };
-      default: {
-        const gridClass =
-          count <= 3
-            ? 'grid-cols-4 auto-rows-fr'
-            : count <= 7
-              ? 'grid-cols-4 auto-rows-fr'
-              : 'grid-cols-5 auto-rows-fr';
-        return {
-          gridClass,
-          hostClass: count >= 5 ? 'col-span-1 row-span-1' : 'col-span-2 row-span-2',
-          compactTile: count >= 6,
-        };
-      }
     }
   }
 
-  // Portrait adaptive gap-free layouts
+  // Portrait adaptive zero-gap layouts (hostCells + guestCount === cols * rows)
   switch (count) {
     case 1:
       return {
@@ -105,54 +123,67 @@ export function getMultiGuestGridLayout(
         hostClass: 'col-span-1 row-span-2',
         compactTile: false,
       };
+    case 3:
+      return {
+        gridClass: 'grid-cols-2 grid-rows-2',
+        hostClass: 'col-span-1 row-span-1',
+        compactTile: false,
+      };
     case 4:
       return {
         gridClass: 'grid-cols-4 grid-rows-2',
         hostClass: 'col-span-2 row-span-2',
         compactTile: false,
       };
+    case 5:
+      return {
+        gridClass: 'grid-cols-3 grid-rows-2',
+        hostClass: 'col-span-1 row-span-1',
+        compactTile: false,
+      };
     case 6:
       return {
-        gridClass: 'grid-cols-3 grid-rows-3 auto-rows-fr',
-        hostClass: 'col-span-1 row-span-1',
+        gridClass: 'grid-cols-3 grid-rows-3',
+        hostClass: 'col-span-3 row-span-1',
+        compactTile: true,
+      };
+    case 7:
+      return {
+        gridClass: 'grid-cols-3 grid-rows-3',
+        hostClass: 'col-span-2 row-span-1',
         compactTile: true,
       };
     case 8:
       return {
-        gridClass: 'grid-cols-3 grid-rows-3 auto-rows-fr',
+        gridClass: 'grid-cols-3 grid-rows-3',
         hostClass: 'col-span-1 row-span-1',
+        compactTile: true,
+      };
+    case 9:
+      return {
+        gridClass: 'grid-cols-3 grid-rows-4',
+        hostClass: 'col-span-3 row-span-1',
         compactTile: true,
       };
     case 10:
       return {
-        gridClass: 'grid-cols-3 grid-rows-4 auto-rows-fr',
+        gridClass: 'grid-cols-3 grid-rows-4',
+        hostClass: 'col-span-2 row-span-1',
+        compactTile: true,
+      };
+    case 11:
+      return {
+        gridClass: 'grid-cols-3 grid-rows-4',
         hostClass: 'col-span-1 row-span-1',
         compactTile: true,
       };
     case 12:
+    default:
       return {
-        gridClass: 'grid-cols-4 grid-rows-4 auto-rows-fr',
-        hostClass: 'col-span-1 row-span-1',
+        gridClass: 'grid-cols-4 grid-rows-4',
+        hostClass: 'col-span-2 row-span-2',
         compactTile: true,
       };
-    default: {
-      const gridClass =
-        count <= 3
-          ? 'grid-cols-2 auto-rows-fr'
-          : count <= 8
-            ? 'grid-cols-3 auto-rows-fr'
-            : 'grid-cols-4 auto-rows-fr';
-      return {
-        gridClass,
-        hostClass:
-          count >= 5
-            ? 'col-span-1 row-span-1'
-            : count <= 3
-              ? 'col-span-1 row-span-2'
-              : 'col-span-2 row-span-2',
-        compactTile: count >= 6,
-      };
-    }
   }
 }
 
@@ -207,7 +238,7 @@ export function MultiGuestStagePreview({
   backdropGradient,
   roomCoverUrl,
 }: MultiGuestStagePreviewProps) {
-  const safeGuestCount = Math.max(2, Math.min(12, maxSeats));
+  const safeGuestCount = Math.max(1, Math.min(12, maxSeats));
   const layout = getMultiGuestGridLayout(safeGuestCount, isLandscape);
   const hostName = myAccount.displayName || myAccount.username || 'Host';
   const micActive = previewMicLevel > 12;
