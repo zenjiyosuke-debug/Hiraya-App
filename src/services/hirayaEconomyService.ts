@@ -20,6 +20,10 @@ import {
   db,
   isFirebaseClientConfigured,
 } from '../firebase';
+import {
+  buildMissionEntryId,
+  computeLevelFromXp,
+} from '../utils/missionTracking';
 import type {
   AdminAuditLog,
   DiamondPackage,
@@ -68,7 +72,7 @@ export const DEFAULT_MISSIONS: MissionItem[] = [
     description: 'Join any HIRAYA Live, Voice, or Video Room and support local creators.',
     rewardDiamonds: 50,
     rewardXp: 120,
-    targetCount: 1,
+    targetCount: 30,
     category: 'daily',
   },
   {
@@ -350,7 +354,11 @@ export function subscribeRecentGiftTransactions(
     onData([]);
     return () => {};
   }
-  const q = query(collection(db, 'giftTransactions'), limit(150));
+  const q = query(
+    collection(db, 'giftTransactions'),
+    orderBy('createdAtIso', 'desc'),
+    limit(300)
+  );
   return onSnapshot(
     q,
     (snap) => {
@@ -900,22 +908,24 @@ export function subscribeMyMissions(
     onData([]);
     return () => {};
   }
-  const q = query(collection(db, 'userMissions'), where('uid', '==', uid), limit(30));
+  const q = query(collection(db, 'userMissions'), where('uid', '==', uid), limit(200));
   return onSnapshot(
     q,
     (snap) => {
       onData(
-        snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            uid: String(data.uid || uid),
-            missionId: String(data.missionId || ''),
-            progress: Number(data.progress ?? 0),
-            claimed: Boolean(data.claimed),
-            claimedAtIso: typeof data.claimedAtIso === 'string' ? data.claimedAtIso : undefined,
-          };
-        })
+        snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              uid: String(data.uid || uid),
+              missionId: String(data.missionId || ''),
+              progress: Number(data.progress ?? 0),
+              claimed: Boolean(data.claimed),
+              claimedAtIso: typeof data.claimedAtIso === 'string' ? data.claimedAtIso : undefined,
+            };
+          })
+          .sort((a, b) => (b.claimedAtIso || '').localeCompare(a.claimedAtIso || ''))
       );
     },
     () => onData([])
@@ -926,8 +936,10 @@ export async function claimMissionReward(
   uid: string,
   mission: MissionItem
 ): Promise<void> {
-  const entryId = `${uid}_${mission.id}`;
+  const entryId = buildMissionEntryId(uid, mission);
   const nowIso = new Date().toISOString();
+  const rewardDiamonds = Math.max(1, Math.min(100, Math.round(mission.rewardDiamonds)));
+  const rewardXp = Math.max(0, Math.min(500, Math.round(mission.rewardXp)));
 
   await runTransaction(db, async (tx) => {
     const mRef = doc(db, 'userMissions', entryId);
@@ -936,7 +948,7 @@ export async function claimMissionReward(
     const wSnap = await tx.get(wRef);
 
     if (mSnap.exists() && mSnap.data().claimed === true) {
-      throw new Error('You have already claimed this mission reward.');
+      throw new Error('You have already claimed this mission reward for this period.');
     }
 
     const wData = wSnap.exists()
@@ -954,13 +966,14 @@ export async function claimMissionReward(
       uid,
       missionId: mission.id,
       progress: mission.targetCount,
+      rewardXp,
       claimed: true,
       claimedAtIso: nowIso,
     });
 
     tx.set(wRef, {
       uid,
-      diamondBalance: Number(wData.diamondBalance ?? 0) + Math.min(100, mission.rewardDiamonds),
+      diamondBalance: Number(wData.diamondBalance ?? 0) + rewardDiamonds,
       earningsDiamonds: Number(wData.earningsDiamonds ?? 0),
       totalRecharged: Number(wData.totalRecharged ?? 0),
       totalSpent: Number(wData.totalSpent ?? 0),
@@ -973,12 +986,44 @@ export async function claimMissionReward(
       id: txId,
       uid,
       type: 'mission_reward',
-      amountDiamonds: Math.min(100, mission.rewardDiamonds),
+      amountDiamonds: rewardDiamonds,
       title: `Mission Reward: ${mission.title}`,
       referenceId: mission.id,
       createdAtIso: nowIso,
     });
   });
+
+  // Best-effort atomic XP + Level sync on user & member directory (guarded against older deployed rules)
+  if (rewardXp > 0) {
+    try {
+      await runTransaction(db, async (tx) => {
+        const uRef = doc(db, 'users', uid);
+        const dirRef = doc(db, 'memberDirectory', uid);
+        const [uSnap, dirSnap] = await Promise.all([tx.get(uRef), tx.get(dirRef)]);
+        if (!uSnap.exists() || !dirSnap.exists()) return;
+        const currXp = Math.max(0, Math.round(Number(uSnap.data().xp ?? 0)));
+        const nextXp = currXp + rewardXp;
+        const nextLevel = Math.max(
+          Math.max(1, Math.round(Number(uSnap.data().userLevel ?? 1))),
+          computeLevelFromXp(nextXp)
+        );
+        tx.update(uRef, {
+          xp: nextXp,
+          userLevel: nextLevel,
+          updatedAt: serverTimestamp(),
+          lastActive: serverTimestamp(),
+        });
+        tx.update(dirRef, {
+          xp: nextXp,
+          userLevel: nextLevel,
+          updatedAt: serverTimestamp(),
+          lastActive: serverTimestamp(),
+        });
+      });
+    } catch {
+      // Ignore if Firestore rules update hasn't been deployed yet; diamond & mission claim succeeded
+    }
+  }
 }
 
 export function subscribeEvents(onData: (events: HirayaEvent[]) => void): () => void {

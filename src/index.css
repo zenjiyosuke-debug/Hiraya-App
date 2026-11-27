@@ -164,11 +164,7 @@
 
 /* HIRAYA Live Room Nebula Stage Surface */
 .tno-live-stage {
-  background:
-    radial-gradient(ellipse 85% 50% at 50% 0%, rgba(124, 58, 237, 0.3), transparent 60%),
-    radial-gradient(ellipse 70% 45% at 85% 90%, rgba(244, 208, 111, 0.14), transparent 60%),
-    radial-gradient(ellipse 65% 45% at 15% 85%, rgba(168, 85, 247, 0.2), transparent 62%),
-    linear-gradient(180deg, #0d0520 0%, #15092f 46%, #080314 100%);
+  background: linear-gradient(180deg, #1b0942 0%, #150735 50%, #0e0424 100%);
   contain: layout style paint;
 }
 
@@ -623,6 +619,481 @@
   animation: hiraya-wifi-bar-wave 1.15s ease-in-out infinite;
 }
 
+@keyframes hiraya-sticker-flight-x {
+  0% {
+    transform: translate3d(var(--stk-dx, 0px), 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes hiraya-sticker-flight-y {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(0, var(--stk-dy, 80px), 0) scale(0.42);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.hiraya-sticker-flight-x {
+  animation: hiraya-sticker-flight-x 540ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+  will-change: transform;
+}
+
+.hiraya-sticker-flight-y {
+  animation: hiraya-sticker-flight-y 540ms cubic-bezier(0.18, 0.92, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes hiraya-sticker-land-life {
+  0% {
+    opacity: 1;
+    transform: scale(0.92);
+  }
+  8% {
+    opacity: 1;
+    transform: scale(1.14);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  86% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.84);
+  }
+}
+
+.hiraya-sticker-land-life {
+  animation: hiraya-sticker-land-life 2.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes hiraya-sticker-self-life {
+  0% {
+    opacity: 0;
+    transform: scale(0.36);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.14);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  86% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.84);
+  }
+}
+
+.hiraya-sticker-self-life {
+  animation: hiraya-sticker-self-life 2.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes hiraya-sticker-sender-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.5);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scale(1);
+  }
+  68% {
+    opacity: 0.95;
+    transform: translate3d(-50%, -50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.72);
+  }
+}
+
+.hiraya-sticker-sender-pop {
+  animation: hiraya-sticker-sender-pop 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes hiraya-sticker-aura {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.6);
+  }
+  18% {
+    opacity: 0.72;
+    transform: translate3d(-50%, -50%, 0) scale(1.06);
+  }
+  78% {
+    opacity: 0.35;
+    transform: translate3d(-50%, -50%, 0) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.88);
+  }
+}
+
+.hiraya-sticker-aura {
+  opacity: 0;
+  animation: hiraya-sticker-aura 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes hiraya-sticker-ring {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.45);
+  }
+  20% {
+    opacity: 0.68;
+    transform: translate3d(-50%, -50%, 0) scale(0.95);
+  }
+  65% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.52);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.52);
+  }
+}
+
+.hiraya-sticker-ring {
+  opacity: 0;
+  animation: hiraya-sticker-ring 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Expressive Multi-Part Animated SVG Sticker Keyframes */
+@keyframes hiraya-stk-sad-wobble {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  25% { transform: translate3d(-1.5px, 1px, 0) rotate(-3deg); }
+  50% { transform: translate3d(0, 2px, 0) rotate(0deg); }
+  75% { transform: translate3d(1.5px, 1px, 0) rotate(3deg); }
+}
+.hiraya-stk-sad-wobble {
+  transform-origin: 40px 42px;
+  animation: hiraya-stk-sad-wobble 1.2s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-tear-drop {
+  0% { opacity: 0; transform: translate3d(0, -2px, 0) scale(0.75); }
+  25% { opacity: 1; transform: translate3d(0, 3px, 0) scale(1.08); }
+  80% { opacity: 0.95; transform: translate3d(0, 14px, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, 19px, 0) scale(0.75); }
+}
+.hiraya-stk-tear-left {
+  transform-origin: 27.5px 46px;
+  animation: hiraya-stk-tear-drop 0.95s ease-in infinite;
+}
+.hiraya-stk-tear-right {
+  transform-origin: 52.5px 46px;
+  animation: hiraya-stk-tear-drop 0.95s ease-in 0.42s infinite;
+}
+
+@keyframes hiraya-stk-blink {
+  0%, 40%, 48%, 100% { transform: scaleY(1); }
+  44% { transform: scaleY(0.2); }
+}
+.hiraya-stk-blink {
+  transform-origin: 40px 36px;
+  animation: hiraya-stk-blink 1.5s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-quiver {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-1px, 0.5px, 0); }
+  75% { transform: translate3d(1px, -0.5px, 0); }
+}
+.hiraya-stk-quiver {
+  animation: hiraya-stk-quiver 0.35s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-happy-bob {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  35% { transform: translate3d(0, -3px, 0) scale(1.04); }
+  70% { transform: translate3d(0, 1px, 0) scale(0.98); }
+}
+.hiraya-stk-happy-bob {
+  transform-origin: 40px 42px;
+  animation: hiraya-stk-happy-bob 0.95s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-heartbeat {
+  0%, 100% { transform: scale(1); }
+  22% { transform: scale(1.22); }
+  42% { transform: scale(0.95); }
+  62% { transform: scale(1.16); }
+}
+.hiraya-stk-heartbeat {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-heartbeat 0.9s ease-in-out infinite;
+}
+.hiraya-stk-heartbeat-delayed {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-heartbeat 0.9s ease-in-out 0.14s infinite;
+}
+
+@keyframes hiraya-stk-float-up {
+  0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.65); }
+  30% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.08); }
+  100% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.85); }
+}
+.hiraya-stk-float-up {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-float-up 1.15s ease-out infinite;
+}
+.hiraya-stk-float-up-delayed {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-float-up 1.15s ease-out 0.45s infinite;
+}
+
+@keyframes hiraya-stk-laugh-tilt {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-4deg); }
+  25% { transform: translate3d(0, -3px, 0) rotate(5deg); }
+  50% { transform: translate3d(0, 1px, 0) rotate(-5deg); }
+  75% { transform: translate3d(0, -2.5px, 0) rotate(4deg); }
+}
+.hiraya-stk-laugh-tilt {
+  transform-origin: 40px 42px;
+  animation: hiraya-stk-laugh-tilt 0.62s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-joy-tear-l {
+  0% { opacity: 0; transform: translate3d(2px, 0, 0) scale(0.7); }
+  30% { opacity: 1; transform: translate3d(-3px, -2px, 0) scale(1.1); }
+  100% { opacity: 0; transform: translate3d(-8px, 6px, 0) scale(0.8); }
+}
+@keyframes hiraya-stk-joy-tear-r {
+  0% { opacity: 0; transform: translate3d(-2px, 0, 0) scale(0.7); }
+  30% { opacity: 1; transform: translate3d(3px, -2px, 0) scale(1.1); }
+  100% { opacity: 0; transform: translate3d(8px, 6px, 0) scale(0.8); }
+}
+.hiraya-stk-joy-tear-l {
+  animation: hiraya-stk-joy-tear-l 0.72s ease-out infinite;
+}
+.hiraya-stk-joy-tear-r {
+  animation: hiraya-stk-joy-tear-r 0.72s ease-out 0.16s infinite;
+}
+
+@keyframes hiraya-stk-kiss-float {
+  0% { opacity: 0; transform: translate3d(-10px, 4px, 0) scale(0.45); }
+  30% { opacity: 1; transform: translate3d(0, -2px, 0) scale(1.12); }
+  100% { opacity: 0; transform: translate3d(10px, -14px, 0) scale(0.92); }
+}
+.hiraya-stk-kiss-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-kiss-float 1.05s ease-out infinite;
+}
+
+@keyframes hiraya-stk-flame-sway {
+  0%, 100% { transform: scaleY(1) skewX(0deg); }
+  33% { transform: scaleY(1.06) skewX(-3deg); }
+  66% { transform: scaleY(0.96) skewX(3deg); }
+}
+.hiraya-stk-flame-sway {
+  transform-origin: 40px 66px;
+  animation: hiraya-stk-flame-sway 0.52s ease-in-out infinite;
+}
+.hiraya-stk-flame-core {
+  transform-origin: 40px 64px;
+  animation: hiraya-stk-flame-sway 0.38s ease-in-out reverse infinite;
+}
+
+@keyframes hiraya-stk-clap-left {
+  0%, 100% { transform: translate3d(-4px, 0, 0) rotate(-6deg); }
+  45% { transform: translate3d(3px, 0, 0) rotate(3deg); }
+}
+@keyframes hiraya-stk-clap-right {
+  0%, 100% { transform: translate3d(4px, 0, 0) rotate(6deg); }
+  45% { transform: translate3d(-3px, 0, 0) rotate(-3deg); }
+}
+@keyframes hiraya-stk-clap-rays {
+  0%, 35% { opacity: 0; transform: scale(0.6); }
+  48% { opacity: 1; transform: scale(1.15); }
+  85%, 100% { opacity: 0; transform: scale(1.3); }
+}
+.hiraya-stk-clap-left {
+  transform-box: fill-box;
+  transform-origin: bottom left;
+  animation: hiraya-stk-clap-left 0.48s ease-in-out infinite;
+}
+.hiraya-stk-clap-right {
+  transform-box: fill-box;
+  transform-origin: bottom right;
+  animation: hiraya-stk-clap-right 0.48s ease-in-out infinite;
+}
+.hiraya-stk-clap-rays {
+  transform-origin: 40px 22px;
+  animation: hiraya-stk-clap-rays 0.48s ease-out infinite;
+}
+
+@keyframes hiraya-stk-spin-star {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.18) rotate(24deg); }
+}
+.hiraya-stk-spin-star-l {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-spin-star 0.8s ease-in-out infinite;
+}
+.hiraya-stk-spin-star-r {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-spin-star 0.8s ease-in-out 0.15s infinite;
+}
+
+@keyframes hiraya-stk-twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.72) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.18) rotate(20deg); }
+}
+.hiraya-stk-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-twinkle 0.85s ease-in-out infinite;
+}
+.hiraya-stk-twinkle-delayed {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-twinkle 0.85s ease-in-out 0.42s infinite;
+}
+
+@keyframes hiraya-stk-shades-drop {
+  0% { opacity: 0; transform: translate3d(0, -18px, 0) scale(1.06); }
+  24% { opacity: 1; transform: translate3d(0, 1px, 0) scale(1); }
+  36%, 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.hiraya-stk-shades-drop {
+  animation: hiraya-stk-shades-drop 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes hiraya-stk-sleep-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05, 0.97); }
+}
+.hiraya-stk-sleep-breathe {
+  transform-origin: 40px 44px;
+  animation: hiraya-stk-sleep-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-wink-eye {
+  0%, 60%, 100% { transform: scaleY(1); }
+  75% { transform: scaleY(0.35); }
+}
+.hiraya-stk-wink-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-wink-eye 1.1s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-halo-bob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -3px, 0); }
+}
+.hiraya-stk-halo-bob {
+  animation: hiraya-stk-halo-bob 1s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-wing-flap {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(0.38); }
+}
+.hiraya-stk-wing-left {
+  transform-origin: 39px 42px;
+  animation: hiraya-stk-wing-flap 0.38s ease-in-out infinite;
+}
+.hiraya-stk-wing-right {
+  transform-origin: 41px 42px;
+  animation: hiraya-stk-wing-flap 0.38s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-rocket-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-1.5px, -2px, 0); }
+  50% { transform: translate3d(1.5px, -4px, 0); }
+  75% { transform: translate3d(-1px, -1px, 0); }
+}
+.hiraya-stk-rocket-shake {
+  animation: hiraya-stk-rocket-shake 0.42s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-wave-hand {
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: rotate(15deg); }
+}
+.hiraya-stk-wave-hand {
+  transform-origin: 38px 58px;
+  animation: hiraya-stk-wave-hand 0.52s ease-in-out infinite;
+}
+
+@keyframes hiraya-seat-sticker-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -44%, 0) scale(0.35);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scale(1.12);
+  }
+  34% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scale(0.97);
+  }
+  52% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scale(1.06);
+  }
+  82% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -54%, 0) scale(0.86);
+  }
+}
+
+.hiraya-seat-sticker-pop {
+  animation: hiraya-seat-sticker-pop 2.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes hiraya-sheet-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.hiraya-sheet-in {
+  animation: hiraya-sheet-in 170ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -642,6 +1113,45 @@
   .tno-voice-ring,
   .tno-eq-bar,
   .hiraya-float-heart,
+  .hiraya-sticker-flight-x,
+  .hiraya-sticker-flight-y,
+  .hiraya-sticker-land-life,
+  .hiraya-sticker-self-life,
+  .hiraya-sticker-sender-pop,
+  .hiraya-sticker-aura,
+  .hiraya-sticker-ring,
+  .hiraya-stk-sad-wobble,
+  .hiraya-stk-tear-left,
+  .hiraya-stk-tear-right,
+  .hiraya-stk-blink,
+  .hiraya-stk-quiver,
+  .hiraya-stk-happy-bob,
+  .hiraya-stk-heartbeat,
+  .hiraya-stk-heartbeat-delayed,
+  .hiraya-stk-float-up,
+  .hiraya-stk-float-up-delayed,
+  .hiraya-stk-laugh-tilt,
+  .hiraya-stk-joy-tear-l,
+  .hiraya-stk-joy-tear-r,
+  .hiraya-stk-kiss-float,
+  .hiraya-stk-flame-sway,
+  .hiraya-stk-flame-core,
+  .hiraya-stk-clap-left,
+  .hiraya-stk-clap-right,
+  .hiraya-stk-clap-rays,
+  .hiraya-stk-spin-star-l,
+  .hiraya-stk-spin-star-r,
+  .hiraya-stk-twinkle,
+  .hiraya-stk-twinkle-delayed,
+  .hiraya-stk-shades-drop,
+  .hiraya-stk-sleep-breathe,
+  .hiraya-stk-wink-eye,
+  .hiraya-stk-halo-bob,
+  .hiraya-stk-wing-left,
+  .hiraya-stk-wing-right,
+  .hiraya-stk-rocket-shake,
+  .hiraya-stk-wave-hand,
+  .hiraya-seat-sticker-pop,
   .tno-panel-enter,
   .tno-modal-backdrop,
   .tno-modal-enter {

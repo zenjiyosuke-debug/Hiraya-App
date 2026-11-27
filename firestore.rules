@@ -380,6 +380,27 @@ service cloud.firestore {
               )
             )
           )
+          || (
+            isOwner(userId)
+            && isApprovedMember()
+            && incoming().familyRole == existing().familyRole
+            && incoming().accountStatus == existing().accountStatus
+            && incoming().isMuted == existing().isMuted
+            && incoming().bigoId == existing().bigoId
+            && incoming().bigoIdLower == existing().bigoIdLower
+            && incoming().usernameLower == existing().usernameLower
+            && incoming().diff(existing()).affectedKeys().hasOnly(['xp', 'userLevel', 'updatedAt', 'lastActive'])
+            && incoming().get('xp', 0) >= existing().get('xp', 0)
+            && incoming().get('xp', 0) <= existing().get('xp', 0) + 500
+            && incoming().get('userLevel', 1) >= existing().get('userLevel', 1)
+            && incoming().get('userLevel', 1) <= existing().get('userLevel', 1) + 5
+            && existsAfter(/databases/$(database)/documents/wallets/$(userId))
+            && ('lastTxId' in getAfter(/databases/$(database)/documents/wallets/$(userId)).data)
+            && !exists(/databases/$(database)/documents/userMissions/$(getAfter(/databases/$(database)/documents/wallets/$(userId)).data.lastTxId))
+            && existsAfter(/databases/$(database)/documents/userMissions/$(getAfter(/databases/$(database)/documents/wallets/$(userId)).data.lastTxId))
+            && getAfter(/databases/$(database)/documents/userMissions/$(getAfter(/databases/$(database)/documents/wallets/$(userId)).data.lastTxId)).data.uid == userId
+            && getAfter(/databases/$(database)/documents/userMissions/$(getAfter(/databases/$(database)/documents/wallets/$(userId)).data.lastTxId)).data.claimed == true
+          )
         )
         && existsAfter(/databases/$(database)/documents/memberDirectory/$(userId))
         && getAfter(/databases/$(database)/documents/memberDirectory/$(userId)).data.displayName == incoming().displayName
@@ -387,7 +408,9 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/memberDirectory/$(userId)).data.bigoId == incoming().bigoId
         && getAfter(/databases/$(database)/documents/memberDirectory/$(userId)).data.familyRole == incoming().familyRole
         && getAfter(/databases/$(database)/documents/memberDirectory/$(userId)).data.accountStatus == incoming().accountStatus
-        && getAfter(/databases/$(database)/documents/memberDirectory/$(userId)).data.isMuted == incoming().isMuted;
+        && getAfter(/databases/$(database)/documents/memberDirectory/$(userId)).data.isMuted == incoming().isMuted
+        && getAfter(/databases/$(database)/documents/memberDirectory/$(userId)).data.get('xp', 0) == incoming().get('xp', 0)
+        && getAfter(/databases/$(database)/documents/memberDirectory/$(userId)).data.get('userLevel', 1) == incoming().get('userLevel', 1);
       allow delete: if isValidId(userId) && isAdmin();
     }
 
@@ -464,7 +487,13 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['isOnline', 'lastActive', 'updatedAt'])
           )
           || (
-            (isOwner(userId) || isAdmin())
+            isOwner(userId)
+            && existsAfter(/databases/$(database)/documents/users/$(userId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)).data.get('xp', 0) == incoming().get('xp', 0)
+            && getAfter(/databases/$(database)/documents/users/$(userId)).data.get('userLevel', 1) == incoming().get('userLevel', 1)
+          )
+          || (
+            isAdmin()
             && existsAfter(/databases/$(database)/documents/users/$(userId))
           )
         );

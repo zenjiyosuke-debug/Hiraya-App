@@ -3,14 +3,12 @@ import { flushSync } from 'react-dom';
 import {
   Armchair,
   ArrowDown,
-  Briefcase,
   Crown,
   Disc3,
   Gem,
   Gift,
   Heart,
   Menu,
-  MessageSquareText,
   Send,
   ShieldCheck,
   Smile,
@@ -25,6 +23,7 @@ import type {
   LiveRoomViewer,
   MemberDirectoryProfile,
 } from '../../../types/community';
+import { AnimatedStickerArt } from './AnimatedStickerArt';
 
 export interface ActualLiveChatItem {
   id: string;
@@ -34,6 +33,9 @@ export interface ActualLiveChatItem {
   avatar: string;
   role: string;
   text: string;
+  stickerId?: string;
+  stickerEmoji?: string;
+  targetName?: string;
   ts: number;
 }
 
@@ -322,6 +324,8 @@ interface ActualLiveChatAndToolbarProps {
   liveTimer?: LiveTimerDisplayState | null;
   liveMusic?: LiveMusicDisplayState | null;
   chatInput: string;
+  composerTriggerNonce?: number;
+  isMicEnabled?: boolean;
   emojiPickerOpen: boolean;
   quickReactions: readonly string[];
   onChangeChatInput: (val: string) => void;
@@ -331,8 +335,9 @@ interface ActualLiveChatAndToolbarProps {
   onPickQuickEmoji: (emoji: string) => void;
   onSendChat: (e: FormEvent) => void;
   onOpenThreeLineMenu: () => void;
+  onOpenSelfControl?: () => void;
   onOpenGuestsSheet?: () => void;
-  onOpenToolsSheet?: () => void;
+  onOpenSeatAdjust?: () => void;
   onOpenPkModal?: () => void;
   onJoinOpenSeat?: () => void;
   onOpenTimerMenu?: () => void;
@@ -359,9 +364,7 @@ function formatDuration(totalSeconds: number): string {
 export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   room,
   isHost,
-  isSeatedGuest,
-  canRequestPrivate,
-  hasPendingSeatRequest,
+  isSeatedGuest: _isSeatedGuest,
   vvKeyboardInsetPx: _vvKeyboardInsetPx = 0,
   vvHeightPx = 0,
   isKeyboardOpen = false,
@@ -375,26 +378,20 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   liveTimer = null,
   liveMusic = null,
   chatInput,
-  emojiPickerOpen,
-  quickReactions,
+  composerTriggerNonce = 0,
   onChangeChatInput,
   onChatInputFocus,
   onChatInputBlur,
   onToggleEmojiPicker,
-  onPickQuickEmoji,
   onSendChat,
   onOpenThreeLineMenu,
-  onOpenGuestsSheet,
-  onOpenToolsSheet,
+  onOpenSeatAdjust,
   onOpenPkModal,
-  onJoinOpenSeat,
   onOpenTimerMenu,
   onDismissFinishedTimer,
   onTapMusic,
   onOpenGiftDrawer,
   onTapHeart,
-  onRequestPrivateSeat,
-  onStepDownSeat,
   onTapChatUser,
 }: ActualLiveChatAndToolbarProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -487,6 +484,19 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
     }
   };
 
+  const lastComposerNonceRef = useRef(composerTriggerNonce);
+  useEffect(() => {
+    if (composerTriggerNonce !== lastComposerNonceRef.current) {
+      lastComposerNonceRef.current = composerTriggerNonce;
+      if (composerTriggerNonce > 0) {
+        flushSync(() => {
+          setComposeOpen(true);
+        });
+        inputRef.current?.focus();
+      }
+    }
+  }, [composerTriggerNonce]);
+
   const showExpandedComposer =
     composeOpen || isKeyboardOpen || chatInput.trim().length > 0;
 
@@ -497,41 +507,8 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
     inputRef.current?.focus();
   };
 
-  const handleSeatAction = () => {
-    if (isHost) {
-      (onOpenGuestsSheet ?? onOpenThreeLineMenu)();
-      return;
-    }
-    if (isSeatedGuest) {
-      onStepDownSeat();
-      return;
-    }
-    if (canRequestPrivate) {
-      if (!hasPendingSeatRequest) onRequestPrivateSeat();
-      return;
-    }
-    (onJoinOpenSeat ?? onOpenThreeLineMenu)();
-  };
-
   const toolbarRowNode = (
     <div className="space-y-1.5 shrink-0">
-      {/* Quick Emoji Strip */}
-      {emojiPickerOpen && (
-        <div className="flex items-center gap-1 bg-black/75 backdrop-blur-sm border border-white/15 rounded-full px-2.5 py-1 w-fit">
-          {quickReactions.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onPickQuickEmoji(emoji)}
-              className="w-7 h-7 rounded-full hover:bg-white/15 text-base flex items-center justify-center cursor-pointer"
-            >
-              {emoji}
-            </button>
-          ))}
-        </div>
-      )}
-
       {showExpandedComposer ? (
         <div className="flex items-center gap-1.5">
           <form
@@ -544,7 +521,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               inputRef.current?.blur();
               window.requestAnimationFrame(() => scrollToLatest(false));
             }}
-            className="flex-1 min-w-0 flex items-center gap-1.5 bg-black/55 backdrop-blur-sm border border-white/20 rounded-full pl-3.5 pr-1.5 h-9.5"
+            className="flex-1 min-w-0 flex items-center gap-1.5 bg-[#1B0840]/88 border border-[#C084FC]/35 rounded-full pl-3.5 pr-1.5 h-9.5"
           >
             <input
               ref={inputRef}
@@ -560,8 +537,8 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
                 }
               }}
               maxLength={160}
-              placeholder="Say something nice..."
-              className="flex-1 bg-transparent text-xs text-white placeholder-white/60 focus:outline-none min-w-0"
+              placeholder="Say Hi..."
+              className="flex-1 bg-transparent text-xs text-white placeholder-[#E9D5FF]/65 focus:outline-none min-w-0"
             />
 
             {chatInput.trim() && (
@@ -569,7 +546,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
                 type="submit"
                 onMouseDown={(e) => e.preventDefault()}
                 aria-label="Send comment"
-                className="w-7 h-7 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white flex items-center justify-center cursor-pointer shrink-0"
+                className="w-7 h-7 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] border border-[#F4D06F]/45 text-white flex items-center justify-center cursor-pointer shrink-0"
               >
                 <Send size={12} />
               </button>
@@ -580,8 +557,8 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={onToggleEmojiPicker}
-            aria-label="Emoji comments"
-            className="w-9.5 h-9.5 rounded-full bg-black/45 border border-white/15 text-white flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
+            aria-label="Stickers"
+            className="w-9.5 h-9.5 rounded-full bg-[#1C0945]/82 border border-[#C084FC]/35 text-[#EDE9FE] flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform duration-75"
           >
             <Smile size={17} />
           </button>
@@ -593,84 +570,60 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               inputRef.current?.blur();
             }}
             aria-label="Close comment input"
-            className="w-9.5 h-9.5 rounded-full bg-black/45 border border-white/15 text-white/85 flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
+            className="w-9.5 h-9.5 rounded-full bg-[#1C0945]/82 border border-[#C084FC]/35 text-[#E9D5FF] flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform duration-75"
           >
             <X size={16} />
           </button>
         </div>
       ) : (
-        /* Flush Bottom Circular Icon Bar Matching Reference Layout */
-        <div className="flex items-center justify-between gap-2">
-          {/* Left 3 Circular Controls: Comment, Emoji, 3-Line Menu */}
-          <div className="flex items-center gap-2 shrink-0">
+        /* Unified Flush Bottom Toolbar Across ALL Live Modes */
+        <div className="flex items-center justify-between gap-1.5">
+          {/* Left: [Say Hi... Pill] [Stickers Smiley] [3-Line Menu] */}
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={handleOpenComposer}
-              aria-label="Write comment"
-              className="w-9.5 h-9.5 rounded-full bg-black/35 hover:bg-black/55 border border-white/12 text-white flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              aria-label="Say Hi"
+              className="h-9 px-3.5 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-white/80 text-xs font-medium flex items-center justify-start min-w-[92px] max-w-[140px] flex-1 cursor-pointer active:scale-[0.98] transition-transform duration-75 truncate"
             >
-              <MessageSquareText size={17} />
+              Say Hi...
             </button>
 
             <button
               type="button"
+              data-sticker-origin="true"
               onMouseDown={(e) => e.preventDefault()}
               onClick={onToggleEmojiPicker}
-              aria-label="Emoji comments"
-              className="w-9.5 h-9.5 rounded-full bg-black/35 hover:bg-black/55 border border-white/12 text-white flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              aria-label="Open Stickers"
+              className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-white/90 flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform duration-75"
             >
-              <Smile size={18} />
+              <Smile size={17} />
             </button>
 
             <button
               type="button"
               onClick={onOpenThreeLineMenu}
               aria-label="Open live menu"
-              className="w-9.5 h-9.5 rounded-full bg-black/35 hover:bg-black/55 border border-white/12 text-white flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-white/90 flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform duration-75"
             >
-              <Menu size={18} />
+              <Menu size={17} />
             </button>
           </div>
 
-          {/* Right Circular Controls: Seat/Couch, PK (Host), Tools/YT Bag, Gift Box */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={!isHost && canRequestPrivate && hasPendingSeatRequest && !isSeatedGuest}
-              onClick={handleSeatAction}
-              aria-label={
-                isHost
-                  ? 'Manage Guest Seats'
-                  : isSeatedGuest
-                    ? 'Step Down from Seat'
-                    : canRequestPrivate
-                      ? hasPendingSeatRequest
-                        ? 'Seat Request Pending'
-                        : 'Request Seat'
-                      : 'Take Open Seat'
-              }
-              title={
-                isHost
-                  ? 'Manage Guest Seats'
-                  : isSeatedGuest
-                    ? 'Step Down'
-                    : canRequestPrivate
-                      ? hasPendingSeatRequest
-                        ? 'Request Pending'
-                        : 'Request Seat'
-                      : 'Join Seat'
-              }
-              className={`relative w-9.5 h-9.5 rounded-full bg-black/35 hover:bg-black/55 border flex items-center justify-center cursor-pointer disabled:opacity-60 active:scale-95 transition-transform ${
-                isSeatedGuest
-                  ? 'border-[#34D399]/70 text-[#34D399]'
-                  : 'border-white/12 text-[#4ADE80]'
-              }`}
-            >
-              <Armchair size={17} />
-              {!isHost && isSeatedGuest && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#34D399] border border-[#080217]" />
-              )}
-            </button>
+          {/* Right: [Host Seat Adjust] [Host PK] [Gift Box] */}
+          <div className="flex items-center gap-1.5 shrink-0">
+
+            {isHost && onOpenSeatAdjust && (
+              <button
+                type="button"
+                onClick={onOpenSeatAdjust}
+                aria-label="Adjust Seat Slots"
+                title="Adjust Seat Slots"
+                className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-[#D8B4FE] flex items-center justify-center cursor-pointer active:scale-95 transition-transform duration-75"
+              >
+                <Armchair size={16} />
+              </button>
+            )}
 
             {isHost && onOpenPkModal && (
               <button
@@ -678,9 +631,9 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
                 onClick={onOpenPkModal}
                 aria-label="Start PK Battle"
                 title="PK Battle"
-                className="w-9.5 h-9.5 rounded-full bg-black/35 hover:bg-black/55 border border-white/12 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+                className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 flex items-center justify-center cursor-pointer active:scale-95 transition-transform duration-75"
               >
-                <span className="text-[13px] font-black italic tracking-tight bg-gradient-to-r from-[#FACC15] via-[#FDE047] to-[#38BDF8] bg-clip-text text-transparent">
+                <span className="text-[12.5px] font-black italic tracking-tight bg-gradient-to-r from-[#FEF08A] via-[#F4D06F] to-[#D8B4FE] bg-clip-text text-transparent">
                   PK
                 </span>
               </button>
@@ -688,21 +641,11 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
 
             <button
               type="button"
-              onClick={onOpenToolsSheet ?? onOpenThreeLineMenu}
-              aria-label="Room Tools & YouTube"
-              title="Tools & Media"
-              className="w-9.5 h-9.5 rounded-full bg-black/35 hover:bg-black/55 border border-white/12 text-[#F59E0B] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
-            >
-              <Briefcase size={16} />
-            </button>
-
-            <button
-              type="button"
               onClick={onOpenGiftDrawer}
               aria-label="Send Gift"
-              className="relative w-9.5 h-9.5 rounded-full bg-gradient-to-br from-[#F472B6] via-[#EC4899] to-[#A855F7] border border-white/35 text-white flex items-center justify-center cursor-pointer active:scale-95 transition-transform shadow-[0_4px_14px_rgba(236,72,153,0.45)]"
+              className="relative w-9.5 h-9.5 rounded-full bg-gradient-to-br from-[#7C3AED] via-[#A855F7] to-[#EC4899] border border-[#F4D06F]/65 text-[#FFF7D6] flex items-center justify-center cursor-pointer active:scale-95 transition-transform duration-75 shadow-[0_3px_12px_rgba(124,58,237,0.4)]"
             >
-              <Gift size={18} />
+              <Gift size={17} />
               {giftCountBadge > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-[#14052B] border border-[#F4D06F] text-[8.5px] font-extrabold text-[#F4D06F] flex items-center justify-center tabular-nums">
                   {giftCountBadge}
@@ -738,8 +681,8 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
       }
       className={
         isKeyboardOpen
-          ? 'absolute inset-x-0 bottom-0 z-[35] flex flex-col justify-end px-2 pb-1.5 pt-2 rounded-t-2xl bg-gradient-to-t from-[#080217]/95 via-[#09021A]/82 to-transparent gap-1 transition-[padding,gap,background-color] duration-200 ease-out'
-          : 'relative z-30 flex-1 min-h-0 flex flex-col justify-end px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-0 bg-gradient-to-t from-[#080217]/92 via-[#080217]/42 to-transparent gap-1.5 transition-[padding,gap,background-color] duration-200 ease-out'
+          ? 'absolute inset-x-0 bottom-0 z-[35] flex flex-col justify-end px-2 pb-1.5 pt-2 rounded-t-2xl bg-gradient-to-t from-[#090218]/84 via-[#0E0426]/55 to-transparent gap-1 transition-[padding,gap,background-color] duration-150 ease-out'
+          : 'relative z-30 flex-1 min-h-0 flex flex-col justify-end px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-0 bg-gradient-to-t from-[#090218]/65 via-[#0C0422]/26 to-transparent gap-1.5 transition-[padding,gap,background-color] duration-150 ease-out'
       }
     >
       {/* Compact 2-3 Line Scrollable Comments During Typing / Full-Height Feed Flush to Grid When Closed */}
@@ -769,7 +712,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             : 'relative flex-1 min-h-0 flex items-stretch justify-between gap-2 overflow-visible'
         }
       >
-        <div className="min-w-0 flex-1 self-stretch min-h-0 max-w-[74%] sm:max-w-[68%] flex flex-col justify-end space-y-1 relative overflow-hidden">
+        <div className="min-w-0 flex-1 self-stretch min-h-0 max-w-[80%] sm:max-w-[74%] flex flex-col justify-end space-y-1 relative overflow-hidden">
           {recentGiftToasts.length > 0 && !isKeyboardOpen && (
             <div className="flex flex-col items-start gap-1 shrink-0">
               {recentGiftToasts.map((toast) => (
@@ -829,8 +772,8 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
           >
             <div className="min-h-full flex flex-col justify-end gap-1.5 pt-1">
               {messages.length === 0 ? (
-                <div className="px-3 py-1.5 min-h-[36px] max-w-[260px] sm:max-w-[290px] rounded-2xl bg-black/32 backdrop-blur-[2px] text-[12px] text-white/95 inline-flex items-center w-fit leading-snug">
-                  Welcome to <strong className="ml-1 text-[#7DD3FC]">{room.title}</strong>!
+                <div className="px-1 py-0.5 max-w-[295px] sm:max-w-[335px] text-[12.5px] text-white/95 [text-shadow:0_1px_4px_rgba(6,2,18,0.92)] inline-flex items-center w-fit leading-[1.38]">
+                  Welcome to <strong className="ml-1 text-[#FDE68A]">{room.title}</strong>!
                 </div>
               ) : (
                 messages.map((msg) => {
@@ -851,64 +794,90 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
                   return (
                     <div
                       key={msg.id}
-                      className="flex items-start text-[12px] leading-[1.35]"
+                      className="flex items-start text-[12.5px] leading-[1.38]"
                     >
                       <button
                         type="button"
                         onClick={() => msg.uid && onTapChatUser(msg.uid)}
-                        className={`inline-flex items-start gap-1.5 px-3 py-1.5 min-h-[36px] rounded-2xl max-w-[260px] sm:max-w-[295px] text-left cursor-pointer backdrop-blur-[2px] ${
+                        className={`inline-flex items-start gap-1 max-w-[295px] sm:max-w-[335px] text-left cursor-pointer transition-colors duration-75 ${
                           msg.type === 'gift'
-                            ? 'bg-[#2E1058]/55 border border-[#C084FC]/25'
-                            : 'bg-black/32'
+                            ? 'px-2.5 py-1 rounded-xl bg-[#1A073B]/55 hover:bg-[#240B4F]/68'
+                            : 'px-1 py-0.5 rounded-lg hover:bg-white/5'
                         }`}
                       >
-                        <div className="min-w-0 leading-[1.35]">
+                        <div className="min-w-0 leading-[1.38] [text-shadow:0_1px_4px_rgba(6,2,18,0.94),0_0_10px_rgba(6,2,18,0.58)]">
                           {/* Inline Badges & Sender Name */}
                           <span className="inline-flex items-center flex-wrap gap-1 mr-1.5 align-middle">
                             {isRoomHost && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#0D9488] text-[9px] font-extrabold text-white leading-none">
-                                <Crown size={8} className="text-[#FDE68A]" />
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#0D9488] text-[9px] font-extrabold text-white leading-none shadow-sm">
+                                <Crown size={8.5} className="text-[#FDE68A]" />
                                 Host
                               </span>
                             )}
                             {!isRoomHost && isRoomAdmin && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-[#FFF7D6] leading-none">
-                                <ShieldCheck size={8} className="text-[#F4D06F]" />
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-[#FFF7D6] leading-none shadow-sm">
+                                <ShieldCheck size={8.5} className="text-[#F4D06F]" />
                                 Admin
                               </span>
                             )}
                             {typeof level === 'number' && level > 0 && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#F59E0B]/25 border border-[#FBBF24]/45 text-[9px] font-extrabold text-[#FDE68A] tabular-nums leading-none">
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-full bg-[#240E52]/75 text-[9px] font-extrabold text-[#FDE68A] tabular-nums leading-none">
                                 💎 {level}
                               </span>
                             )}
                             {famBadge && (
-                              <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[9px] font-bold text-[#6EE7B7] leading-none">
+                              <span className="px-1.5 py-[2px] rounded-full bg-[#4C1D95]/65 text-[9px] font-bold text-[#E9D5FF] leading-none">
                                 {famBadge}
                               </span>
                             )}
                             {vip > 0 && (
-                              <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#F59E0B] to-[#F4D06F] text-[9px] font-extrabold text-[#1A0836] tabular-nums leading-none">
+                              <span className="px-1.5 py-[2px] rounded-full bg-gradient-to-r from-[#F59E0B] to-[#F4D06F] text-[9px] font-extrabold text-[#1A0836] tabular-nums leading-none">
                                 VIP {vip}
                               </span>
                             )}
-                            <span className="font-semibold text-[#7DD3FC]">
-                              {msg.name} :
+                            <span
+                              className={
+                                msg.type === 'gift'
+                                  ? 'font-bold text-[#FDE68A]'
+                                  : msg.type === 'join'
+                                    ? 'font-semibold text-[#C4B5FD]'
+                                    : 'font-semibold text-[#C4B5FD]'
+                              }
+                            >
+                              {msg.type === 'join' ? msg.name : `${msg.name} :`}
                             </span>
                           </span>
-                          <span
-                            className={
-                              msg.type === 'reaction'
-                                ? 'text-sm leading-none'
-                                : msg.type === 'join'
-                                  ? 'text-[#6EE7B7] font-medium'
-                                  : msg.type === 'gift'
-                                    ? 'text-[#FDE68A] font-semibold'
-                                    : 'text-white/95 font-medium break-words'
-                            }
-                          >
-                            {msg.text}
-                          </span>
+                          {msg.type === 'reaction' && msg.stickerEmoji ? (
+                            <>
+                              {msg.targetName && msg.targetName !== msg.name && (
+                                <span className="font-semibold text-[#DDD6FE]">
+                                  @{msg.targetName}
+                                </span>
+                              )}
+                              <span className="block mt-1">
+                                <AnimatedStickerArt
+                                  stickerId={msg.stickerId}
+                                  emoji={msg.stickerEmoji}
+                                  animate={false}
+                                  className="w-7 h-7"
+                                />
+                              </span>
+                            </>
+                          ) : (
+                            <span
+                              className={
+                                msg.type === 'reaction'
+                                  ? 'text-[18px] leading-none align-middle'
+                                  : msg.type === 'join'
+                                    ? 'text-[#DDD3F3]/90 font-medium'
+                                    : msg.type === 'gift'
+                                      ? 'text-[#FEF08A] font-semibold'
+                                      : 'text-white font-medium break-words'
+                              }
+                            >
+                              {msg.text}
+                            </span>
+                          )}
                         </div>
                       </button>
                     </div>
@@ -1007,21 +976,21 @@ export const LeaveLiveConfirmationDialog = memo(function LeaveLiveConfirmationDi
       role="dialog"
       aria-modal="true"
       aria-label="Confirm Leave Live Room"
-      className="fixed inset-0 z-[110] bg-black/80 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[110] bg-black/55 flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-xs rounded-3xl bg-gradient-to-b from-[#21094A] to-[#0B031C] border border-[#C084FC]/55 p-5 space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+      <div className="w-full max-w-xs rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-5 space-y-4 shadow-[0_20px_50px_rgba(30,16,60,0.22)]">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-extrabold text-white">Leave Live Room?</h3>
+          <h3 className="text-sm font-extrabold text-[#1E103C]">Leave Live Room?</h3>
           <button
             type="button"
             onClick={onCancel}
             aria-label="Cancel"
-            className="text-[#C4B5FD] hover:text-white cursor-pointer"
+            className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-500 flex items-center justify-center cursor-pointer"
           >
-            <X size={15} />
+            <X size={14} />
           </button>
         </div>
-        <p className="text-xs text-[#E9D5FF] leading-relaxed">
+        <p className="text-xs text-slate-600 leading-relaxed">
           Are you sure you want to leave this live room?
         </p>
         <div className="flex items-center gap-2">
@@ -1029,7 +998,7 @@ export const LeaveLiveConfirmationDialog = memo(function LeaveLiveConfirmationDi
             type="button"
             disabled={leaving}
             onClick={onCancel}
-            className="flex-1 h-10 rounded-2xl bg-white/10 hover:bg-white/18 text-xs font-bold text-white cursor-pointer"
+            className="flex-1 h-10 rounded-2xl bg-[#F5F2FA] hover:bg-[#EDE9FE] text-xs font-bold text-[#1E103C] cursor-pointer"
           >
             Stay
           </button>
@@ -1037,7 +1006,7 @@ export const LeaveLiveConfirmationDialog = memo(function LeaveLiveConfirmationDi
             type="button"
             disabled={leaving}
             onClick={onConfirm}
-            className="flex-1 h-10 rounded-2xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+            className="flex-1 h-10 rounded-2xl bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
           >
             {leaving ? 'Leaving...' : 'Leave Room'}
           </button>
@@ -1064,20 +1033,20 @@ export const EndLiveConfirmationDialog = memo(function EndLiveConfirmationDialog
       role="dialog"
       aria-modal="true"
       aria-label="Confirm End Live"
-      className="fixed inset-0 z-[110] bg-black/80 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[110] bg-black/55 flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-xs rounded-3xl bg-gradient-to-b from-[#21094A] to-[#0B031C] border border-[#F43F5E]/55 p-5 space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+      <div className="w-full max-w-xs rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-5 space-y-4 shadow-[0_20px_50px_rgba(30,16,60,0.22)]">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-extrabold text-white">End Live Broadcast?</h3>
+          <h3 className="text-sm font-extrabold text-[#1E103C]">End Live Broadcast?</h3>
           <button
             type="button"
             onClick={onCancel}
-            className="text-[#C4B5FD] hover:text-white cursor-pointer"
+            className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-500 flex items-center justify-center cursor-pointer"
           >
-            <X size={15} />
+            <X size={14} />
           </button>
         </div>
-        <p className="text-xs text-[#E9D5FF] leading-relaxed">
+        <p className="text-xs text-slate-600 leading-relaxed">
           Ending this LIVE will disconnect all guests and viewers immediately and save your session summary.
         </p>
         <div className="flex items-center gap-2">
@@ -1085,7 +1054,7 @@ export const EndLiveConfirmationDialog = memo(function EndLiveConfirmationDialog
             type="button"
             disabled={ending}
             onClick={onCancel}
-            className="flex-1 h-10 rounded-2xl bg-white/10 hover:bg-white/18 text-xs font-bold text-white cursor-pointer"
+            className="flex-1 h-10 rounded-2xl bg-[#F5F2FA] hover:bg-[#EDE9FE] text-xs font-bold text-[#1E103C] cursor-pointer"
           >
             Cancel
           </button>
@@ -1093,7 +1062,7 @@ export const EndLiveConfirmationDialog = memo(function EndLiveConfirmationDialog
             type="button"
             disabled={ending}
             onClick={onConfirm}
-            className="flex-1 h-10 rounded-2xl bg-gradient-to-r from-[#E11D48] to-[#9333EA] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+            className="flex-1 h-10 rounded-2xl bg-gradient-to-r from-rose-500 to-[#7C3AED] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
           >
             {ending ? 'Ending...' : 'Confirm End'}
           </button>
@@ -1116,56 +1085,56 @@ export const PostLiveSummaryModal = memo(function PostLiveSummaryModal({
       role="dialog"
       aria-modal="true"
       aria-label="Live Session Summary"
-      className="fixed inset-0 z-[95] bg-[#080217]/96 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[95] bg-[#1E103C]/45 backdrop-blur-sm flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#22094E] via-[#13052F] to-[#090218] border border-[#F4D06F]/55 p-6 space-y-4 shadow-[0_24px_60px_rgba(124,58,237,0.5)]">
+      <div className="w-full max-w-sm rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-6 space-y-4 shadow-[0_24px_60px_rgba(30,16,60,0.25)]">
         <div className="text-center space-y-1">
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#7C3AED]/50 text-[10px] font-bold text-[#F4D06F]">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F3EEFF] text-[10px] font-extrabold text-[#6D28D9]">
             <Trophy size={11} />
             LIVE ENDED
           </span>
-          <h3 className="text-base font-extrabold text-white truncate">
+          <h3 className="text-base font-extrabold text-[#1E103C] truncate">
             {summary.roomTitle}
           </h3>
-          <p className="text-[11px] text-[#C4B5FD]">
+          <p className="text-[11px] text-slate-500 font-semibold">
             Stream Duration: {formatDuration(summary.durationSec)}
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 text-center">
-          <div className="rounded-2xl bg-black/35 border border-white/10 p-3">
-            <Users size={14} className="text-[#E879F9] mx-auto mb-1" />
-            <p className="text-sm font-extrabold text-white tabular-nums">
+          <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3">
+            <Users size={14} className="text-[#7C3AED] mx-auto mb-1" />
+            <p className="text-sm font-extrabold text-[#1E103C] tabular-nums">
               {summary.peakViewers.toLocaleString()}
             </p>
-            <p className="text-[10px] text-[#C4B5FD]">Peak Viewers</p>
+            <p className="text-[10px] text-slate-500 font-semibold">Peak Viewers</p>
           </div>
-          <div className="rounded-2xl bg-black/35 border border-white/10 p-3">
-            <Sparkles size={14} className="text-[#34D399] mx-auto mb-1" />
-            <p className="text-sm font-extrabold text-white tabular-nums">
+          <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3">
+            <Sparkles size={14} className="text-emerald-600 mx-auto mb-1" />
+            <p className="text-sm font-extrabold text-[#1E103C] tabular-nums">
               {summary.totalViewers.toLocaleString()}
             </p>
-            <p className="text-[10px] text-[#C4B5FD]">Total Viewers</p>
+            <p className="text-[10px] text-slate-500 font-semibold">Total Viewers</p>
           </div>
-          <div className="rounded-2xl bg-black/35 border border-white/10 p-3">
-            <Heart size={14} className="text-[#F472B6] mx-auto mb-1" />
-            <p className="text-sm font-extrabold text-white tabular-nums">
+          <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3">
+            <Heart size={14} className="text-rose-500 mx-auto mb-1" />
+            <p className="text-sm font-extrabold text-[#1E103C] tabular-nums">
               {summary.hearts.toLocaleString()}
             </p>
-            <p className="text-[10px] text-[#C4B5FD]">Hearts Received</p>
+            <p className="text-[10px] text-slate-500 font-semibold">Hearts Received</p>
           </div>
-          <div className="rounded-2xl bg-black/35 border border-white/10 p-3">
-            <Gem size={14} className="text-[#F4D06F] mx-auto mb-1" />
-            <p className="text-sm font-extrabold text-[#F4D06F] tabular-nums">
+          <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3">
+            <Gem size={14} className="text-amber-500 mx-auto mb-1" />
+            <p className="text-sm font-extrabold text-[#6D28D9] tabular-nums">
               {summary.diamondsEarned.toLocaleString()}
             </p>
-            <p className="text-[10px] text-[#C4B5FD]">Beans Earned</p>
+            <p className="text-[10px] text-slate-500 font-semibold">Beans Earned</p>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#1A083E]/70 border border-[#C084FC]/30 px-3 py-2 flex items-center justify-between text-xs">
-          <span className="text-[#DDD6FE]">New Followers During Stream</span>
-          <span className="font-extrabold text-[#34D399] tabular-nums">
+        <div className="rounded-2xl bg-[#F3EEFF] border border-[#DDD6FE] px-3 py-2.5 flex items-center justify-between text-xs">
+          <span className="text-[#1E103C] font-semibold">New Followers During Stream</span>
+          <span className="font-extrabold text-emerald-600 tabular-nums">
             +{summary.newFollowers}
           </span>
         </div>
@@ -1173,7 +1142,7 @@ export const PostLiveSummaryModal = memo(function PostLiveSummaryModal({
         <button
           type="button"
           onClick={onDone}
-          className="w-full h-11 rounded-2xl bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#EC4899] text-xs font-extrabold text-white cursor-pointer shadow-[0_8px_24px_rgba(168,85,247,0.45)]"
+          className="w-full h-11 rounded-2xl bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-xs font-extrabold text-white cursor-pointer shadow-[0_8px_24px_rgba(124,58,237,0.3)]"
         >
           Back to Home
         </button>

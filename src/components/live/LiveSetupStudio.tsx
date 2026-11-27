@@ -792,11 +792,12 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   const toggleToolSheet = (sheet: Exclude<StudioToolSheet, null>) => {
     setValidationError(null);
     setActiveSheet((prev) => {
-      if (prev === 'filter' && sheet !== 'filter') {
+      const next = prev === sheet ? null : sheet;
+      if (next === 'filter' || prev === 'filter') {
         setBeautyDraft(committedBeauty);
         setBeforeAfterMode('off');
       }
-      return prev === sheet ? null : sheet;
+      return next;
     });
   };
 
@@ -1153,16 +1154,17 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
         {normalizedTabType === 'multi_guest' && (
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-0 z-0 ${studioSettings.backdropGradient}`}
+            className={`pointer-events-none absolute inset-0 z-0 overflow-hidden ${studioSettings.backdropGradient}`}
           >
             {roomCoverUrl && (
               <img
                 src={roomCoverUrl}
                 alt=""
                 onError={() => setBgLoadError('Unable to load custom background image.')}
-                className="w-full h-full object-cover opacity-28"
+                className="w-full h-full object-cover opacity-65"
               />
             )}
+            <div className="absolute inset-0 bg-gradient-to-b from-[#1A083E]/24 via-[#160738]/28 to-[#11052B]/42" />
           </div>
         )}
 
@@ -1593,6 +1595,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
         {/* EXPANDABLE TOOL DRAWER */}
         {activeSheet && (
           <LiveSetupSheets
+            key={activeSheet}
             activeSheet={activeSheet}
             onCloseSheet={() => setActiveSheet(null)}
             myAccount={myAccount}

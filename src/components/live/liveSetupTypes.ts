@@ -98,8 +98,8 @@ export const STAGE_BACKDROPS: ReadonlyArray<StageBackdropOption> = [
     category: 'default',
     label: 'HIRAYA Nebula',
     gradient:
-      'bg-[radial-gradient(ellipse_85%_70%_at_50%_20%,rgba(168,85,247,0.45),transparent_68%),radial-gradient(ellipse_65%_55%_at_80%_80%,rgba(236,72,153,0.28),transparent_65%),linear-gradient(165deg,#1A063D_0%,#0B0220_58%,#250754_100%)]',
-    previewSwatch: 'linear-gradient(145deg,#3B0764,#140533,#7E22CE)',
+      'bg-[radial-gradient(ellipse_120%_90%_at_50%_15%,rgba(139,92,246,0.22),transparent_72%),linear-gradient(180deg,#230B52_0%,#19083E_48%,#10042A_100%)]',
+    previewSwatch: 'linear-gradient(145deg,#4C1D95,#19083E,#10042A)',
   },
   {
     id: 'hiraya_crown',
@@ -107,8 +107,8 @@ export const STAGE_BACKDROPS: ReadonlyArray<StageBackdropOption> = [
     category: 'default',
     label: 'Violet Sanctum',
     gradient:
-      'bg-[radial-gradient(ellipse_75%_65%_at_30%_25%,rgba(192,132,252,0.42),transparent_65%),linear-gradient(160deg,#1F0747_0%,#0D0322_55%,#310B6B_100%)]',
-    previewSwatch: 'linear-gradient(145deg,#4C1D95,#100328,#A855F7)',
+      'bg-[radial-gradient(ellipse_115%_85%_at_50%_18%,rgba(167,139,250,0.2),transparent_72%),linear-gradient(180deg,#280D5C_0%,#1C0944_50%,#12052E_100%)]',
+    previewSwatch: 'linear-gradient(145deg,#6D28D9,#1C0944,#12052E)',
   },
   {
     id: 'fantasy_aurora',
@@ -116,7 +116,7 @@ export const STAGE_BACKDROPS: ReadonlyArray<StageBackdropOption> = [
     category: 'fantasy',
     label: 'Cosmic Aurora',
     gradient:
-      'bg-[radial-gradient(ellipse_80%_65%_at_25%_25%,rgba(56,189,248,0.34),transparent_60%),radial-gradient(ellipse_75%_65%_at_78%_75%,rgba(192,132,252,0.42),transparent_65%),linear-gradient(160deg,#0C062D_0%,#1C0848_55%,#09021C_100%)]',
+      'bg-[radial-gradient(ellipse_115%_85%_at_50%_15%,rgba(56,189,248,0.18),transparent_70%),linear-gradient(180deg,#160B42_0%,#1A0844_52%,#0D0424_100%)]',
     previewSwatch: 'linear-gradient(145deg,#38BDF8,#581C87,#0B0320)',
   },
   {
@@ -125,7 +125,7 @@ export const STAGE_BACKDROPS: ReadonlyArray<StageBackdropOption> = [
     category: 'fantasy',
     label: 'Astral Prism',
     gradient:
-      'bg-[radial-gradient(ellipse_75%_70%_at_70%_25%,rgba(236,72,153,0.44),transparent_65%),radial-gradient(ellipse_65%_65%_at_20%_80%,rgba(124,58,237,0.45),transparent_65%),linear-gradient(160deg,#2B0648_0%,#110324_60%,#3B0764_100%)]',
+      'bg-[radial-gradient(ellipse_115%_85%_at_50%_18%,rgba(192,132,252,0.24),transparent_72%),linear-gradient(180deg,#2A0954_0%,#1B063B_52%,#110427_100%)]',
     previewSwatch: 'linear-gradient(145deg,#EC4899,#6D28D9,#13032B)',
   },
   {

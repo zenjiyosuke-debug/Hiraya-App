@@ -1,11 +1,13 @@
 import { memo } from 'react';
 import {
   BadgeCheck,
-  Crown,
+  ChevronRight,
+  Flame,
   Heart,
   Home,
   Maximize2,
   Minimize2,
+  Star,
   X,
   Zap,
 } from 'lucide-react';
@@ -42,6 +44,8 @@ interface ActualLiveHeaderProps {
   onCloseOrExit: () => void;
   onOpenRoomSettings?: () => void;
   onOpenRankingSheet?: () => void;
+  onOpenTasksSheet?: () => void;
+  taskProgressLabel?: string;
   onOpenSeatAdjust?: () => void;
 }
 
@@ -70,7 +74,6 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
   sessionSeconds,
   viewerCount,
   heartCount = 0,
-  occupiedSeatsCount = 0,
   viewerAvatars,
   signalQuality,
   isConnecting = false,
@@ -83,19 +86,16 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
   onCloseOrExit,
   onOpenRoomSettings,
   onOpenRankingSheet,
-  onOpenSeatAdjust,
+  onOpenTasksSheet,
+  taskProgressLabel = '0/50',
 }: ActualLiveHeaderProps) {
   const topThreeAvatars = viewerAvatars.slice(0, 3);
-  const totalBoxes =
-    room.roomType === 'multi_guest' || room.roomType === 'video' || room.roomType === 'camera'
-      ? 1 + Math.max(1, room.maxSeats)
-      : room.maxSeats;
 
   return (
-    <header className="relative z-40 shrink-0 px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex flex-col gap-1.5 bg-gradient-to-b from-[#080217]/75 via-[#080217]/38 to-transparent">
+    <header className="relative z-40 shrink-0 px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex flex-col gap-1.5 bg-gradient-to-b from-[#160738]/28 via-[#160738]/8 to-transparent">
       {/* Row 1: Host Capsule (Left) + Network / Fullscreen / Minimize / Close (Right) */}
       <div className="flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1.5 min-w-0 max-w-[65%] bg-black/32 backdrop-blur-sm border border-white/10 rounded-full pl-1 pr-1.5 py-0.5">
+        <div className="flex items-center gap-1.5 min-w-0 max-w-[65%] bg-[#12052E]/62 border border-white/12 rounded-full pl-1 pr-1.5 py-0.5">
           <button
             type="button"
             onClick={onOpenHostProfile}
@@ -106,6 +106,7 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
               <img
                 src={room.hostAvatar || '/hiraya-emblem.svg'}
                 alt={room.hostName}
+                data-avatar-uid={room.hostUid}
                 className={`w-7.5 h-7.5 rounded-xl object-cover border transition-colors ${
                   isHostSpeaking ? 'border-[#34D399]' : 'border-white/30'
                 }`}
@@ -212,30 +213,38 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
         </div>
       </div>
 
-      {/* Row 2: Room Category/Rank & Seat Pills (Left) + Viewer Avatars & Count Circle (Right) */}
+      {/* Row 2: Ranking Pill, Daily Task Star Pill, Category Pill (Left) + Viewer Avatars & Count Circle (Right) */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={onOpenRankingSheet ?? onOpenRoomSettings}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/30 hover:bg-black/45 border border-white/10 text-[10.5px] font-medium text-white/95 whitespace-nowrap cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/32 hover:bg-black/48 border border-white/12 text-[10.5px] font-semibold text-white/95 whitespace-nowrap cursor-pointer shrink-0"
           >
-            <Home size={11} className="text-[#FBBF24] shrink-0" />
-            <span className="truncate max-w-[100px]">
-              {room.category || 'Live Room'}
-            </span>
+            <Flame size={11} className="text-[#F59E0B] shrink-0" />
+            <span>Hourly Rank</span>
+            <ChevronRight size={10} className="text-white/60 shrink-0" />
           </button>
+
+          {onOpenTasksSheet && (
+            <button
+              type="button"
+              onClick={onOpenTasksSheet}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/32 hover:bg-black/48 border border-white/12 text-[10.5px] font-semibold text-[#FEF3C7] whitespace-nowrap cursor-pointer shrink-0 tabular-nums"
+            >
+              <Star size={10.5} className="fill-[#FBBF24] text-[#FBBF24] shrink-0" />
+              <span>{taskProgressLabel}</span>
+            </button>
+          )}
 
           <button
             type="button"
-            onClick={onOpenSeatAdjust ?? onOpenRoomSettings}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/30 hover:bg-black/45 border border-white/10 text-[10.5px] font-medium text-white/95 whitespace-nowrap cursor-pointer shrink-0"
+            onClick={onOpenRoomSettings ?? onOpenRankingSheet}
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/26 hover:bg-black/42 border border-white/10 text-[10px] font-medium text-white/85 whitespace-nowrap cursor-pointer shrink-0"
           >
-            <Crown size={11} className="text-[#FBBF24] shrink-0" />
-            <span className="tabular-nums">
-              {room.roomType === 'voice'
-                ? `${occupiedSeatsCount}/${room.maxSeats} Mic`
-                : `${totalBoxes} Seats`}
+            <Home size={10} className="text-[#FBBF24] shrink-0" />
+            <span className="truncate max-w-[90px]">
+              {room.category || 'Live Room'}
             </span>
           </button>
         </div>
@@ -254,6 +263,7 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
                   key={v.uid}
                   src={v.avatarUrl || '/hiraya-emblem.svg'}
                   alt={v.displayName}
+                  data-avatar-uid={v.uid}
                   style={{ zIndex: 3 - idx }}
                   className="w-6 h-6 rounded-full object-cover border border-white/75 bg-[#1C0842]"
                 />

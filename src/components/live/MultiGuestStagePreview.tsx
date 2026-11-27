@@ -4,6 +4,7 @@ import {
   Mic,
   MicOff,
   RefreshCw,
+  Sofa,
   SwitchCamera,
   Video,
   VideoOff,
@@ -206,51 +207,28 @@ export function GlassHeartPlusIcon({
   size?: number;
   locked?: boolean;
 }) {
+  const iconSize = Math.max(18, Math.round(size * 0.5));
+
+  if (locked) {
+    return (
+      <Lock
+        size={Math.max(15, Math.round(size * 0.42))}
+        strokeWidth={1.75}
+        className="text-[#FDA4AF]/75 select-none pointer-events-none"
+      />
+    );
+  }
+
   return (
-    <div
-      className="relative inline-flex items-center justify-center select-none pointer-events-none"
-      style={{ width: size, height: size }}
-    >
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 48 48"
-        fill="none"
-        aria-hidden="true"
-        className="w-full h-full drop-shadow-[0_2px_8px_rgba(0,0,0,0.22)]"
-      >
-        <path
-          d="M24 41.5C23.4 41.5 22.8 41.3 22.3 40.9C15.6 35.7 5.5 27.6 5.5 17.4C5.5 11.2 10.3 6.5 16.3 6.5C19.7 6.5 22.5 8.1 24 10.4C25.5 8.1 28.3 6.5 31.7 6.5C37.7 6.5 42.5 11.2 42.5 17.4C42.5 27.6 32.4 35.7 25.7 40.9C25.2 41.3 24.6 41.5 24 41.5Z"
-          fill={locked ? 'rgba(58, 12, 24, 0.55)' : 'rgba(255, 255, 255, 0.16)'}
-          stroke={locked ? 'rgba(253, 164, 175, 0.45)' : 'rgba(255, 255, 255, 0.24)'}
-          strokeWidth="1.5"
-        />
-      </svg>
-      {locked ? (
-        <Lock
-          size={Math.max(11, Math.round(size * 0.34))}
-          className="absolute text-[#FDA4AF]"
-        />
-      ) : (
-        <svg
-          width={Math.max(12, Math.round(size * 0.38))}
-          height={Math.max(12, Math.round(size * 0.38))}
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-          className="absolute"
-        >
-          <path
-            d="M12 5V19M5 12H19"
-            stroke="rgba(255,255,255,0.82)"
-            strokeWidth="2.3"
-            strokeLinecap="round"
-          />
-        </svg>
-      )}
-    </div>
+    <Sofa
+      size={iconSize}
+      strokeWidth={1.65}
+      className="text-white/75 select-none pointer-events-none"
+    />
   );
 }
+
+export const GlassSeatPlusIcon = GlassHeartPlusIcon;
 
 interface MultiGuestStagePreviewProps {
   myAccount: UserAccount;
@@ -316,14 +294,8 @@ export function MultiGuestStagePreview({
   const renderHostTile = () => (
     <div
       key="host-box"
-      className={`${layout.hostClass} relative overflow-hidden bg-[#10183A]/45 border border-white/85 min-w-0 min-h-0 w-full h-full`}
+      className={`${layout.hostClass} relative overflow-hidden bg-[#160738]/14 border border-white/80 min-w-0 min-h-0 w-full h-full`}
     >
-      {/* Crisp Stage Backdrop When Off-Cam */}
-      {(!previewCamOn || Boolean(previewError)) && (
-        <div className={`absolute inset-0 opacity-45 ${backdropGradient}`}>
-          <div className="absolute inset-0 bg-[#0D0322]/35 pointer-events-none" />
-        </div>
-      )}
 
       {previewCamOn && !previewError ? (
         <div className="relative z-10 w-full h-full">
@@ -452,7 +424,7 @@ export function MultiGuestStagePreview({
             ? `Seat ${slotIdx + 1}: ${guest.displayName}`
             : `Seat ${slotIdx + 1}`
         }
-        className="relative overflow-hidden flex items-center justify-center p-1 cursor-pointer active:scale-[0.98] min-w-0 min-h-0 w-full h-full bg-[#10183A]/32 hover:bg-[#1A2454]/45 border-r border-b border-white/15"
+        className="relative overflow-hidden flex items-center justify-center p-1 cursor-pointer active:scale-[0.98] transition-transform duration-75 min-w-0 min-h-0 w-full h-full bg-[#160738]/12 hover:bg-[#240B56]/24 border-r border-b border-white/14"
       >
         {guest ? (
           <>
@@ -524,7 +496,7 @@ export function MultiGuestStagePreview({
                   height: `min(100cqh, 48dvh, calc(100cqw / (${layout.visualRatio})))`,
                 }
         }
-        className={`relative overflow-hidden bg-[#0D1330]/30 border-t border-l border-white/15 grid ${layout.gridClass}`}
+        className={`relative overflow-hidden bg-[#160736]/20 border-t border-l border-white/14 grid ${layout.gridClass}`}
       >
         {renderHostTile()}
         {Array.from({ length: safeGuestCount }, (_, slotIdx) =>

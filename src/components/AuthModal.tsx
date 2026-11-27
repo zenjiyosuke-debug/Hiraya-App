@@ -84,11 +84,13 @@ export function AuthFormContent({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const firebaseConfigured = isFirebaseClientConfigured();
 
-  useEffect(() => {
+  const [prevInitialTab, setPrevInitialTab] = useState<AuthModalTab>(initialTab);
+  if (prevInitialTab !== initialTab) {
+    setPrevInitialTab(initialTab);
     setTab(initialTab);
     setErrorMsg(null);
     setInfoMsg(null);
-  }, [initialTab]);
+  }
 
   // Debounced username uniqueness check
   useEffect(() => {

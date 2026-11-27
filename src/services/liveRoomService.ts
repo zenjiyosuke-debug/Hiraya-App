@@ -546,7 +546,8 @@ export async function respondLiveSeatRequest(params: {
 
   const rawAvatar = (params.request.avatarUrl || '').trim();
   const safeAvatar =
-    rawAvatar.startsWith('https://') || rawAvatar.startsWith('data:image/')
+    (rawAvatar.startsWith('https://') && rawAvatar.length > 8) ||
+    (rawAvatar.startsWith('data:image/') && rawAvatar.length >= 22)
       ? rawAvatar.slice(0, 65536)
       : '';
   const safeUsername =
@@ -581,14 +582,34 @@ export async function respondLiveSeatRequest(params: {
   };
 
   const seatRef = doc(db, 'liveRooms', params.roomId, 'seats', String(targetSeat));
-  try {
-    await setDoc(seatRef, {
-      ...baseSeatPayload,
-      networkStatus: 'stable',
+  const assignSeatTx = (includeNetworkStatus: boolean) =>
+    runTransaction(db, async (tx) => {
+      const existingSnap = await tx.get(seatRef);
+      if (existingSnap.exists()) {
+        const ownerUid = String(existingSnap.data().uid || '');
+        if (ownerUid && ownerUid !== params.request.uid) {
+          throw new Error('That guest seat was just taken by another member.');
+        }
+        tx.update(seatRef, {
+          isCameraOn: shouldEnableCam,
+          isMicOn: true,
+          updatedAt: serverTimestamp(),
+        });
+        return;
+      }
+      tx.set(
+        seatRef,
+        includeNetworkStatus
+          ? { ...baseSeatPayload, networkStatus: 'stable' }
+          : baseSeatPayload
+      );
     });
+
+  try {
+    await assignSeatTx(true);
   } catch (err) {
     if (isPermissionDeniedError(err)) {
-      await setDoc(seatRef, baseSeatPayload);
+      await assignSeatTx(false);
     } else {
       throw err;
     }
@@ -1011,7 +1032,23 @@ export async function claimFirstAvailableSeat(
     return await runClaimTx(true);
   } catch (err) {
     if (isPermissionDeniedError(err)) {
-      return await runClaimTx(false);
+      try {
+        return await runClaimTx(false);
+      } catch (retryErr) {
+        if (isPermissionDeniedError(retryErr)) {
+          const userSnap = await getDoc(doc(db, 'users', account.uid)).catch(() => null);
+          const uData = userSnap?.data();
+          const role = String(uData?.familyRole || '');
+          const isAdminRole = ['Owner', 'Head Founder', 'Founder', 'Manager'].includes(role);
+          if (uData?.isMuted === true && !isAdminRole) {
+            throw new Error('Muted accounts cannot take a voice or camera seat.');
+          }
+          if (uData && uData.accountStatus !== 'approved' && !isAdminRole) {
+            throw new Error('Your member account must be approved before taking a seat.');
+          }
+        }
+        throw retryErr;
+      }
     }
     throw err;
   }
@@ -1029,37 +1066,13 @@ export async function claimLiveRoomSeat(
   }
 
   const seatRef = doc(db, 'liveRooms', roomId, 'seats', String(seatIndex));
+  const roomRef = doc(db, 'liveRooms', roomId);
   const path = `liveRooms/${roomId}/seats/${seatIndex}`;
-
-  const existing = await getDoc(seatRef);
-  let shouldCreateSeat = !existing.exists();
-  if (existing.exists()) {
-    const ownerUid = String(existing.data().uid || '');
-    if (ownerUid && ownerUid !== account.uid) {
-      throw new Error('That seat is already occupied by another member.');
-    }
-    try {
-      await updateDoc(seatRef, {
-        isCameraOn,
-        isMicOn,
-        updatedAt: serverTimestamp(),
-      });
-      return;
-    } catch (error) {
-      const recheck = await getDoc(seatRef).catch(() => null);
-      if (recheck && !recheck.exists()) {
-        shouldCreateSeat = true;
-      } else {
-        handleFirestoreError(error, OperationType.UPDATE, path);
-      }
-    }
-  }
-
-  if (!shouldCreateSeat) return;
 
   const rawAvatar = (account.profilePicture || '').trim();
   const safeAvatar =
-    rawAvatar.startsWith('https://') || rawAvatar.startsWith('data:image/')
+    (rawAvatar.startsWith('https://') && rawAvatar.length > 8) ||
+    (rawAvatar.startsWith('data:image/') && rawAvatar.length >= 22)
       ? rawAvatar.slice(0, 65536)
       : '';
   const safeUsername =
@@ -1073,48 +1086,121 @@ export async function claimLiveRoomSeat(
       ? (account.familyRole || '').trim().slice(0, 32)
       : 'Member';
 
-  const baseSeatPayload = {
-    roomId,
-    seatIndex,
-    uid: account.uid,
-    username: safeUsername,
-    displayName: safeDisplayName,
-    avatarUrl: safeAvatar,
-    bigoId: (account.bigoId || '').slice(0, 64),
-    familyRole: safeRole,
-    isCameraOn,
-    isMicOn,
-    joinedAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
+  const runSeatClaimTx = (includeNetworkStatus: boolean) =>
+    runTransaction(db, async (tx) => {
+      const [roomSnap, seatSnap] = await Promise.all([
+        tx.get(roomRef),
+        tx.get(seatRef),
+      ]);
+
+      if (!roomSnap.exists() || !roomSnap.data()?.isActive) {
+        throw new Error('This live room has ended.');
+      }
+
+      const roomData = roomSnap.data();
+      if (roomData.hostUid === account.uid) {
+        throw new Error(
+          'You are the Room Host — you already broadcast on the Host Stage above.'
+        );
+      }
+
+      const maxSeats = Math.max(0, Math.min(12, Number(roomData.maxSeats ?? 0)));
+      const lockedSeats = Array.isArray(roomData.lockedSeats)
+        ? roomData.lockedSeats.map((n: unknown) => Number(n))
+        : [];
+      if (seatIndex >= maxSeats || lockedSeats.includes(seatIndex)) {
+        throw new Error(
+          'This guest seat slot is no longer available or was locked by the host.'
+        );
+      }
+
+      if (seatSnap.exists()) {
+        const ownerUid = String(seatSnap.data()?.uid || '');
+        if (ownerUid && ownerUid !== account.uid) {
+          throw new Error('That seat is already occupied by another member.');
+        }
+        tx.update(seatRef, {
+          isCameraOn: Boolean(isCameraOn),
+          isMicOn: Boolean(isMicOn),
+          updatedAt: serverTimestamp(),
+        });
+        return;
+      }
+
+      const seatPayload: Record<string, unknown> = {
+        roomId,
+        seatIndex,
+        uid: account.uid,
+        username: safeUsername,
+        displayName: safeDisplayName,
+        avatarUrl: safeAvatar,
+        bigoId: (account.bigoId || '').slice(0, 64),
+        familyRole: safeRole,
+        isCameraOn: Boolean(isCameraOn),
+        isMicOn: Boolean(isMicOn),
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (includeNetworkStatus) {
+        seatPayload.networkStatus = 'stable';
+      }
+
+      tx.set(seatRef, seatPayload);
+    });
 
   try {
-    await setDoc(seatRef, {
-      ...baseSeatPayload,
-      networkStatus: 'stable',
-    });
+    await runSeatClaimTx(true);
   } catch (error) {
     if (isPermissionDeniedError(error)) {
       try {
-        await setDoc(seatRef, baseSeatPayload);
+        await runSeatClaimTx(false);
         return;
       } catch (retryError) {
-        const roomSnap = await getDoc(doc(db, 'liveRooms', roomId)).catch(() => null);
+        if (!isPermissionDeniedError(retryError)) {
+          throw retryError;
+        }
+        const [roomSnap, seatSnap, userSnap] = await Promise.all([
+          getDoc(roomRef).catch(() => null),
+          getDoc(seatRef).catch(() => null),
+          getDoc(doc(db, 'users', account.uid)).catch(() => null),
+        ]);
         if (!roomSnap?.exists() || !roomSnap.data()?.isActive) {
           throw new Error('This live room has ended.');
         }
         const rData = roomSnap.data();
+        if (rData?.hostUid === account.uid) {
+          throw new Error(
+            'You are the Room Host — you already broadcast on the Host Stage above.'
+          );
+        }
         const maxSeats = Math.max(0, Math.min(12, Number(rData?.maxSeats ?? 0)));
         const lockedSeats = Array.isArray(rData?.lockedSeats)
           ? rData.lockedSeats.map((n: unknown) => Number(n))
           : [];
         if (seatIndex >= maxSeats || lockedSeats.includes(seatIndex)) {
-          throw new Error('This guest seat slot is no longer available or was locked by the host.');
+          throw new Error(
+            'This guest seat slot is no longer available or was locked by the host.'
+          );
+        }
+        if (seatSnap?.exists()) {
+          const ownerUid = String(seatSnap.data()?.uid || '');
+          if (ownerUid && ownerUid !== account.uid) {
+            throw new Error('That seat is already occupied by another member.');
+          }
+        }
+        const uData = userSnap?.data();
+        const role = String(uData?.familyRole || '');
+        const isAdminRole = ['Owner', 'Head Founder', 'Founder', 'Manager'].includes(role);
+        if (uData?.isMuted === true && !isAdminRole) {
+          throw new Error('Muted accounts cannot take a voice or camera seat.');
+        }
+        if (uData && uData.accountStatus !== 'approved' && !isAdminRole) {
+          throw new Error('Your member account must be approved before taking a seat.');
         }
         handleFirestoreError(retryError, OperationType.CREATE, path);
       }
     }
-    handleFirestoreError(error, OperationType.CREATE, path);
+    throw error;
   }
 }
 

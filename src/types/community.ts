@@ -518,6 +518,7 @@ export interface UserMissionProgress {
   uid: string;
   missionId: string;
   progress: number;
+  rewardXp?: number;
   claimed: boolean;
   claimedAtIso?: string;
 }

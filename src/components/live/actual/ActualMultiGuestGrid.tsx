@@ -21,6 +21,8 @@ import {
 } from '../MultiGuestStagePreview';
 import { SeatBeansPill } from './BeanBadge';
 import { YouTubeCleanPlayer } from './YouTubeCleanPlayer';
+import { getMicFrameRingClass, getSeatBoxFrameClass } from './liveOverlaysTypes';
+import { AvatarFrameOrnament, SeatBoxFrameCorners } from './AvatarFrameOrnament';
 
 type VoiceLevel = 0 | 1 | 2 | 3;
 
@@ -93,6 +95,7 @@ interface ActualMultiGuestGridProps {
   onFlipHostCamera?: () => void;
   onHostInviteSlot?: (seatIndex: number) => void;
   onTapUserTile?: (uid: string) => void;
+  micFrameByUid?: Record<string, string>;
   activeYouTubeVideo?: LiveRoomYouTubeState | null;
   canControlYouTube?: boolean;
   onHostYouTubePlaybackChange?: (next: { isPlaying: boolean; positionSec: number }) => void;
@@ -124,6 +127,8 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   onKickSeat,
   onToggleLock,
   onHostInviteSlot,
+  onTapUserTile,
+  micFrameByUid = {},
   activeYouTubeVideo = null,
   canControlYouTube = false,
   onHostYouTubePlaybackChange,
@@ -185,11 +190,26 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   const tapTrackerRef = useRef<{ uid: string; at: number } | null>(null);
   const lastDoubleToggleAtRef = useRef<number>(0);
 
+  const singleTapTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     setZoomedUid(null);
     tapTrackerRef.current = null;
     lastDoubleToggleAtRef.current = 0;
+    if (singleTapTimerRef.current !== null) {
+      window.clearTimeout(singleTapTimerRef.current);
+      singleTapTimerRef.current = null;
+    }
   }, [room.id]);
+
+  useEffect(() => {
+    return () => {
+      if (singleTapTimerRef.current !== null) {
+        window.clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const effectiveZoomedState = useMemo(() => {
     if (!zoomedUid) return null;
@@ -243,13 +263,22 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
       const now = Date.now();
       if (!hasOpenCamera) {
         tapTrackerRef.current = null;
+        if (singleTapTimerRef.current !== null) {
+          window.clearTimeout(singleTapTimerRef.current);
+          singleTapTimerRef.current = null;
+        }
         if (zoomedUid === uid) {
           setZoomedUid(null);
         }
+        onTapUserTile?.(uid);
         return;
       }
 
       if (fromNativeDblClick) {
+        if (singleTapTimerRef.current !== null) {
+          window.clearTimeout(singleTapTimerRef.current);
+          singleTapTimerRef.current = null;
+        }
         if (now - lastDoubleToggleAtRef.current < 180) return;
         lastDoubleToggleAtRef.current = now;
         tapTrackerRef.current = null;
@@ -258,8 +287,12 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
       }
 
       const prev = tapTrackerRef.current;
-      if (prev && prev.uid === uid && now - prev.at <= 420) {
+      if (prev && prev.uid === uid && now - prev.at <= 320) {
         tapTrackerRef.current = null;
+        if (singleTapTimerRef.current !== null) {
+          window.clearTimeout(singleTapTimerRef.current);
+          singleTapTimerRef.current = null;
+        }
         if (now - lastDoubleToggleAtRef.current < 180) return;
         lastDoubleToggleAtRef.current = now;
         setZoomedUid((curr) => (curr === uid ? null : uid));
@@ -267,8 +300,18 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
       }
 
       tapTrackerRef.current = { uid, at: now };
+      if (singleTapTimerRef.current !== null) {
+        window.clearTimeout(singleTapTimerRef.current);
+      }
+      singleTapTimerRef.current = window.setTimeout(() => {
+        singleTapTimerRef.current = null;
+        if (tapTrackerRef.current?.uid === uid) {
+          tapTrackerRef.current = null;
+          onTapUserTile?.(uid);
+        }
+      }, 240);
     },
-    [zoomedUid]
+    [zoomedUid, onTapUserTile]
   );
 
   const normalGridStyle = useMemo(
@@ -295,10 +338,14 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
     [isLandscape, isThreeSlot, layout.visualRatio]
   );
 
-  const renderHostTile = (isZoomedSelf: boolean, isStripCompact: boolean) => (
+  const renderHostTile = (isZoomedSelf: boolean, isStripCompact: boolean) => {
+    const hostFrameId = micFrameByUid[room.hostUid] ?? 'hiraya_wings';
+    const hostBoxFrame = getSeatBoxFrameClass(hostFrameId);
+    return (
     <div
       key="host-box"
       data-seat-slot-box="true"
+      data-stage-uid={room.hostUid}
       onClick={() =>
         handleUserTileDoubleTap(
           room.hostUid,
@@ -328,20 +375,17 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
       }}
       className={`${
         !isSpotlightActive ? layout.hostClass : ''
-      } relative overflow-hidden bg-[#10183A]/45 min-w-0 min-h-0 w-full h-full cursor-pointer select-none touch-manipulation [contain:layout_paint] ${
+      } relative overflow-hidden bg-[#160738]/14 min-w-0 min-h-0 w-full h-full cursor-pointer select-none touch-manipulation [contain:layout_paint] ${
         isHostSpeaking
           ? 'border-[1.5px] border-[#34D399]'
           : isZoomedSelf
             ? 'border-[1.5px] border-[#C084FC]'
-            : 'border-[1.5px] border-white/85'
+            : hostBoxFrame
+              ? `border-[1.5px] border-white/75 ${hostBoxFrame}`
+              : 'border-[1.5px] border-white/80'
       }`}
     >
-      {/* Soft Translucent Backdrop When Host Camera Is Off */}
-      {(!hostHasVideo || !hostVideoTrack) && (
-        <div className={`absolute inset-0 opacity-45 ${backdropGradient}`}>
-          <div className="absolute inset-0 bg-[#0D0322]/30 pointer-events-none" />
-        </div>
-      )}
+      <SeatBoxFrameCorners frameId={hostFrameId} compact={isStripCompact} />
 
       {hostHasVideo && hostVideoTrack ? (
         <div className="relative z-10 w-full h-full">
@@ -354,24 +398,26 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
         </div>
       ) : (
         <div className="relative z-10 w-full h-full flex items-center justify-center p-1">
-          <img
-            src={hostAvatar}
-            alt={room.hostName}
-            decoding="async"
-            className={`${
-              isStripCompact
-                ? 'w-7 h-7 sm:w-8 sm:h-8'
-                : (isThreeSlot && !isZoomedSelf) || (denseTile && !isSixBoxHero)
-                  ? 'w-9 h-9 sm:w-11 sm:h-11'
-                  : isSixBoxHero || !layout.compactTile
-                    ? 'w-14 h-14 sm:w-18 sm:h-18'
-                    : 'w-11 h-11 sm:w-13 sm:h-13'
-            } rounded-full object-cover ${
-              isHostSpeaking
-                ? 'ring-2 ring-[#34D399]'
-                : 'ring-1 ring-white/55'
-            }`}
-          />
+          <AvatarFrameOrnament frameId={hostFrameId} compact={isStripCompact}>
+            <img
+              src={hostAvatar}
+              alt={room.hostName}
+              decoding="async"
+              className={`${
+                isStripCompact
+                  ? 'w-7 h-7 sm:w-8 sm:h-8'
+                  : (isThreeSlot && !isZoomedSelf) || (denseTile && !isSixBoxHero)
+                    ? 'w-9 h-9 sm:w-11 sm:h-11'
+                    : isSixBoxHero || !layout.compactTile
+                      ? 'w-14 h-14 sm:w-18 sm:h-18'
+                      : 'w-11 h-11 sm:w-13 sm:h-13'
+              } rounded-full object-cover ${
+                isHostSpeaking
+                  ? 'ring-2 ring-[#34D399]'
+                  : getMicFrameRingClass(hostFrameId) || 'ring-1 ring-white/55'
+              }`}
+            />
+          </AvatarFrameOrnament>
         </div>
       )}
 
@@ -455,7 +501,8 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
         )}
       </div>
     </div>
-  );
+    );
+  };
 
   const renderGuestTile = (idx: number, isZoomedSelf: boolean, isStripCompact: boolean) => {
     const seat = seatByIndex.get(idx);
@@ -480,10 +527,13 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
 
     if (seat) {
       const seatAvatar = seat.avatarUrl || '/hiraya-emblem.svg';
+      const guestFrameId = micFrameByUid[seat.uid] ?? 'none';
+      const guestBoxFrame = getSeatBoxFrameClass(guestFrameId);
       return (
         <div
           key={`guest-slot-${idx}`}
           data-seat-slot-box="true"
+          data-stage-uid={seat.uid}
           onClick={() =>
             handleUserTileDoubleTap(
               seat.uid,
@@ -511,16 +561,19 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               );
             }
           }}
-          className={`relative overflow-hidden flex flex-col items-center justify-center p-1 cursor-pointer select-none touch-manipulation min-w-0 min-h-0 w-full h-full bg-[#10183A]/40 border-r border-b border-white/15 [contain:layout_paint] ${
+          className={`relative overflow-hidden flex flex-col items-center justify-center p-1 cursor-pointer select-none touch-manipulation min-w-0 min-h-0 w-full h-full bg-[#160738]/14 border-r border-b border-white/14 [contain:layout_paint] ${
             isSpeaking
               ? 'ring-1 ring-inset ring-[#34D399]/85'
               : isZoomedSelf
                 ? 'ring-1 ring-inset ring-[#C084FC]/85'
-                : isMe
-                  ? 'ring-1 ring-inset ring-[#F4D06F]/60'
-                  : ''
+                : guestBoxFrame
+                  ? guestBoxFrame
+                  : isMe
+                    ? 'ring-1 ring-inset ring-[#F4D06F]/60'
+                    : ''
           }`}
         >
+          <SeatBoxFrameCorners frameId={guestFrameId} compact={isStripCompact} />
           {isCamActive && videoTrack ? (
             <div className="absolute inset-0 z-0">
               <LiveTrackVideoSurface
@@ -531,8 +584,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               />
             </div>
           ) : (
-            <>
-              <div className="absolute inset-0 bg-[#10183A]/35 pointer-events-none" />
+            <AvatarFrameOrnament frameId={guestFrameId} compact={isStripCompact}>
               <img
                 src={seatAvatar}
                 alt={seat.displayName}
@@ -548,10 +600,10 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                 } ${
                   isSpeaking
                     ? 'ring-2 ring-[#34D399]/80'
-                    : 'ring-1 ring-white/50'
+                    : getMicFrameRingClass(guestFrameId) || 'ring-1 ring-white/50'
                 }`}
               />
-            </>
+            </AvatarFrameOrnament>
           )}
 
           {seatIsReconnecting && (
@@ -665,7 +717,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
       <div
         key={`guest-slot-${idx}`}
         data-seat-slot-box="true"
-        className="relative overflow-hidden flex flex-col items-center justify-center p-1 select-none min-w-0 min-h-0 w-full h-full bg-[#10183A]/30 hover:bg-[#1A2454]/45 border-r border-b border-white/15"
+        className="relative overflow-hidden flex flex-col items-center justify-center p-1 select-none min-w-0 min-h-0 w-full h-full bg-[#160738]/12 hover:bg-[#240B56]/24 border-r border-b border-white/14"
       >
         <span
           className={`absolute ${
@@ -710,7 +762,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                 ? `Invite to seat ${idx + 1}`
                 : `Seat ${idx + 1}`
           }
-          className="w-full h-full flex items-center justify-center cursor-pointer disabled:cursor-default active:scale-[0.97] transition-transform"
+          className="w-full h-full flex items-center justify-center cursor-pointer disabled:cursor-default active:scale-[0.97] transition-transform duration-75"
         >
           <GlassHeartPlusIcon
             locked={isLocked}
@@ -776,7 +828,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
           style={{
             gridTemplateColumns: `repeat(${stripCols}, minmax(0, 1fr))`,
           }}
-          className="w-full grid border-t border-l border-white/15 bg-[#0D1330]/30"
+          className="w-full grid border-t border-l border-white/14 bg-transparent"
         >
           {(hasYouTubeSpotlight || zoomedGlobalIdx !== 0) && (
             <div className="aspect-square min-h-[54px] max-h-[68px]">
@@ -813,7 +865,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
     >
       <div
         style={normalGridStyle}
-        className={`relative overflow-hidden bg-[#0D1330]/28 border-t border-l border-white/15 grid ${layout.gridClass} mx-auto ${
+        className={`relative overflow-hidden bg-transparent border-t border-l border-white/14 grid ${layout.gridClass} mx-auto ${
           isThreeSlot ? 'rounded-xl' : ''
         }`}
       >

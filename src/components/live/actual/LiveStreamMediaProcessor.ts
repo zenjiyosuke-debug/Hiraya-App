@@ -91,6 +91,37 @@ function parseFilterColorGain(filterCss: string): {
   };
 }
 
+export async function acquireCameraVideoTrack(
+  facingMode: 'user' | 'environment'
+): Promise<MediaStreamTrack> {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error('Camera capture is unavailable in this browser.');
+  }
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode,
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+        frameRate: { ideal: 30 },
+      },
+    });
+  } catch {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode },
+    });
+  }
+  const track = stream.getVideoTracks()[0];
+  if (!track) {
+    stream.getTracks().forEach((t) => t.stop());
+    throw new Error('No camera video track detected.');
+  }
+  return track;
+}
+
 export class LiveStreamMediaProcessor {
   private rawStream: MediaStream | null = null;
   private videoEl: VideoWithRVFC | null = null;
@@ -283,25 +314,8 @@ export class LiveStreamMediaProcessor {
   private async acquireRawCameraStream(
     facingMode: 'user' | 'environment'
   ): Promise<MediaStream> {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Camera capture is unavailable in this browser.');
-    }
-    try {
-      return await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode,
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-          frameRate: { ideal: 30 },
-        },
-      });
-    } catch {
-      return navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode },
-      });
-    }
+    const track = await acquireCameraVideoTrack(facingMode);
+    return new MediaStream([track]);
   }
 
   private releaseRawStream(): void {
@@ -368,10 +382,13 @@ export class LiveStreamMediaProcessor {
         const done = () => {
           if (settled) return;
           settled = true;
+          video.onloadedmetadata = null;
+          video.onloadeddata = null;
           resolve();
         };
         video.onloadedmetadata = done;
-        window.setTimeout(done, 300);
+        video.onloadeddata = done;
+        window.setTimeout(done, 120);
       });
     }
     await video.play().catch(() => {});

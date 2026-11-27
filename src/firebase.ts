@@ -202,7 +202,8 @@ export async function testConnection(): Promise<void> {
   } catch (error) {
     if (
       error instanceof Error &&
-      error.message.includes('the client is offline')
+      error.message.includes('the client is offline') &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false)
     ) {
       console.error('Please check your Firebase configuration.');
     }

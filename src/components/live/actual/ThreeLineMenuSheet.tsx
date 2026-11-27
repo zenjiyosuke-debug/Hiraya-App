@@ -176,6 +176,7 @@ interface ThreeLineMenuSheetProps {
   onToggleAmbientTrack: (id: LiveAmbientTrack['id']) => void;
   onOpenInviteModal: () => void;
   onOpenPkModal: () => void;
+  onOpenSelfControl?: () => void;
   onMinimize: () => void;
   liveTimer?: LiveTimerDisplayState | null;
   onStartTimer?: (durationSec: number, label: string) => void;
@@ -199,7 +200,24 @@ interface ThreeLineMenuSheetProps {
   onStopYouTubeVideo?: () => Promise<void> | void;
 }
 
-export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
+function resolveInitialMenuTab(
+  requested: ThreeLineMenuTab,
+  isHost: boolean,
+  hasYouTubeAccess: boolean
+): ThreeLineMenuTab {
+  if (requested === 'music' && !isHost) return 'hub';
+  if (requested === 'youtube' && !hasYouTubeAccess) return 'hub';
+  return requested;
+}
+
+export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet(
+  props: ThreeLineMenuSheetProps
+) {
+  if (!props.open) return null;
+  return <ThreeLineMenuSheetContent {...props} />;
+});
+
+function ThreeLineMenuSheetContent({
   open,
   initialTab = 'hub',
   room,
@@ -249,6 +267,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   onToggleAmbientTrack,
   onOpenInviteModal,
   onOpenPkModal,
+  onOpenSelfControl,
   onMinimize,
   liveTimer = null,
   onStartTimer,
@@ -271,7 +290,15 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   onSelectYouTubeVideo,
   onStopYouTubeVideo,
 }: ThreeLineMenuSheetProps) {
-  const [tab, setTab] = useState<ThreeLineMenuTab>(initialTab);
+  const hasYouTubeAccess = canControlYouTube ?? isHost;
+  const resolvedInitialTab = resolveInitialMenuTab(
+    initialTab,
+    isHost,
+    hasYouTubeAccess
+  );
+  const [tab, setTab] = useState<ThreeLineMenuTab>(resolvedInitialTab);
+  const [prevInitialTab, setPrevInitialTab] =
+    useState<ThreeLineMenuTab>(resolvedInitialTab);
   const [adminSearch, setAdminSearch] = useState('');
   const [bgCategory, setBgCategory] = useState<BackgroundCategoryId>('default');
   const [beautyCategory, setBeautyCategory] =
@@ -309,26 +336,15 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
   const musicFileInputRef = useRef<HTMLInputElement | null>(null);
   const youtubeInputRef = useRef<HTMLInputElement | null>(null);
   const youtubeAbortRef = useRef<AbortController | null>(null);
-  const hasYouTubeAccess = canControlYouTube ?? isHost;
 
-  useEffect(() => {
-    if (open) {
-      setTab(
-        initialTab === 'music' && !isHost
-          ? 'hub'
-          : initialTab === 'youtube' && !hasYouTubeAccess
-            ? 'hub'
-            : initialTab
-      );
-      setAdminSearch('');
-      setPendingShrinkPreset(null);
-      setDraftTitle(room.title);
-      setDraftCategory(room.category || 'Just Chatting');
-      setDraftAccessMode(room.accessMode === 'private' ? 'private' : 'public');
-      setSettingsMsg(null);
-      setYoutubeError(null);
-    }
-  }, [open, initialTab, isHost, hasYouTubeAccess, room.title, room.category, room.accessMode]);
+  if (prevInitialTab !== resolvedInitialTab) {
+    setPrevInitialTab(resolvedInitialTab);
+    setTab(resolvedInitialTab);
+    setAdminSearch('');
+    setPendingShrinkPreset(null);
+    setSettingsMsg(null);
+    setYoutubeError(null);
+  }
 
   useEffect(() => {
     if (open && tab === 'youtube' && hasYouTubeAccess) {
@@ -531,8 +547,6 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
     [studioSettings.stickerConfig, studioSettings.stickerBadge]
   );
 
-  if (!open) return null;
-
   const canBroadcastMedia = isHost || isSeatedGuest;
   const openSlotCount = Math.max(
     0,
@@ -714,22 +728,38 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
     live_info: 'Live Information',
   };
 
+  const isYouTubeFullScreen = tab === 'youtube';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="HIRAYA Live Menu"
       onClick={onClose}
-      className="fixed inset-0 z-[70] bg-black/58 flex items-end justify-center p-0 sm:p-3 animate-[fadeIn_160ms_ease-out]"
+      className={`fixed inset-0 z-[70] flex ${
+        isYouTubeFullScreen
+          ? 'bg-white items-stretch justify-stretch p-0'
+          : 'bg-black/55 items-end justify-center p-0 sm:p-3'
+      }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-[500px] rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-[#210A4D]/96 via-[#130530]/96 to-[#090218]/98 backdrop-blur-md border-t sm:border border-[#C084FC]/50 shadow-[0_-14px_40px_rgba(124,58,237,0.42)] overflow-hidden flex flex-col ${
-          tab === 'hub' ? 'max-h-[48vh]' : 'max-h-[56vh]'
-        }`}
+        className={
+          isYouTubeFullScreen
+            ? 'w-full h-[100dvh] max-h-[100dvh] max-w-none rounded-none bg-white text-[#1E103C] overflow-hidden flex flex-col'
+            : `w-full max-w-[500px] rounded-t-3xl sm:rounded-3xl bg-white text-[#1E103C] border-t sm:border border-[#EDE9FE] shadow-[0_-12px_36px_rgba(30,16,60,0.2)] overflow-hidden flex flex-col ${
+                tab === 'hub' ? 'max-h-[62vh]' : 'max-h-[72vh]'
+              }`
+        }
       >
-        {/* Compact Top Sheet Header */}
-        <div className="px-3.5 py-2 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+        {/* Top Sheet Header */}
+        <div
+          className={`px-4 border-b border-[#EDE9FE] flex items-center justify-between gap-2 shrink-0 bg-white ${
+            isYouTubeFullScreen
+              ? 'pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5'
+              : 'py-3'
+          }`}
+        >
           <div className="flex items-center gap-2 min-w-0">
             {tab !== 'hub' && (
               <button
@@ -739,12 +769,12 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   setPendingShrinkPreset(null);
                 }}
                 aria-label="Back to Live Menu"
-                className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-[#F5D0FE] flex items-center justify-center cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform duration-75"
               >
-                <ArrowLeft size={13} />
+                <ArrowLeft size={15} />
               </button>
             )}
-            <h3 className="text-[11.5px] font-extrabold text-[#FFF7D6] truncate">
+            <h3 className="text-[13.5px] font-extrabold text-[#1E103C] truncate">
               {titleByTab[tab]}
             </h3>
           </div>
@@ -753,38 +783,48 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
             type="button"
             onClick={onClose}
             aria-label="Close Live Menu"
-            className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-600 flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform duration-75"
           >
-            <X size={13} />
+            <X size={15} />
           </button>
         </div>
 
-        {/* Compact Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 no-scrollbar">
+        {/* Scrollable Body */}
+        <div
+          className={
+            isYouTubeFullScreen
+              ? 'flex-1 min-h-0 flex flex-col p-3.5 overflow-hidden bg-white'
+              : 'flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 no-scrollbar bg-white'
+          }
+        >
           {tab === 'hub' && (
-            <div className="space-y-2">
-              {/* Group 1: Audio & Stage */}
-              <div className="rounded-2xl bg-[#100428]/85 border border-[#7C3AED]/28 p-2 space-y-1.5">
-                <p className="px-1 text-[8.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
-                  Audio &amp; Stage
+            <div className="space-y-3.5">
+              {/* Group 1: Room Tools (circular lavender-purple icons matching video 00:04-00:10) */}
+              <div className="space-y-2">
+                <p className="px-0.5 text-[11px] font-extrabold text-[#1E103C]">
+                  Room Tools
                 </p>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-4 gap-y-3 gap-x-2">
                   <button
                     type="button"
                     disabled={!canBroadcastMedia}
                     onClick={onToggleMic}
-                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 transition-colors ${
-                      isMicEnabled && canBroadcastMedia
-                        ? 'bg-[#072B1C]/75 border-[#34D399]/50 text-[#6EE7B7]'
-                        : 'bg-[#170738] border-[#7C3AED]/40 text-white'
-                    }`}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-40 group"
                   >
-                    {isMicEnabled && canBroadcastMedia ? (
-                      <Mic size={14} />
-                    ) : (
-                      <MicOff size={14} className="text-[#FDA4AF]" />
-                    )}
-                    <span className="text-[9.5px] font-bold leading-tight">
+                    <span
+                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+                        isMicEnabled && canBroadcastMedia
+                          ? 'bg-[#7C3AED] text-white shadow-[0_4px_12px_rgba(124,58,237,0.28)]'
+                          : 'bg-[#F5F2FA] text-rose-500 border border-rose-200'
+                      }`}
+                    >
+                      {isMicEnabled && canBroadcastMedia ? (
+                        <Mic size={18} />
+                      ) : (
+                        <MicOff size={18} />
+                      )}
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
                       {isMicEnabled && canBroadcastMedia ? 'Mic On' : 'Mic Off'}
                     </span>
                   </button>
@@ -793,18 +833,22 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     type="button"
                     disabled={!canBroadcastMedia || !isCameraCapable}
                     onClick={onToggleCamera}
-                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 transition-colors ${
-                      isCameraEnabled && canBroadcastMedia
-                        ? 'bg-[#072B1C]/75 border-[#34D399]/50 text-[#6EE7B7]'
-                        : 'bg-[#170738] border-[#7C3AED]/40 text-white'
-                    }`}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-40 group"
                   >
-                    {isCameraEnabled && canBroadcastMedia ? (
-                      <Video size={14} />
-                    ) : (
-                      <VideoOff size={14} className="text-[#FDA4AF]" />
-                    )}
-                    <span className="text-[9.5px] font-bold leading-tight">
+                    <span
+                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+                        isCameraEnabled && canBroadcastMedia
+                          ? 'bg-[#7C3AED] text-white shadow-[0_4px_12px_rgba(124,58,237,0.28)]'
+                          : 'bg-[#F5F2FA] text-rose-500 border border-rose-200'
+                      }`}
+                    >
+                      {isCameraEnabled && canBroadcastMedia ? (
+                        <Video size={18} />
+                      ) : (
+                        <VideoOff size={18} />
+                      )}
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
                       {isCameraEnabled && canBroadcastMedia ? 'Cam On' : 'Cam Off'}
                     </span>
                   </button>
@@ -813,23 +857,31 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     type="button"
                     disabled={!canBroadcastMedia || !isCameraCapable || flippingCamera}
                     onClick={onFlipCamera}
-                    className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 transition-colors"
+                    className="flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-40 group"
                   >
-                    <SwitchCamera size={14} className="text-[#F4D06F]" />
-                    <span className="text-[9.5px] font-bold leading-tight">Flip Cam</span>
+                    <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                      <SwitchCamera size={18} />
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                      Flip Cam
+                    </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={onToggleSpeaker}
-                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                      isSpeakerMuted
-                        ? 'bg-[#360E20] border-[#F43F5E]/55 text-[#FDA4AF]'
-                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
-                    }`}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer group"
                   >
-                    {isSpeakerMuted ? <VolumeX size={14} /> : <Volume2 size={14} className="text-[#34D399]" />}
-                    <span className="text-[9.5px] font-bold leading-tight">
+                    <span
+                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+                        isSpeakerMuted
+                          ? 'bg-rose-50 text-rose-500 border border-rose-200'
+                          : 'bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9]'
+                      }`}
+                    >
+                      {isSpeakerMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
                       {isSpeakerMuted ? 'Muted' : 'Speaker'}
                     </span>
                   </button>
@@ -837,25 +889,35 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   <button
                     type="button"
                     onClick={() => setTab('guests')}
-                    className="relative py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+                    className="relative flex flex-col items-center gap-1.5 cursor-pointer group"
                   >
                     {isHost && seatRequests.length > 0 && (
-                      <span className="absolute top-1 right-1 min-w-[14px] h-3.5 px-1 rounded-full bg-[#EC4899] text-[8.5px] font-extrabold text-white flex items-center justify-center">
+                      <span className="absolute top-0 right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-[9px] font-extrabold text-white flex items-center justify-center z-10">
                         {seatRequests.length}
                       </span>
                     )}
-                    <Users size={14} className="text-[#C084FC]" />
-                    <span className="text-[9.5px] font-bold leading-tight">Guests</span>
+                    <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                      <Users size={18} />
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                      Guests
+                    </span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setTab('seats')}
-                    className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
-                  >
-                    <Grid2x2 size={14} className="text-[#F4D06F]" />
-                    <span className="text-[9.5px] font-bold leading-tight">Seat Adjust</span>
-                  </button>
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={() => setTab('seats')}
+                      className="flex flex-col items-center gap-1.5 cursor-pointer group"
+                    >
+                      <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                        <Grid2x2 size={18} />
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                        Seat Adjust
+                      </span>
+                    </button>
+                  )}
 
                   {isHost && (
                     <button
@@ -864,10 +926,14 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         onClose();
                         onOpenInviteModal();
                       }}
-                      className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+                      className="flex flex-col items-center gap-1.5 cursor-pointer group"
                     >
-                      <UserPlus size={14} className="text-[#34D399]" />
-                      <span className="text-[9.5px] font-bold leading-tight">Invite</span>
+                      <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                        <UserPlus size={18} />
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                        Invite
+                      </span>
                     </button>
                   )}
 
@@ -875,47 +941,77 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     <button
                       type="button"
                       onClick={() => setTab('make_admin')}
-                      className="relative py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#F4D06F]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+                      className="relative flex flex-col items-center gap-1.5 cursor-pointer group"
                     >
                       {(room.adminIds?.length ?? 0) > 0 && (
-                        <span className="absolute top-1 right-1 min-w-[14px] h-3.5 px-1 rounded-full bg-[#7C3AED] text-[8.5px] font-extrabold text-[#F4D06F] flex items-center justify-center">
+                        <span className="absolute top-0 right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-white flex items-center justify-center z-10">
                           {room.adminIds?.length}
                         </span>
                       )}
-                      <ShieldCheck size={14} className="text-[#F4D06F]" />
-                      <span className="text-[9.5px] font-bold leading-tight">Admin</span>
+                      <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                        <ShieldCheck size={18} />
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                        Admin
+                      </span>
+                    </button>
+                  )}
+
+                  {(isHost || isSeatedGuest) && onOpenSelfControl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenSelfControl();
+                      }}
+                      className="flex flex-col items-center gap-1.5 cursor-pointer group"
+                    >
+                      <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                        <Sparkles size={18} />
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                        Mic Frame
+                      </span>
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Group 2: Studio, Music & Tools */}
-              <div className="rounded-2xl bg-[#100428]/85 border border-[#7C3AED]/28 p-2 space-y-1.5">
-                <p className="px-1 text-[8.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
-                  Studio, Music &amp; Tools
+              <div className="h-px bg-[#F3EEFF]" />
+
+              {/* Group 2: Stage & Other Tools */}
+              <div className="space-y-2">
+                <p className="px-0.5 text-[11px] font-extrabold text-[#1E103C]">
+                  Other &amp; Stage Tools
                 </p>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-4 gap-y-3 gap-x-2">
                   {isHost && (
                     <button
                       type="button"
                       onClick={() => setTab('music')}
-                      className={`relative py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                        hasMusicPlaying
-                          ? 'bg-[#2C105B] border-[#E879F9]/70 text-white'
-                          : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
-                      }`}
+                      className="relative flex flex-col items-center gap-1.5 cursor-pointer group"
                     >
                       {hasMusicPlaying && (
                         <span
-                          className={`absolute top-1 right-1 w-2 h-2 rounded-full ${
+                          className={`absolute top-0.5 right-3 w-2.5 h-2.5 rounded-full ring-2 ring-white z-10 ${
                             phoneMusic?.isPlaying || activeMusicId
-                              ? 'bg-[#34D399] animate-pulse'
-                              : 'bg-[#FBBF24]'
+                              ? 'bg-emerald-500 animate-pulse'
+                              : 'bg-amber-400'
                           }`}
                         />
                       )}
-                      <Music size={14} className="text-[#E879F9]" />
-                      <span className="text-[9.5px] font-bold leading-tight">Music</span>
+                      <span
+                        className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+                          hasMusicPlaying
+                            ? 'bg-[#7C3AED] text-white'
+                            : 'bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9]'
+                        }`}
+                      >
+                        <Music size={18} />
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                        Music
+                      </span>
                     </button>
                   )}
 
@@ -923,27 +1019,37 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     <button
                       type="button"
                       onClick={() => setTab('youtube')}
-                      className={`relative py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                        activeYouTubeVideo
-                          ? 'bg-[#2C105B] border-[#FF4D4D]/75 text-white'
-                          : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
-                      }`}
+                      className="relative flex flex-col items-center gap-1.5 cursor-pointer group"
                     >
                       {activeYouTubeVideo && (
-                        <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#FF4D4D] animate-pulse" />
+                        <span className="absolute top-0.5 right-3 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white animate-pulse z-10" />
                       )}
-                      <Youtube size={14} className="text-[#FF4D4D]" />
-                      <span className="text-[9.5px] font-bold leading-tight">YouTube</span>
+                      <span
+                        className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+                          activeYouTubeVideo
+                            ? 'bg-rose-50 text-rose-600 border border-rose-200'
+                            : 'bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-rose-600'
+                        }`}
+                      >
+                        <Youtube size={18} />
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                        YouTube
+                      </span>
                     </button>
                   )}
 
                   <button
                     type="button"
                     onClick={() => setTab('background')}
-                    className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+                    className="flex flex-col items-center gap-1.5 cursor-pointer group"
                   >
-                    <ImageIcon size={14} className="text-[#A78BFA]" />
-                    <span className="text-[9.5px] font-bold leading-tight">Backdrop</span>
+                    <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                      <ImageIcon size={18} />
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                      Backdrop
+                    </span>
                   </button>
 
                   <button
@@ -951,65 +1057,89 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     disabled={!isCameraCapable}
                     title={!isCameraCapable ? 'Available in camera live rooms' : 'Beauty & Filter'}
                     onClick={() => setTab('filter')}
-                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 transition-colors ${
-                      beautyConfig.enabled && isCameraCapable
-                        ? 'bg-[#2C105B] border-[#F4D06F]/55 text-white'
-                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
-                    }`}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-40 group"
                   >
-                    <Sparkles size={14} className="text-[#F4D06F]" />
-                    <span className="text-[9.5px] font-bold leading-tight">Filter</span>
+                    <span
+                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+                        beautyConfig.enabled && isCameraCapable
+                          ? 'bg-[#7C3AED] text-white'
+                          : 'bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9]'
+                      }`}
+                    >
+                      <Sparkles size={18} />
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                      Filter
+                    </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setTab('effects')}
-                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                      effectConfig.enabled && effectConfig.id !== 'none'
-                        ? 'bg-[#2C105B] border-[#E879F9]/60 text-white'
-                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
-                    }`}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer group"
                   >
-                    <Wand2 size={14} className="text-[#E879F9]" />
-                    <span className="text-[9.5px] font-bold leading-tight">Effects</span>
+                    <span
+                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+                        effectConfig.enabled && effectConfig.id !== 'none'
+                          ? 'bg-[#7C3AED] text-white'
+                          : 'bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9]'
+                      }`}
+                    >
+                      <Wand2 size={18} />
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                      Effects
+                    </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setTab('sticker')}
-                    className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                      stickerConfig.enabled && stickerConfig.id
-                        ? 'bg-[#2C105B] border-[#F472B6]/60 text-white'
-                        : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
-                    }`}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer group"
                   >
-                    <Sticker size={14} className="text-[#F472B6]" />
-                    <span className="text-[9.5px] font-bold leading-tight">Sticker</span>
+                    <span
+                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+                        stickerConfig.enabled && stickerConfig.id
+                          ? 'bg-[#7C3AED] text-white'
+                          : 'bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9]'
+                      }`}
+                    >
+                      <Sticker size={18} />
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                      Sticker
+                    </span>
                   </button>
 
                   {isHost && (
                     <button
                       type="button"
                       onClick={() => setTab('timer')}
-                      className={`relative py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                        liveTimer
-                          ? 'bg-[#2C105B] border-[#F4D06F]/65 text-white'
-                          : 'bg-[#170738] hover:bg-[#240B56] border-[#7C3AED]/40 text-white'
-                      }`}
+                      className="relative flex flex-col items-center gap-1.5 cursor-pointer group"
                     >
                       {liveTimer && (
                         <span
-                          className={`absolute top-1 right-1 w-2 h-2 rounded-full ${
+                          className={`absolute top-0.5 right-3 w-2.5 h-2.5 rounded-full ring-2 ring-white z-10 ${
                             liveTimer.status === 'running'
-                              ? 'bg-[#34D399] animate-pulse'
+                              ? 'bg-emerald-500 animate-pulse'
                               : liveTimer.status === 'paused'
-                                ? 'bg-[#FBBF24]'
-                                : 'bg-[#FB7185]'
+                                ? 'bg-amber-400'
+                                : 'bg-rose-500'
                           }`}
                         />
                       )}
-                      <Timer size={14} className="text-[#F4D06F]" />
-                      <span className="text-[9.5px] font-bold leading-tight">Timer</span>
+                      <span
+                        className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+                          liveTimer
+                            ? 'bg-[#7C3AED] text-white'
+                            : 'bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9]'
+                        }`}
+                      >
+                        <Timer size={18} />
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                        Timer
+                      </span>
                     </button>
                   )}
 
@@ -1020,77 +1150,98 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         onClose();
                         onOpenPkModal();
                       }}
-                      className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+                      className="flex flex-col items-center gap-1.5 cursor-pointer group"
                     >
-                      <Swords size={14} className="text-[#F4D06F]" />
-                      <span className="text-[9.5px] font-bold leading-tight">PK Battle</span>
+                      <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                        <Swords size={18} />
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                        PK Battle
+                      </span>
                     </button>
                   )}
 
                   <button
                     type="button"
                     onClick={() => void handleCopyShareLink()}
-                    className="py-1.5 px-1 rounded-xl bg-[#170738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+                    className="flex flex-col items-center gap-1.5 cursor-pointer group"
                   >
-                    {copiedLink ? (
-                      <Check size={14} className="text-[#34D399]" />
-                    ) : (
-                      <Share2 size={14} className="text-[#38BDF8]" />
-                    )}
-                    <span className="text-[9.5px] font-bold leading-tight">
+                    <span
+                      className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+                        copiedLink
+                          ? 'bg-emerald-50 text-emerald-600'
+                          : 'bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9]'
+                      }`}
+                    >
+                      {copiedLink ? <Check size={18} /> : <Share2 size={18} />}
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
                       {copiedLink ? 'Copied' : 'Share'}
                     </span>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('settings')}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer group"
+                  >
+                    <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                      <Settings size={18} />
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                      Settings
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('multi_guest')}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer group"
+                  >
+                    <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                      <Crown size={18} />
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                      Stage
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('live_info')}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer group"
+                  >
+                    <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                      <Info size={18} />
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                      Info
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onMinimize();
+                    }}
+                    className="flex flex-col items-center gap-1.5 cursor-pointer group"
+                  >
+                    <span className="w-11 h-11 rounded-full bg-[#F5F2FA] group-hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center transition-colors">
+                      <Minimize2 size={18} />
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#1E103C] leading-tight">
+                      Minimize
+                    </span>
+                  </button>
                 </div>
-              </div>
-
-              {/* Group 3: Room Settings & View */}
-              <div className="grid grid-cols-4 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setTab('settings')}
-                  className="py-1.5 px-1 rounded-xl bg-[#100428]/90 hover:bg-[#240B56] border border-[#7C3AED]/35 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
-                >
-                  <Settings size={14} className="text-[#C4B5FD]" />
-                  <span className="text-[9.5px] font-bold leading-tight">Settings</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTab('multi_guest')}
-                  className="py-1.5 px-1 rounded-xl bg-[#100428]/90 hover:bg-[#240B56] border border-[#7C3AED]/35 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
-                >
-                  <Crown size={14} className="text-[#F4D06F]" />
-                  <span className="text-[9.5px] font-bold leading-tight">Stage</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTab('live_info')}
-                  className="py-1.5 px-1 rounded-xl bg-[#100428]/90 hover:bg-[#240B56] border border-[#7C3AED]/35 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
-                >
-                  <Info size={14} className="text-[#93C5FD]" />
-                  <span className="text-[9.5px] font-bold leading-tight">Info</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onMinimize();
-                  }}
-                  className="py-1.5 px-1 rounded-xl bg-[#100428]/90 hover:bg-[#240B56] border border-[#7C3AED]/35 text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
-                >
-                  <Minimize2 size={14} className="text-[#F4D06F]" />
-                  <span className="text-[9.5px] font-bold leading-tight">Minimize</span>
-                </button>
               </div>
             </div>
           )}
 
           {/* SUB-PANEL: PHONE MUSIC PLAYER + ROOM BGM (HOST ONLY) */}
           {tab === 'music' && (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               <input
                 ref={musicFileInputRef}
                 type="file"
@@ -1111,268 +1262,268 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   <button
                     type="button"
                     onClick={() => musicFileInputRef.current?.click()}
-                    className="w-full h-9 rounded-xl bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#EC4899] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_6px_18px_rgba(168,85,247,0.35)]"
+                    className="w-full h-10 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_6px_18px_rgba(124,58,237,0.28)]"
                   >
                     <Upload size={14} />
                     <span>Add &amp; Save Music from Phone</span>
                   </button>
 
-              {phoneMusic?.activeTrackId && (
-                <div className="rounded-2xl bg-[#18073B] border border-[#E879F9]/55 p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div
-                        className={`w-8 h-8 rounded-full bg-gradient-to-br from-[#2E1065] to-[#0A031C] border border-[#F4D06F]/60 flex items-center justify-center shrink-0 ${
-                          phoneMusic.isPlaying ? 'animate-[spin_3.2s_linear_infinite]' : ''
-                        }`}
-                      >
-                        <Disc3 size={16} className="text-[#F4D06F]" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-[#FFF7D6] truncate">
-                          {phoneMusic.activeTitle}
-                        </p>
-                        <p className="text-[9.5px] font-semibold text-[#6EE7B7]">
-                          {phoneMusic.isPlaying ? 'Playing live in room' : 'Paused'}
-                        </p>
-                      </div>
-                    </div>
+                  {phoneMusic?.activeTrackId && (
+                    <div className="rounded-2xl bg-[#FAF8FE] border border-[#DDD6FE] p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div
+                            className={`w-9 h-9 rounded-full bg-[#EDE9FE] border border-[#C084FC] flex items-center justify-center shrink-0 ${
+                              phoneMusic.isPlaying ? 'animate-[spin_3.2s_linear_infinite]' : ''
+                            }`}
+                          >
+                            <Disc3 size={17} className="text-[#6D28D9]" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-[#1E103C] truncate">
+                              {phoneMusic.activeTitle}
+                            </p>
+                            <p className="text-[10px] font-semibold text-emerald-600">
+                              {phoneMusic.isPlaying ? 'Playing live in room' : 'Paused'}
+                            </p>
+                          </div>
+                        </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onStopPhoneMusic?.()}
-                      aria-label="Stop music"
-                      className="px-2 py-1 rounded-lg bg-[#3A0C18] border border-[#F43F5E]/40 text-[10px] font-bold text-[#FDA4AF] cursor-pointer shrink-0"
-                    >
-                      Stop
-                    </button>
-                  </div>
-
-                  {/* Progress Seek Bar */}
-                  <div className="space-y-1">
-                    <input
-                      type="range"
-                      min={0}
-                      max={Math.max(1, Math.floor(phoneMusic.durationSec || 1))}
-                      value={Math.min(
-                        Math.max(0, Math.floor(phoneMusic.currentTimeSec)),
-                        Math.max(1, Math.floor(phoneMusic.durationSec || 1))
-                      )}
-                      onChange={(e) => onSeekPhoneMusic?.(Number(e.target.value))}
-                      aria-label="Seek music progress"
-                      className="w-full accent-[#E879F9] cursor-pointer h-1.5"
-                    />
-                    <div className="flex items-center justify-between text-[9.5px] font-bold text-[#C4B5FD] tabular-nums">
-                      <span>{formatTrackTime(phoneMusic.currentTimeSec)}</span>
-                      <span>
-                        {phoneMusic.durationSec > 0
-                          ? formatTrackTime(phoneMusic.durationSec)
-                          : '--:--'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Transport Controls */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onPrevPhoneMusicTrack?.()}
-                        aria-label="Previous song"
-                        className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-                      >
-                        <SkipBack size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onTogglePhoneMusicPlayPause?.()}
-                        aria-label={phoneMusic.isPlaying ? 'Pause music' : 'Play music'}
-                        className="w-9 h-9 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white flex items-center justify-center cursor-pointer shadow-md"
-                      >
-                        {phoneMusic.isPlaying ? <Pause size={15} /> : <Play size={15} />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onNextPhoneMusicTrack?.()}
-                        aria-label="Next song"
-                        className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-                      >
-                        <SkipForward size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onTogglePhoneMusicLoop?.()}
-                        aria-label="Toggle loop"
-                        className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer ${
-                          phoneMusic.loop
-                            ? 'bg-[#7C3AED]/55 border-[#F4D06F]/70 text-[#F4D06F]'
-                            : 'bg-white/10 border-transparent text-[#C4B5FD]'
-                        }`}
-                      >
-                        <Repeat size={13} />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 min-w-[96px] max-w-[120px]">
-                      <Volume2 size={13} className="text-[#C4B5FD] shrink-0" />
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={Math.round((phoneMusic.volume ?? 0.85) * 100)}
-                        onChange={(e) =>
-                          onChangePhoneMusicVolume?.(Number(e.target.value) / 100)
-                        }
-                        aria-label="Music volume"
-                        className="w-full accent-[#F4D06F] cursor-pointer h-1.5"
-                      />
-                    </div>
-                  </div>
-
-                  {(isHost || canBroadcastMedia) && onTogglePhoneMusicMonitor && (
-                    <button
-                      type="button"
-                      onClick={onTogglePhoneMusicMonitor}
-                      className={`w-full py-1.5 px-2.5 rounded-xl border text-[10px] font-bold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                        phoneMusic.localMonitorMuted
-                          ? 'bg-[#2E1065]/80 border-[#F4D06F]/55 text-[#F4D06F]'
-                          : 'bg-[#12052C]/85 border-white/12 text-[#DDD6FE]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        {phoneMusic.localMonitorMuted ? (
-                          <VolumeX size={12} className="shrink-0 text-[#F4D06F]" />
-                        ) : (
-                          <Volume2 size={12} className="shrink-0 text-[#6EE7B7]" />
-                        )}
-                        <span className="truncate">
-                          {phoneMusic.localMonitorMuted
-                            ? 'Phone Speaker: Muted (Room still hears music)'
-                            : 'Phone Speaker: On (Earphones avoid mic echo)'}
-                        </span>
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded-md bg-white/10 text-[9px] font-extrabold shrink-0">
-                        {phoneMusic.localMonitorMuted ? 'OFF' : 'ON'}
-                      </span>
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Picked Phone Songs Queue (Saved across live modes) */}
-              {phoneMusic && phoneMusic.tracks.length > 0 && (
-                <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/40 p-2 space-y-1 max-h-32 overflow-y-auto">
-                  <div className="flex items-center justify-between px-1">
-                    <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#C4B5FD]">
-                      Saved Songs ({phoneMusic.tracks.length})
-                    </p>
-                    <span className="text-[8.5px] font-semibold text-[#6EE7B7]">
-                      Saved for next live
-                    </span>
-                  </div>
-                  {phoneMusic.tracks.map((tr) => {
-                    const isActive = phoneMusic.activeTrackId === tr.id;
-                    return (
-                      <div
-                        key={tr.id}
-                        className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl border ${
-                          isActive
-                            ? 'bg-[#2B1059] border-[#E879F9]/60 text-white'
-                            : 'bg-[#140631] border-white/8 text-[#DDD6FE]'
-                        }`}
-                      >
                         <button
                           type="button"
-                          onClick={() => onPlayPhoneMusicTrack?.(tr.id)}
-                          className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
+                          onClick={() => onStopPhoneMusic?.()}
+                          aria-label="Stop music"
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-600 cursor-pointer shrink-0"
                         >
-                          <Music
-                            size={12}
-                            className={isActive ? 'text-[#F4D06F] shrink-0' : 'text-[#C4B5FD] shrink-0'}
-                          />
-                          <span className="text-[11px] font-bold truncate">
-                            {tr.title}
-                          </span>
-                          {tr.durationSec > 0 && (
-                            <span className="text-[9.5px] text-[#C4B5FD] tabular-nums ml-auto shrink-0">
-                              {formatTrackTime(tr.durationSec)}
-                            </span>
+                          Stop
+                        </button>
+                      </div>
+
+                      {/* Progress Seek Bar */}
+                      <div className="space-y-1">
+                        <input
+                          type="range"
+                          min={0}
+                          max={Math.max(1, Math.floor(phoneMusic.durationSec || 1))}
+                          value={Math.min(
+                            Math.max(0, Math.floor(phoneMusic.currentTimeSec)),
+                            Math.max(1, Math.floor(phoneMusic.durationSec || 1))
                           )}
-                        </button>
+                          onChange={(e) => onSeekPhoneMusic?.(Number(e.target.value))}
+                          aria-label="Seek music progress"
+                          className="w-full accent-[#7C3AED] cursor-pointer h-1.5"
+                        />
+                        <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 tabular-nums">
+                          <span>{formatTrackTime(phoneMusic.currentTimeSec)}</span>
+                          <span>
+                            {phoneMusic.durationSec > 0
+                              ? formatTrackTime(phoneMusic.durationSec)
+                              : '--:--'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Transport Controls */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onPrevPhoneMusicTrack?.()}
+                            aria-label="Previous song"
+                            className="w-8 h-8 rounded-full bg-white border border-[#EDE9FE] hover:bg-[#EDE9FE] text-[#1E103C] flex items-center justify-center cursor-pointer"
+                          >
+                            <SkipBack size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onTogglePhoneMusicPlayPause?.()}
+                            aria-label={phoneMusic.isPlaying ? 'Pause music' : 'Play music'}
+                            className="w-9 h-9 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white flex items-center justify-center cursor-pointer shadow-md"
+                          >
+                            {phoneMusic.isPlaying ? <Pause size={15} /> : <Play size={15} />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onNextPhoneMusicTrack?.()}
+                            aria-label="Next song"
+                            className="w-8 h-8 rounded-full bg-white border border-[#EDE9FE] hover:bg-[#EDE9FE] text-[#1E103C] flex items-center justify-center cursor-pointer"
+                          >
+                            <SkipForward size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onTogglePhoneMusicLoop?.()}
+                            aria-label="Toggle loop"
+                            className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer ${
+                              phoneMusic.loop
+                                ? 'bg-[#EDE9FE] border-[#7C3AED] text-[#6D28D9]'
+                                : 'bg-white border-[#EDE9FE] text-slate-400'
+                            }`}
+                          >
+                            <Repeat size={13} />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 min-w-[96px] max-w-[120px]">
+                          <Volume2 size={13} className="text-[#6D28D9] shrink-0" />
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={Math.round((phoneMusic.volume ?? 0.85) * 100)}
+                            onChange={(e) =>
+                              onChangePhoneMusicVolume?.(Number(e.target.value) / 100)
+                            }
+                            aria-label="Music volume"
+                            className="w-full accent-[#7C3AED] cursor-pointer h-1.5"
+                          />
+                        </div>
+                      </div>
+
+                      {(isHost || canBroadcastMedia) && onTogglePhoneMusicMonitor && (
                         <button
                           type="button"
-                          onClick={() => onRemovePhoneMusicTrack?.(tr.id)}
-                          aria-label={`Remove ${tr.title}`}
-                          className="text-[#FDA4AF]/80 hover:text-[#FDA4AF] p-1 cursor-pointer shrink-0"
+                          onClick={onTogglePhoneMusicMonitor}
+                          className={`w-full py-2 px-2.5 rounded-xl border text-[10.5px] font-bold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                            phoneMusic.localMonitorMuted
+                              ? 'bg-[#F3EEFF] border-[#7C3AED] text-[#6D28D9]'
+                              : 'bg-white border-[#EDE9FE] text-slate-600'
+                          }`}
                         >
-                          <Trash2 size={11} />
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            {phoneMusic.localMonitorMuted ? (
+                              <VolumeX size={13} className="shrink-0 text-[#6D28D9]" />
+                            ) : (
+                              <Volume2 size={13} className="shrink-0 text-emerald-600" />
+                            )}
+                            <span className="truncate">
+                              {phoneMusic.localMonitorMuted
+                                ? 'Phone Speaker: Muted (Room still hears music)'
+                                : 'Phone Speaker: On (Earphones avoid mic echo)'}
+                            </span>
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-[#EDE9FE] text-[#6D28D9] text-[9px] font-extrabold shrink-0">
+                            {phoneMusic.localMonitorMuted ? 'OFF' : 'ON'}
+                          </span>
                         </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                      )}
+                    </div>
+                  )}
 
-              {/* Built-in Ambient Room Tracks */}
-              <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/35 p-2.5 space-y-1.5">
-                <p className="text-[10px] font-extrabold text-[#E879F9]">
-                  Built-in Ambient Music
-                </p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {LIVE_AMBIENT_TRACKS.map((tr) => {
-                    const playing = activeMusicId === tr.id;
-                    return (
-                      <button
-                        key={tr.id}
-                        type="button"
-                        onClick={() => onToggleAmbientTrack(tr.id)}
-                        className={`py-1.5 px-2 rounded-xl text-[10px] font-bold border cursor-pointer truncate ${
-                          playing
-                            ? 'bg-[#7C3AED] border-[#F5D0FE] text-white'
-                            : 'bg-[#160738] border-white/10 text-[#DDD6FE]'
-                        }`}
-                      >
-                        {playing ? '❚❚ ' : '▶ '}
-                        {tr.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                  {/* Picked Phone Songs Queue (Saved across live modes) */}
+                  {phoneMusic && phoneMusic.tracks.length > 0 && (
+                    <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-2.5 space-y-1.5 max-h-36 overflow-y-auto">
+                      <div className="flex items-center justify-between px-1">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                          Saved Songs ({phoneMusic.tracks.length})
+                        </p>
+                        <span className="text-[9.5px] font-semibold text-emerald-600">
+                          Saved for next live
+                        </span>
+                      </div>
+                      {phoneMusic.tracks.map((tr) => {
+                        const isActive = phoneMusic.activeTrackId === tr.id;
+                        return (
+                          <div
+                            key={tr.id}
+                            className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border ${
+                              isActive
+                                ? 'bg-[#F3EEFF] border-[#7C3AED] text-[#1E103C]'
+                                : 'bg-white border-[#EDE9FE] text-slate-700'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onPlayPhoneMusicTrack?.(tr.id)}
+                              className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
+                            >
+                              <Music
+                                size={12}
+                                className={isActive ? 'text-[#7C3AED] shrink-0' : 'text-slate-400 shrink-0'}
+                              />
+                              <span className="text-[11px] font-bold truncate">
+                                {tr.title}
+                              </span>
+                              {tr.durationSec > 0 && (
+                                <span className="text-[9.5px] text-slate-400 tabular-nums ml-auto shrink-0">
+                                  {formatTrackTime(tr.durationSec)}
+                                </span>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onRemovePhoneMusicTrack?.(tr.id)}
+                              aria-label={`Remove ${tr.title}`}
+                              className="text-rose-400 hover:text-rose-600 p-1 cursor-pointer shrink-0"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Built-in Ambient Room Tracks */}
+                  <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-2.5 space-y-2">
+                    <p className="text-[10.5px] font-extrabold text-[#6D28D9]">
+                      Built-in Ambient Music
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {LIVE_AMBIENT_TRACKS.map((tr) => {
+                        const playing = activeMusicId === tr.id;
+                        return (
+                          <button
+                            key={tr.id}
+                            type="button"
+                            onClick={() => onToggleAmbientTrack(tr.id)}
+                            className={`py-2 px-2 rounded-xl text-[10.5px] font-bold border cursor-pointer truncate ${
+                              playing
+                                ? 'bg-[#7C3AED] border-[#7C3AED] text-white'
+                                : 'bg-white border-[#EDE9FE] text-[#1E103C] hover:border-[#C084FC]'
+                            }`}
+                          >
+                            {playing ? '❚❚ ' : '▶ '}
+                            {tr.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </>
               ) : (
-                <div className="rounded-xl bg-[#160738] border border-[#7C3AED]/40 px-3 py-2 text-[11px] text-[#DDD6FE] text-center">
+                <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] px-4 py-4 text-xs font-semibold text-slate-600 text-center">
                   Only the Host can add, save, or control room music.
                 </div>
               )}
             </div>
           )}
 
-          {/* SUB-PANEL: YOUTUBE SEARCH & STAGE WATCH PARTY */}
+          {/* SUB-PANEL: YOUTUBE SEARCH & STAGE WATCH PARTY (FULL SCREEN WHITE) */}
           {tab === 'youtube' && (
-            <div className="space-y-2.5">
+            <div className="h-full flex flex-col gap-2.5 min-h-0">
               {!hasYouTubeAccess ? (
-                <div className="rounded-2xl bg-[#160738] border border-[#7C3AED]/45 p-4 text-center space-y-2">
-                  <Youtube size={22} className="mx-auto text-[#FF4D4D]" />
-                  <p className="text-xs font-bold text-white">
+                <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-6 text-center space-y-2 my-auto">
+                  <Youtube size={28} className="mx-auto text-rose-500" />
+                  <p className="text-xs font-bold text-[#1E103C]">
                     Only the Host or a Room Admin can pick YouTube videos for the stage.
                   </p>
                 </div>
               ) : (
                 <>
                   {activeYouTubeVideo && (
-                    <div className="rounded-2xl bg-[#18073B] border border-[#FF4D4D]/50 p-2.5 flex items-center justify-between gap-2">
+                    <div className="rounded-2xl bg-[#FAF8FE] border border-[#DDD6FE] p-2.5 flex items-center justify-between gap-2 shrink-0">
                       <div className="flex items-center gap-2 min-w-0">
                         <img
                           src={activeYouTubeVideo.thumbnailUrl}
                           alt={activeYouTubeVideo.title}
-                          className="w-14 aspect-video rounded-lg object-cover shrink-0 bg-black"
+                          className="w-14 aspect-video rounded-lg object-cover shrink-0 bg-slate-900"
                         />
                         <div className="min-w-0">
-                          <p className="text-[11px] font-extrabold text-[#FFF7D6] truncate">
+                          <p className="text-[11px] font-extrabold text-[#1E103C] truncate">
                             {activeYouTubeVideo.title}
                           </p>
-                          <p className="text-[9.5px] font-semibold text-[#6EE7B7] truncate">
+                          <p className="text-[9.5px] font-semibold text-emerald-600 truncate">
                             Playing in landscape grid box
                           </p>
                         </div>
@@ -1380,7 +1531,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                       <button
                         type="button"
                         onClick={() => void onStopYouTubeVideo?.()}
-                        className="px-2.5 py-1 rounded-lg bg-[#3A0C18] border border-[#F43F5E]/50 text-[10px] font-bold text-[#FDA4AF] hover:text-white cursor-pointer shrink-0"
+                        className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-600 hover:bg-rose-100 cursor-pointer shrink-0"
                       >
                         Stop
                       </button>
@@ -1392,12 +1543,12 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                       e.preventDefault();
                       void handleRunYouTubeSearch();
                     }}
-                    className="flex items-center gap-1.5"
+                    className="flex items-center gap-1.5 shrink-0"
                   >
                     <div className="relative flex-1 min-w-0">
                       <Search
-                        size={13}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[#C4B5FD] pointer-events-none"
+                        size={14}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7C3AED] pointer-events-none"
                       />
                       <input
                         ref={youtubeInputRef}
@@ -1405,7 +1556,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         value={youtubeQuery}
                         onChange={(e) => setYoutubeQuery(e.target.value)}
                         placeholder="Search YouTube or paste link..."
-                        className="w-full h-9 pl-8 pr-8 rounded-xl bg-[#0D0420] border border-[#7C3AED]/45 text-xs text-white placeholder:text-[#A78BFA]/70 focus:outline-none focus:border-[#FF4D4D]"
+                        className="w-full h-10 pl-8.5 pr-8 rounded-xl bg-[#FAF8FE] border border-[#DDD6FE] text-xs text-[#1E103C] placeholder:text-slate-400 focus:outline-none focus:border-[#7C3AED]"
                       />
                       {youtubeQuery && (
                         <button
@@ -1418,7 +1569,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                             youtubeInputRef.current?.focus();
                           }}
                           aria-label="Clear search"
-                          className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 text-[#DDD6FE] flex items-center justify-center cursor-pointer"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 w-5.5 h-5.5 rounded-full bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#6D28D9] flex items-center justify-center cursor-pointer"
                         >
                           <X size={11} />
                         </button>
@@ -1427,18 +1578,18 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     <button
                       type="submit"
                       disabled={youtubeLoading}
-                      className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-[#DC2626] to-[#EC4899] text-xs font-extrabold text-white flex items-center gap-1 cursor-pointer disabled:opacity-55 shrink-0"
+                      className="h-10 px-4 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-xs font-extrabold text-white flex items-center gap-1.5 cursor-pointer disabled:opacity-55 shrink-0 active:scale-95 transition-transform duration-75"
                     >
                       {youtubeLoading ? (
-                        <Loader2 size={13} className="animate-spin" />
+                        <Loader2 size={14} className="animate-spin" />
                       ) : (
-                        <Search size={13} />
+                        <Search size={14} />
                       )}
                       <span>Search</span>
                     </button>
                   </form>
 
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 shrink-0">
                     {['OPM Hits', 'Karaoke', 'Lo-Fi Beats', 'K-Pop MV', 'Relaxing Rain'].map(
                       (presetQuery) => (
                         <button
@@ -1446,7 +1597,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           type="button"
                           disabled={youtubeLoading}
                           onClick={() => void handleRunYouTubeSearch(presetQuery)}
-                          className="px-2.5 py-1 rounded-full bg-[#160738] hover:bg-[#240B56] border border-[#7C3AED]/40 text-[10px] font-bold text-[#E9D5FF] whitespace-nowrap cursor-pointer disabled:opacity-50 shrink-0"
+                          className="px-3 py-1.5 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] border border-[#EDE9FE] text-[10.5px] font-bold text-[#6D28D9] whitespace-nowrap cursor-pointer disabled:opacity-50 shrink-0"
                         >
                           {presetQuery}
                         </button>
@@ -1455,13 +1606,13 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   </div>
 
                   {youtubeError && (
-                    <div className="rounded-xl bg-[#2A0918] border border-[#F43F5E]/50 px-3 py-2 text-[11px] text-[#FECDD3]">
+                    <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-[11px] font-semibold text-rose-600 shrink-0">
                       {youtubeError}
                     </div>
                   )}
 
-                  {youtubeResults.length > 0 && (
-                    <div className="space-y-1.5 max-h-[28vh] overflow-y-auto pr-0.5">
+                  {youtubeResults.length > 0 ? (
+                    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2 pr-0.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                       {youtubeResults.map((item) => {
                         const isSelected = activeYouTubeVideo?.videoId === item.videoId;
                         const isPicking = selectingYoutubeId === item.videoId;
@@ -1471,13 +1622,13 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                             type="button"
                             disabled={Boolean(selectingYoutubeId)}
                             onClick={() => void handleChooseYouTubeResult(item)}
-                            className={`w-full p-2 rounded-xl border flex items-center gap-2.5 text-left cursor-pointer transition-colors disabled:opacity-60 ${
+                            className={`w-full p-2.5 rounded-xl border flex items-center gap-3 text-left cursor-pointer transition-colors duration-75 disabled:opacity-60 ${
                               isSelected
-                                ? 'bg-[#2C105B] border-[#FF4D4D]/75'
-                                : 'bg-[#0D0420] hover:bg-[#19093C] border-[#7C3AED]/35'
+                                ? 'bg-[#F3EEFF] border-[#7C3AED]'
+                                : 'bg-white hover:bg-[#FAF8FE] border-[#EDE9FE]'
                             }`}
                           >
-                            <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-black shrink-0">
+                            <div className="relative w-28 sm:w-32 aspect-video rounded-lg overflow-hidden bg-slate-900 shrink-0">
                               <img
                                 src={item.thumbnailUrl}
                                 alt={item.title}
@@ -1486,28 +1637,49 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                               />
                               <span className="absolute inset-0 flex items-center justify-center bg-black/25">
                                 {isPicking ? (
-                                  <Loader2 size={14} className="text-white animate-spin" />
+                                  <Loader2 size={15} className="text-white animate-spin" />
                                 ) : (
-                                  <Play size={14} className="text-white fill-white/90" />
+                                  <Play size={15} className="text-white fill-white/90" />
                                 )}
                               </span>
                             </div>
-                            <div className="flex-1 min-w-0 space-y-0.5">
-                              <p className="text-[11px] font-bold text-white line-clamp-2 leading-snug">
+                            <div className="flex-1 min-w-0 space-y-1">
+                              <p className="text-xs font-bold text-[#1E103C] line-clamp-2 leading-snug">
                                 {item.title}
                               </p>
-                              <p className="text-[9.5px] font-semibold text-[#C4B5FD] truncate">
+                              <p className="text-[10px] font-semibold text-slate-500 truncate">
                                 {item.channelTitle}
                               </p>
                             </div>
                             {isSelected && (
-                              <span className="px-2 py-0.5 rounded-full bg-[#FF4D4D]/25 text-[#FCA5A5] text-[9px] font-extrabold shrink-0">
+                              <span className="px-2 py-0.5 rounded-full bg-[#EDE9FE] text-[#6D28D9] text-[9px] font-extrabold shrink-0">
                                 Live
                               </span>
                             )}
                           </button>
                         );
                       })}
+                    </div>
+                  ) : (
+                    <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center px-6 py-8">
+                      {youtubeLoading ? (
+                        <div className="flex flex-col items-center gap-2 text-slate-500">
+                          <Loader2 size={24} className="animate-spin text-[#7C3AED]" />
+                          <p className="text-xs font-bold">Searching YouTube...</p>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center gap-2 max-w-xs">
+                          <div className="w-12 h-12 rounded-2xl bg-[#F5F2FA] border border-[#EDE9FE] flex items-center justify-center text-rose-500">
+                            <Youtube size={24} />
+                          </div>
+                          <p className="text-xs font-bold text-[#1E103C]">
+                            Search YouTube Videos &amp; Music
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            Type a song title, artist, or tap a category above to play inside the live stage.
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
                 </>
@@ -1517,9 +1689,9 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
 
           {/* SUB-PANEL: LIVE COUNTDOWN TIMER (HOST ONLY) */}
           {tab === 'timer' && !isHost && (
-            <div className="rounded-2xl bg-[#160738] border border-[#7C3AED]/45 p-4 text-center space-y-2.5">
-              <Timer size={22} className="mx-auto text-[#F4D06F]" />
-              <p className="text-xs font-bold text-white">
+            <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-5 text-center space-y-2.5">
+              <Timer size={24} className="mx-auto text-[#7C3AED]" />
+              <p className="text-xs font-bold text-[#1E103C]">
                 Only the Host can set or control the live countdown timer.
               </p>
               <button
@@ -1535,19 +1707,19 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
           {tab === 'timer' && isHost && (
             <div className="space-y-3.5">
               {liveTimer && (
-                <div className="rounded-2xl bg-[#18073B] border border-[#F4D06F]/55 p-3.5 space-y-2.5">
+                <div className="rounded-2xl bg-[#F3EEFF] border border-[#C084FC] p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#FFF7D6]">
-                      <Timer size={13} className="text-[#F4D06F]" />
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#1E103C]">
+                      <Timer size={13} className="text-[#7C3AED]" />
                       <span>{liveTimer.label || 'Active Countdown Timer'}</span>
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
                         liveTimer.status === 'finished'
-                          ? 'bg-[#F43F5E]/25 text-[#FDA4AF]'
+                          ? 'bg-rose-100 text-rose-600'
                           : liveTimer.status === 'paused'
-                            ? 'bg-[#F59E0B]/25 text-[#FDE68A]'
-                            : 'bg-[#10B981]/25 text-[#6EE7B7]'
+                            ? 'bg-amber-100 text-amber-700'
+                            : 'bg-emerald-100 text-emerald-700'
                       }`}
                     >
                       {liveTimer.status === 'finished'
@@ -1558,7 +1730,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     </span>
                   </div>
 
-                  <p className="text-center text-3xl font-black text-white tabular-nums tracking-wider py-1">
+                  <p className="text-center text-3xl font-black text-[#1E103C] tabular-nums tracking-wider py-1">
                     {formatTimerDigits(liveTimer.remainingSec)}
                   </p>
 
@@ -1567,7 +1739,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                       <button
                         type="button"
                         onClick={() => onPauseResumeTimer?.()}
-                        className="h-9 rounded-xl bg-[#7C3AED] hover:bg-[#8B5CF6] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="h-9 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         {liveTimer.status === 'paused' ? (
                           <>
@@ -1587,7 +1759,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         onClick={() =>
                           onStartTimer?.(liveTimer.durationSec, liveTimer.label)
                         }
-                        className="h-9 rounded-xl bg-[#7C3AED] hover:bg-[#8B5CF6] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="h-9 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <RotateCcw size={13} />
                         <span>Restart</span>
@@ -1597,7 +1769,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     <button
                       type="button"
                       onClick={() => onClearTimer?.()}
-                      className="h-9 rounded-xl bg-[#3A0C18] hover:bg-[#4F1022] border border-[#F43F5E]/40 text-xs font-extrabold text-[#FDA4AF] flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="h-9 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-extrabold text-rose-600 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Square size={12} />
                       <span>Reset / Hide</span>
@@ -1606,20 +1778,20 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                 </div>
               )}
 
-              <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/45 p-3.5 space-y-3">
+              <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-extrabold text-[#F4D06F]">
+                  <p className="text-[11px] font-extrabold text-[#6D28D9]">
                     Set Custom Hours &amp; Minutes
                   </p>
-                  <span className="text-[11px] font-extrabold text-[#E9D5FF] tabular-nums">
+                  <span className="text-[11px] font-extrabold text-[#1E103C] tabular-nums">
                     {formatTimerDigits(totalDraftTimerSeconds)}
                   </span>
                 </div>
 
                 {/* Hours & Minutes Steppers */}
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl bg-[#160738] border border-white/12 p-2.5 space-y-1.5">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#C4B5FD] text-center">
+                  <div className="rounded-xl bg-white border border-[#EDE9FE] p-2.5 space-y-1.5">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 text-center">
                       Hours (0–12)
                     </span>
                     <div className="flex items-center justify-between gap-1.5">
@@ -1629,7 +1801,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           setTimerHoursInput((h) => Math.max(0, h - 1))
                         }
                         aria-label="Decrease hours"
-                        className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                        className="w-8 h-8 rounded-lg bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center cursor-pointer"
                       >
                         <Minus size={14} />
                       </button>
@@ -1646,7 +1818,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           setTimerHoursInput(v);
                         }}
                         aria-label="Timer hours"
-                        className="w-12 text-center bg-transparent text-lg font-black text-white tabular-nums focus:outline-none"
+                        className="w-12 text-center bg-transparent text-lg font-black text-[#1E103C] tabular-nums focus:outline-none"
                       />
                       <button
                         type="button"
@@ -1654,15 +1826,15 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           setTimerHoursInput((h) => Math.min(12, h + 1))
                         }
                         aria-label="Increase hours"
-                        className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                        className="w-8 h-8 rounded-lg bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center cursor-pointer"
                       >
                         <Plus size={14} />
                       </button>
                     </div>
                   </div>
 
-                  <div className="rounded-xl bg-[#160738] border border-white/12 p-2.5 space-y-1.5">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#C4B5FD] text-center">
+                  <div className="rounded-xl bg-white border border-[#EDE9FE] p-2.5 space-y-1.5">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 text-center">
                       Minutes (0–59)
                     </span>
                     <div className="flex items-center justify-between gap-1.5">
@@ -1672,7 +1844,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           setTimerMinutesInput((m) => Math.max(0, m - 1))
                         }
                         aria-label="Decrease minutes"
-                        className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                        className="w-8 h-8 rounded-lg bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center cursor-pointer"
                       >
                         <Minus size={14} />
                       </button>
@@ -1689,7 +1861,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           setTimerMinutesInput(v);
                         }}
                         aria-label="Timer minutes"
-                        className="w-12 text-center bg-transparent text-lg font-black text-white tabular-nums focus:outline-none"
+                        className="w-12 text-center bg-transparent text-lg font-black text-[#1E103C] tabular-nums focus:outline-none"
                       />
                       <button
                         type="button"
@@ -1697,7 +1869,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           setTimerMinutesInput((m) => Math.min(59, m + 1))
                         }
                         aria-label="Increase minutes"
-                        className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                        className="w-8 h-8 rounded-lg bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center cursor-pointer"
                       >
                         <Plus size={14} />
                       </button>
@@ -1728,8 +1900,8 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         }}
                         className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
                           selected
-                            ? 'bg-[#7C3AED] border-[#F4D06F]/70 text-white'
-                            : 'bg-[#160738] border-white/12 text-[#DDD6FE]'
+                            ? 'bg-[#7C3AED] border-[#7C3AED] text-white'
+                            : 'bg-white border-[#EDE9FE] text-slate-600'
                         }`}
                       >
                         {p.label}
@@ -1744,10 +1916,10 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   onChange={(e) => setTimerLabelInput(e.target.value)}
                   maxLength={24}
                   placeholder="Optional label (e.g. Round 1, Break)"
-                  className="w-full h-9 px-3 rounded-xl bg-[#160738] border border-white/15 text-xs text-white placeholder-white/45 focus:outline-none focus:border-[#F4D06F]"
+                  className="w-full h-9 px-3 rounded-xl bg-white border border-[#DDD6FE] text-xs text-[#1E103C] placeholder-slate-400 focus:outline-none focus:border-[#7C3AED]"
                 />
 
-                <p className="text-[10px] text-[#C4B5FD] leading-snug">
+                <p className="text-[10px] text-slate-500 leading-snug">
                   Plays a deep bass beat every second during the final 10 seconds and an end alarm sound when time runs out.
                 </p>
 
@@ -1759,7 +1931,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     onStartTimer?.(totalDraftTimerSeconds, timerLabelInput.trim());
                     onClose();
                   }}
-                  className="w-full h-10 rounded-xl bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#EC4899] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 shadow-[0_6px_18px_rgba(168,85,247,0.4)]"
+                  className="w-full h-10 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 shadow-[0_6px_18px_rgba(124,58,237,0.3)]"
                 >
                   <Play size={14} />
                   <span>
@@ -1773,12 +1945,12 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
           {/* SUB-PANEL: MAKE ADMIN (HOST ONLY) */}
           {tab === 'make_admin' && (
             <div className="space-y-3">
-              <div className="rounded-2xl bg-[#1B0841] border border-[#F4D06F]/45 p-3 space-y-1">
-                <p className="text-xs font-extrabold text-[#FFF7D6] flex items-center gap-1.5">
-                  <ShieldCheck size={14} className="text-[#F4D06F]" />
+              <div className="rounded-2xl bg-[#F3EEFF] border border-[#DDD6FE] p-3 space-y-1">
+                <p className="text-xs font-extrabold text-[#1E103C] flex items-center gap-1.5">
+                  <ShieldCheck size={14} className="text-[#7C3AED]" />
                   <span>Livestream Room Admins</span>
                 </p>
-                <p className="text-[11px] text-[#DDD6FE]">
+                <p className="text-[11px] text-slate-600">
                   Appointed admins get an Admin badge in your livestream chat and can lock seats or manage guests.
                 </p>
               </div>
@@ -1786,20 +1958,20 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
               <div className="relative">
                 <Search
                   size={13}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#C4B5FD]"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                 />
                 <input
                   type="search"
                   value={adminSearch}
                   onChange={(e) => setAdminSearch(e.target.value)}
                   placeholder="Search viewers or members..."
-                  className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#0B0419] border border-[#7C3AED]/45 text-xs text-white placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
+                  className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#FAF8FE] border border-[#DDD6FE] text-xs text-[#1E103C] placeholder-slate-400 focus:outline-none focus:border-[#7C3AED]"
                 />
               </div>
 
               <div className="space-y-1.5 max-h-72 overflow-y-auto">
                 {adminCandidates.length === 0 ? (
-                  <p className="text-center text-xs text-[#C4B5FD] py-6">
+                  <p className="text-center text-xs text-slate-400 py-6">
                     No users matched your search.
                   </p>
                 ) : (
@@ -1809,31 +1981,31 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     return (
                       <div
                         key={cand.uid}
-                        className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#0D0420] border border-white/10"
+                        className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white border border-[#EDE9FE]"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <img
                             src={cand.avatarUrl || '/hiraya-emblem.svg'}
                             alt={cand.displayName}
-                            className="w-8 h-8 rounded-full object-cover border border-[#C084FC]/50 shrink-0"
+                            className="w-8 h-8 rounded-full object-cover border border-[#DDD6FE] shrink-0"
                           />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1">
-                              <span className="text-xs font-bold text-white truncate">
+                              <span className="text-xs font-bold text-[#1E103C] truncate">
                                 {cand.displayName}
                               </span>
                               {isRoomAdmin && (
-                                <span className="px-1.5 py-0 rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-[#FFF7D6]">
+                                <span className="px-1.5 py-0 rounded-full bg-[#EDE9FE] text-[9px] font-extrabold text-[#6D28D9]">
                                   Admin
                                 </span>
                               )}
                               {cand.isInRoom && (
-                                <span className="px-1.5 py-0 rounded-full bg-[#10B981]/20 text-[8.5px] font-bold text-[#6EE7B7]">
+                                <span className="px-1.5 py-0 rounded-full bg-emerald-50 text-[8.5px] font-bold text-emerald-600">
                                   Live
                                 </span>
                               )}
                             </div>
-                            <p className="text-[10px] text-[#C4B5FD] truncate">
+                            <p className="text-[10px] text-slate-400 truncate">
                               @{cand.username}
                             </p>
                           </div>
@@ -1846,8 +2018,8 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                             onClick={() => void onToggleRoomAdmin(cand.uid)}
                             className={`px-2.5 h-7 rounded-full text-[10px] font-extrabold cursor-pointer shrink-0 disabled:opacity-50 ${
                               isRoomAdmin
-                                ? 'bg-[#3A0C18] border border-[#F43F5E]/45 text-[#FDA4AF]'
-                                : 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white'
+                                ? 'bg-rose-50 border border-rose-200 text-rose-600'
+                                : 'bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white'
                             }`}
                           >
                             {busy
@@ -1869,15 +2041,15 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
           {tab === 'guests' && (
             <div className="space-y-3">
               {isHost && seatRequests.length > 0 && (
-                <div className="rounded-2xl bg-[#1B0841] border border-[#F4D06F]/45 p-3 space-y-2">
-                  <p className="text-[11px] font-extrabold text-[#F4D06F]">
+                <div className="rounded-2xl bg-[#F3EEFF] border border-[#DDD6FE] p-3 space-y-2">
+                  <p className="text-[11px] font-extrabold text-[#6D28D9]">
                     Pending Join Requests ({seatRequests.length})
                   </p>
                   <div className="space-y-1.5">
                     {seatRequests.map((req) => (
                       <div
                         key={req.uid}
-                        className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#0B0419] border border-white/10"
+                        className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white border border-[#EDE9FE]"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <img
@@ -1886,10 +2058,10 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                             className="w-8 h-8 rounded-full object-cover shrink-0"
                           />
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-white truncate">
+                            <p className="text-xs font-bold text-[#1E103C] truncate">
                               {req.displayName}
                             </p>
-                            <p className="text-[10px] text-[#C4B5FD]">
+                            <p className="text-[10px] text-slate-500">
                               Requesting{' '}
                               {req.requestMode === 'voice'
                                 ? 'Voice Seat'
@@ -1901,14 +2073,14 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           <button
                             type="button"
                             onClick={() => onApproveSeatRequest(req, true)}
-                            className="px-2.5 h-7 rounded-full bg-[#10B981] text-[#03150E] text-[10px] font-extrabold cursor-pointer"
+                            className="px-2.5 h-7 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold cursor-pointer"
                           >
                             Approve
                           </button>
                           <button
                             type="button"
                             onClick={() => onApproveSeatRequest(req, false)}
-                            className="px-2.5 h-7 rounded-full bg-[#3A0C18] text-[#FDA4AF] text-[10px] font-bold cursor-pointer"
+                            className="px-2.5 h-7 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold cursor-pointer"
                           >
                             Decline
                           </button>
@@ -1919,12 +2091,12 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                 </div>
               )}
 
-              <div className="flex items-center justify-between text-[11px] text-[#DDD6FE] px-1">
+              <div className="flex items-center justify-between text-[11px] text-slate-600 px-1">
                 <span>
-                  Guest Capacity: <strong className="text-white">{room.maxSeats}</strong> (Host separate)
+                  Guest Capacity: <strong className="text-[#1E103C]">{room.maxSeats}</strong> (Host separate)
                 </span>
                 <span>
-                  Open: <strong className="text-[#34D399]">{openSlotCount}</strong>
+                  Open: <strong className="text-emerald-600">{openSlotCount}</strong>
                 </span>
               </div>
 
@@ -1935,9 +2107,9 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   return (
                     <div
                       key={idx}
-                      className="px-2.5 py-2 rounded-xl bg-[#0D0420] border border-[#7C3AED]/40 flex items-center justify-between gap-1.5"
+                      className="px-2.5 py-2.5 rounded-xl bg-[#FAF8FE] border border-[#EDE9FE] flex items-center justify-between gap-1.5"
                     >
-                      <span className="text-[11px] font-semibold text-white truncate">
+                      <span className="text-[11px] font-semibold text-[#1E103C] truncate">
                         {seat
                           ? `${idx + 1}. ${seat.displayName}`
                           : locked
@@ -1949,7 +2121,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           <button
                             type="button"
                             onClick={() => onKickSeat(idx)}
-                            className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#FDA4AF] cursor-pointer shrink-0"
+                            className="inline-flex items-center gap-0.5 text-[10px] font-bold text-rose-600 cursor-pointer shrink-0"
                           >
                             <UserMinus size={10} />
                             <span>Kick</span>
@@ -1960,7 +2132,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                             disabled={updatingLock}
                             onClick={() => onToggleLockSeat(idx)}
                             className={`inline-flex items-center gap-0.5 text-[10px] font-bold cursor-pointer shrink-0 ${
-                              locked ? 'text-[#34D399]' : 'text-[#F4D06F]'
+                              locked ? 'text-emerald-600' : 'text-[#6D28D9]'
                             }`}
                           >
                             {locked ? <Unlock size={10} /> : <Lock size={10} />}
@@ -1979,7 +2151,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                               onTakeEmptySeat(idx);
                             }
                           }}
-                          className="text-[10px] font-bold text-[#34D399] cursor-pointer shrink-0"
+                          className="text-[10px] font-bold text-[#6D28D9] cursor-pointer shrink-0"
                         >
                           {room.accessMode === 'private' ? 'Request' : 'Join'}
                         </button>
@@ -2003,7 +2175,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     className={`px-3 py-1 rounded-full text-[10.5px] font-bold whitespace-nowrap cursor-pointer ${
                       bgCategory === cat.id
                         ? 'bg-[#7C3AED] text-white'
-                        : 'bg-[#0D0420] border border-white/10 text-[#DDD6FE]'
+                        : 'bg-[#F5F2FA] border border-[#EDE9FE] text-slate-600'
                     }`}
                   >
                     {cat.label}
@@ -2012,7 +2184,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
               </div>
 
               {bgCategory === 'custom' ? (
-                <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/40 p-3 space-y-2.5">
+                <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3 space-y-2.5">
                   <input
                     ref={bgFileInputRef}
                     type="file"
@@ -2025,7 +2197,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                       type="button"
                       disabled={uploadingCustomBg}
                       onClick={() => bgFileInputRef.current?.click()}
-                      className="flex-1 h-9 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className="flex-1 h-9 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       {uploadingCustomBg ? (
                         <Loader2 size={13} className="animate-spin" />
@@ -2041,13 +2213,13 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         type="button"
                         onClick={() => void onRemoveCustomBackground()}
                         aria-label="Remove custom background"
-                        className="w-9 h-9 rounded-xl bg-[#3A0C18] text-[#FDA4AF] flex items-center justify-center cursor-pointer"
+                        className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center cursor-pointer"
                       >
                         <Trash2 size={14} />
                       </button>
                     )}
                   </div>
-                  <p className="text-[10.5px] text-[#C4B5FD]">
+                  <p className="text-[10.5px] text-slate-500">
                     {isHost
                       ? 'Uploaded image updates the live room backdrop.'
                       : 'Select any preset theme below for your viewing backdrop.'}
@@ -2064,17 +2236,17 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           key={b.id}
                           type="button"
                           onClick={() => handleSelectBackdrop(b.id)}
-                          className={`p-2 rounded-2xl border text-left cursor-pointer transition-all ${
+                          className={`p-2 rounded-2xl border text-left cursor-pointer transition-colors duration-75 ${
                             active
-                              ? 'border-[#F4D06F] bg-[#240B56]'
-                              : 'border-white/10 bg-[#0D0420] hover:border-[#C084FC]/50'
+                              ? 'border-[#7C3AED] bg-[#F3EEFF]'
+                              : 'border-[#EDE9FE] bg-white hover:border-[#C084FC]'
                           }`}
                         >
                           <div
-                            className="w-full h-11 rounded-xl mb-1.5 border border-white/15"
+                            className="w-full h-11 rounded-xl mb-1.5 border border-black/10"
                             style={{ background: b.previewSwatch }}
                           />
-                          <p className="text-[10.5px] font-bold text-white truncate">
+                          <p className="text-[10.5px] font-bold text-[#1E103C] truncate">
                             {b.label}
                           </p>
                         </button>
@@ -2087,7 +2259,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
               <button
                 type="button"
                 onClick={() => handleSelectBackdrop('royal')}
-                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#F4D06F] cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#6D28D9] cursor-pointer"
               >
                 <RotateCcw size={12} />
                 <span>Restore Default HIRAYA Background</span>
@@ -2110,8 +2282,8 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     }
                     className={`px-3 py-1 rounded-full text-[10.5px] font-bold cursor-pointer ${
                       beautyConfig.enabled
-                        ? 'bg-[#10B981]/25 border border-[#34D399]/60 text-[#6EE7B7]'
-                        : 'bg-white/10 border border-white/20 text-[#DDD6FE]'
+                        ? 'bg-emerald-50 border border-emerald-200 text-emerald-700'
+                        : 'bg-[#F5F2FA] border border-[#EDE9FE] text-slate-600'
                     }`}
                   >
                     {beautyConfig.enabled ? 'Filter ON' : 'Filter OFF'}
@@ -2128,7 +2300,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           : 'off'
                       )
                     }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#1C0842] border border-[#C084FC]/45 text-[10.5px] font-bold text-[#F5D0FE] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F3EEFF] border border-[#DDD6FE] text-[10.5px] font-bold text-[#6D28D9] cursor-pointer"
                   >
                     {beforeAfterMode === 'split' ? (
                       <Columns2 size={11} />
@@ -2150,7 +2322,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                 <button
                   type="button"
                   onClick={handleResetBeauty}
-                  className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#FDA4AF] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[10.5px] font-bold text-rose-600 cursor-pointer"
                 >
                   <RotateCcw size={11} />
                   <span>Reset</span>
@@ -2167,7 +2339,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     className={`px-3 py-1 rounded-full text-[10.5px] font-bold whitespace-nowrap cursor-pointer ${
                       beautyCategory === cat.id
                         ? 'bg-[#7C3AED] text-white'
-                        : 'bg-[#0D0420] border border-white/10 text-[#DDD6FE]'
+                        : 'bg-[#F5F2FA] border border-[#EDE9FE] text-slate-600'
                     }`}
                   >
                     {cat.label}
@@ -2186,13 +2358,18 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         key={preset.id}
                         type="button"
                         onClick={() => handleSelectBeautyPreset(preset.id)}
-                        className={`p-2.5 rounded-2xl border text-center cursor-pointer transition-all ${
+                        className={`p-2.5 rounded-2xl border text-center cursor-pointer transition-colors duration-75 ${
                           active
-                            ? 'bg-gradient-to-br from-[#7C3AED]/65 to-[#EC4899]/55 border-[#F4D06F] text-white'
-                            : 'bg-[#0D0420] border-white/10 text-[#E9D5FF] hover:border-[#C084FC]/50'
+                            ? 'bg-[#7C3AED] border-[#7C3AED] text-white shadow-sm'
+                            : 'bg-[#FAF8FE] border-[#EDE9FE] text-[#1E103C] hover:border-[#C084FC]'
                         }`}
                       >
-                        <Sparkles size={14} className="mx-auto mb-1 text-[#F4D06F]" />
+                        <Sparkles
+                          size={14}
+                          className={`mx-auto mb-1 ${
+                            active ? 'text-white' : 'text-[#7C3AED]'
+                          }`}
+                        />
                         <p className="text-[10.5px] font-bold truncate">
                           {preset.label}
                         </p>
@@ -2209,10 +2386,10 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     return (
                       <div key={ctrl.key} className="space-y-1">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-[#E9D5FF]">
+                          <span className="font-semibold text-[#1E103C]">
                             {ctrl.label}
                           </span>
-                          <span className="font-bold text-[#F4D06F] tabular-nums">
+                          <span className="font-bold text-[#6D28D9] tabular-nums">
                             {val}
                           </span>
                         </div>
@@ -2224,7 +2401,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           onChange={(e) =>
                             handleSliderChange(ctrl.key, Number(e.target.value))
                           }
-                          className="w-full accent-[#A855F7] cursor-pointer"
+                          className="w-full accent-[#7C3AED] cursor-pointer"
                         />
                       </div>
                     );
@@ -2239,16 +2416,16 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[11px]">
-                  <SlidersHorizontal size={12} className="text-[#E879F9]" />
-                  <span className="font-bold text-[#E9D5FF]">Intensity</span>
-                  <span className="font-extrabold text-[#F4D06F] tabular-nums">
+                  <SlidersHorizontal size={12} className="text-[#7C3AED]" />
+                  <span className="font-bold text-[#1E103C]">Intensity</span>
+                  <span className="font-extrabold text-[#6D28D9] tabular-nums">
                     {effectConfig.intensity}%
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleSelectEffect('none')}
-                  className="text-[11px] font-bold text-[#FDA4AF] cursor-pointer"
+                  className="text-[11px] font-bold text-rose-600 cursor-pointer"
                 >
                   Turn Off
                 </button>
@@ -2269,7 +2446,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     },
                   }));
                 }}
-                className="w-full accent-[#EC4899] cursor-pointer"
+                className="w-full accent-[#7C3AED] cursor-pointer"
               />
 
               <div className="grid grid-cols-3 gap-2">
@@ -2282,10 +2459,10 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                       key={ef.id}
                       type="button"
                       onClick={() => handleSelectEffect(ef.id)}
-                      className={`p-2 rounded-2xl border text-left cursor-pointer transition-all ${
+                      className={`p-2 rounded-2xl border text-left cursor-pointer transition-colors duration-75 ${
                         active
-                          ? 'bg-[#2C105B] border-[#F4D06F] text-white'
-                          : 'bg-[#0D0420] border-white/10 text-[#DDD6FE] hover:border-[#C084FC]/50'
+                          ? 'bg-[#F3EEFF] border-[#7C3AED] text-[#1E103C]'
+                          : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-700 hover:border-[#C084FC]'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1">
@@ -2294,7 +2471,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                           style={{ backgroundColor: ef.accentColor }}
                         />
                         {ef.faceTracked && (
-                          <span className="text-[8.5px] font-bold text-[#34D399]">
+                          <span className="text-[8.5px] font-bold text-emerald-600">
                             FACE
                           </span>
                         )}
@@ -2313,14 +2490,14 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
           {tab === 'sticker' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] text-[#C4B5FD]">
+                <p className="text-[11px] text-slate-500">
                   Face &amp; overlay stickers (separate from Gifts)
                 </p>
                 {stickerConfig.enabled && stickerConfig.id && (
                   <button
                     type="button"
                     onClick={() => handleSelectSticker(null)}
-                    className="text-[11px] font-bold text-[#FDA4AF] cursor-pointer"
+                    className="text-[11px] font-bold text-rose-600 cursor-pointer"
                   >
                     Remove Sticker
                   </button>
@@ -2336,7 +2513,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     className={`px-3 py-1 rounded-full text-[10.5px] font-bold whitespace-nowrap cursor-pointer ${
                       stickerCategory === cat.id
                         ? 'bg-[#7C3AED] text-white'
-                        : 'bg-[#0D0420] border border-white/10 text-[#DDD6FE]'
+                        : 'bg-[#F5F2FA] border border-[#EDE9FE] text-slate-600'
                     }`}
                   >
                     {cat.label}
@@ -2357,10 +2534,10 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                       onClick={() =>
                         handleSelectSticker(active ? null : st.id)
                       }
-                      className={`p-2.5 rounded-2xl border text-center cursor-pointer transition-all ${
+                      className={`p-2.5 rounded-2xl border text-center cursor-pointer transition-colors duration-75 ${
                         active
-                          ? 'bg-[#2C105B] border-[#F4D06F] text-white'
-                          : 'bg-[#0D0420] border-white/10 text-[#E9D5FF]'
+                          ? 'bg-[#F3EEFF] border-[#7C3AED] text-[#1E103C]'
+                          : 'bg-[#FAF8FE] border-[#EDE9FE] text-[#1E103C]'
                       }`}
                     >
                       <span className="text-xl block mb-1">{st.emoji}</span>
@@ -2377,36 +2554,36 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
           {/* SUB-PANEL: SEAT ADJUSTMENT (PRESETS 4, 6, 9, 12 + CONFIRM ON SHRINK) */}
           {tab === 'seats' && (
             <div className="space-y-3">
-              <div className="rounded-2xl bg-[#1A083E] border border-[#C084FC]/35 p-3 space-y-1">
-                <p className="text-xs font-extrabold text-[#FFF7D6]">
+              <div className="rounded-2xl bg-[#F3EEFF] border border-[#DDD6FE] p-3 space-y-1">
+                <p className="text-xs font-extrabold text-[#1E103C]">
                   1 Host + {room.maxSeats} Guest Slots ({1 + room.maxSeats} Total Boxes)
                 </p>
-                <p className="text-[11px] text-[#DDD6FE]">
+                <p className="text-[11px] text-slate-600">
                   Host is always permanent. Select a grid layout below.
                 </p>
               </div>
 
               {!isHost ? (
-                <p className="text-xs text-[#C4B5FD] text-center py-3">
+                <p className="text-xs text-slate-500 text-center py-3">
                   Only the Room Host can change Seat capacity.
                 </p>
               ) : pendingShrinkPreset !== null ? (
-                <div className="rounded-2xl bg-[#2A0918] border border-[#F43F5E]/60 p-3.5 space-y-3">
+                <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 space-y-3">
                   <div className="flex items-start gap-2">
                     <AlertTriangle
                       size={16}
-                      className="text-[#F4D06F] shrink-0 mt-0.5"
+                      className="text-rose-500 shrink-0 mt-0.5"
                     />
                     <div className="space-y-1">
-                      <p className="text-xs font-extrabold text-white">
+                      <p className="text-xs font-extrabold text-[#1E103C]">
                         Confirm Reducing to {1 + pendingShrinkPreset} Seats?
                       </p>
-                      <p className="text-[11px] text-[#FECDD3] leading-relaxed">
+                      <p className="text-[11px] text-rose-700 leading-relaxed">
                         {affectedSeatsOnShrink.length} occupied guest slot
                         {affectedSeatsOnShrink.length > 1 ? 's' : ''} above Slot{' '}
                         {pendingShrinkPreset} will be removed:
                       </p>
-                      <ul className="text-[11px] text-[#FFF7D6] font-semibold space-y-0.5">
+                      <ul className="text-[11px] text-[#1E103C] font-semibold space-y-0.5">
                         {affectedSeatsOnShrink.map((s) => (
                           <li key={s.uid}>
                             • Seat {s.seatIndex + 1}: {s.displayName}
@@ -2419,7 +2596,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     <button
                       type="button"
                       onClick={() => setPendingShrinkPreset(null)}
-                      className="flex-1 h-9 rounded-xl bg-white/10 text-xs font-bold text-white cursor-pointer"
+                      className="flex-1 h-9 rounded-xl bg-white border border-[#EDE9FE] text-xs font-bold text-[#1E103C] cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -2427,7 +2604,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                       type="button"
                       disabled={updatingSeatCount}
                       onClick={() => void confirmShrinkSeats()}
-                      className="flex-1 h-9 rounded-xl bg-gradient-to-r from-[#E11D48] to-[#7C3AED] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+                      className="flex-1 h-9 rounded-xl bg-gradient-to-r from-rose-500 to-[#7C3AED] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
                     >
                       Confirm Adjustment
                     </button>
@@ -2445,16 +2622,20 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         onClick={() =>
                           void handleSelectSeatPreset(preset.guestSeats)
                         }
-                        className={`py-3 px-2 rounded-2xl border text-center cursor-pointer transition-all disabled:opacity-50 ${
+                        className={`py-3 px-2 rounded-2xl border text-center cursor-pointer transition-colors duration-75 disabled:opacity-50 ${
                           active
-                            ? 'bg-gradient-to-br from-[#7C3AED] to-[#EC4899] border-[#F4D06F] text-white shadow-[0_6px_18px_rgba(168,85,247,0.45)]'
-                            : 'bg-[#0D0420] border-[#7C3AED]/40 text-[#E9D5FF] hover:border-[#F4D06F]/60'
+                            ? 'bg-gradient-to-br from-[#7C3AED] to-[#9333EA] border-[#7C3AED] text-white shadow-[0_6px_18px_rgba(124,58,237,0.3)]'
+                            : 'bg-[#FAF8FE] border-[#EDE9FE] text-[#1E103C] hover:border-[#C084FC]'
                         }`}
                       >
                         <p className="text-sm font-extrabold">
                           {preset.boxLabel} Seats
                         </p>
-                        <p className="text-[10px] text-white/80">
+                        <p
+                          className={`text-[10px] ${
+                            active ? 'text-white/85' : 'text-slate-500'
+                          }`}
+                        >
                           {preset.sublabel}
                         </p>
                       </button>
@@ -2468,9 +2649,9 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
           {/* SUB-PANEL: MULTI-GUEST LIVE INFO */}
           {tab === 'multi_guest' && (
             <div className="space-y-3">
-              <div className="rounded-2xl bg-[#1A083E] border border-[#C084FC]/45 p-3.5 space-y-2">
+              <div className="rounded-2xl bg-[#F3EEFF] border border-[#DDD6FE] p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#F4D06F]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#6D28D9]">
                     <Crown size={14} />
                     <span>
                       {room.roomType === 'voice'
@@ -2478,11 +2659,11 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         : 'Multi-Guest LIVE Stage'}
                     </span>
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#7C3AED]/55 text-[10px] font-bold text-white">
+                  <span className="px-2 py-0.5 rounded-full bg-[#7C3AED] text-[10px] font-bold text-white">
                     {room.accessMode === 'private' ? 'Private Room' : 'Public Room'}
                   </span>
                 </div>
-                <p className="text-xs text-[#E9D5FF] leading-relaxed">
+                <p className="text-xs text-[#1E103C] leading-relaxed">
                   {isCameraCapable
                     ? `Dedicated permanent Host video/audio tile paired with ${room.maxSeats} interactive Guest slots (${seats.length} occupied, ${openSlotCount} open).`
                     : `Dedicated Host voice stage paired with ${room.maxSeats} interactive Voice Guest slots (${seats.length} occupied, ${openSlotCount} open).`}
@@ -2493,7 +2674,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                 <button
                   type="button"
                   onClick={() => setTab('guests')}
-                  className="h-10 rounded-xl bg-[#0D0420] border border-[#7C3AED]/45 text-[#F5D0FE] font-bold cursor-pointer"
+                  className="h-10 rounded-xl bg-[#FAF8FE] border border-[#EDE9FE] text-[#6D28D9] font-bold cursor-pointer"
                 >
                   Manage Guests ({seats.length}/{room.maxSeats})
                 </button>
@@ -2517,7 +2698,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                 <button
                   type="button"
                   onClick={onEnableAudioPlayback}
-                  className="w-full h-10 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EC4899] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full h-10 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Volume2 size={14} />
                   <span>Tap to Unblock Room Audio Playback</span>
@@ -2525,8 +2706,8 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
               )}
 
               {isHost && (
-                <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/45 p-3 space-y-2.5">
-                  <p className="text-[11px] font-extrabold text-[#F4D06F]">
+                <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3 space-y-2.5">
+                  <p className="text-[11px] font-extrabold text-[#6D28D9]">
                     Live Broadcast Settings
                   </p>
                   <input
@@ -2535,14 +2716,14 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     onChange={(e) => setDraftTitle(e.target.value)}
                     maxLength={100}
                     placeholder="Live Room Title"
-                    className="w-full h-9 px-3 rounded-xl bg-[#160738] border border-white/15 text-xs text-white focus:outline-none focus:border-[#F4D06F]"
+                    className="w-full h-9 px-3 rounded-xl bg-white border border-[#DDD6FE] text-xs text-[#1E103C] focus:outline-none focus:border-[#7C3AED]"
                   />
 
                   <div className="grid grid-cols-2 gap-2">
                     <select
                       value={draftCategory}
                       onChange={(e) => setDraftCategory(e.target.value)}
-                      className="h-9 px-2.5 rounded-xl bg-[#160738] border border-white/15 text-xs text-white focus:outline-none"
+                      className="h-9 px-2.5 rounded-xl bg-white border border-[#DDD6FE] text-xs text-[#1E103C] focus:outline-none"
                     >
                       {LIVE_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
@@ -2551,14 +2732,14 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                       ))}
                     </select>
 
-                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-[#160738] border border-white/15">
+                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-white border border-[#DDD6FE]">
                       <button
                         type="button"
                         onClick={() => setDraftAccessMode('public')}
                         className={`rounded-lg text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer ${
                           draftAccessMode === 'public'
-                            ? 'bg-[#10B981] text-[#03150E]'
-                            : 'text-[#C4B5FD]'
+                            ? 'bg-emerald-600 text-white'
+                            : 'text-slate-500'
                         }`}
                       >
                         <Globe size={10} />
@@ -2570,7 +2751,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         className={`rounded-lg text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer ${
                           draftAccessMode === 'private'
                             ? 'bg-[#7C3AED] text-white'
-                            : 'text-[#C4B5FD]'
+                            : 'text-slate-500'
                         }`}
                       >
                         <Lock size={10} />
@@ -2580,7 +2761,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   </div>
 
                   {settingsMsg && (
-                    <p className="text-[11px] font-semibold text-[#34D399]">
+                    <p className="text-[11px] font-semibold text-emerald-600">
                       {settingsMsg}
                     </p>
                   )}
@@ -2589,7 +2770,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                     type="button"
                     disabled={savingSettings}
                     onClick={() => void handleSaveRoomSettings()}
-                    className="w-full h-9 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+                    className="w-full h-9 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
                   >
                     {savingSettings ? 'Saving...' : 'Save Room Settings'}
                   </button>
@@ -2597,8 +2778,8 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
               )}
 
               {/* Ambient Room Music */}
-              <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/45 p-3 space-y-2">
-                <p className="text-[11px] font-extrabold text-[#E879F9] flex items-center gap-1.5">
+              <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3 space-y-2">
+                <p className="text-[11px] font-extrabold text-[#6D28D9] flex items-center gap-1.5">
                   <Music size={12} />
                   <span>Ambient Background Music</span>
                 </p>
@@ -2612,8 +2793,8 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                         onClick={() => onToggleAmbientTrack(tr.id)}
                         className={`py-2 px-2 rounded-xl text-[10.5px] font-bold border cursor-pointer ${
                           playing
-                            ? 'bg-[#7C3AED] border-[#F5D0FE] text-white'
-                            : 'bg-[#160738] border-white/10 text-[#DDD6FE]'
+                            ? 'bg-[#7C3AED] border-[#7C3AED] text-white'
+                            : 'bg-white border-[#EDE9FE] text-[#1E103C]'
                         }`}
                       >
                         {playing ? '❚❚ ' : '▶ '}
@@ -2630,7 +2811,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
                   onClose();
                   onMinimize();
                 }}
-                className="w-full h-9 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-[#F4D06F] flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full h-9 rounded-xl bg-[#F5F2FA] hover:bg-[#EDE9FE] text-xs font-bold text-[#6D28D9] flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Minimize2 size={13} />
                 <span>Minimize to Floating Mini-Player</span>
@@ -2641,48 +2822,48 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
           {/* SUB-PANEL: LIVE INFORMATION */}
           {tab === 'live_info' && (
             <div className="space-y-2.5 text-xs">
-              <div className="rounded-2xl bg-[#0D0420] border border-[#7C3AED]/40 p-3.5 space-y-2">
+              <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[#C4B5FD]">Stream Title</span>
-                  <span className="font-bold text-white truncate max-w-[60%]">
+                  <span className="text-slate-500">Stream Title</span>
+                  <span className="font-bold text-[#1E103C] truncate max-w-[60%]">
                     {room.title}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#C4B5FD]">Host</span>
-                  <span className="font-bold text-[#F4D06F]">
+                  <span className="text-slate-500">Host</span>
+                  <span className="font-bold text-[#6D28D9]">
                     {room.hostName}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#C4B5FD]">Category</span>
-                  <span className="font-semibold text-white">
+                  <span className="text-slate-500">Category</span>
+                  <span className="font-semibold text-[#1E103C]">
                     {room.category || 'Just Chatting'}
                   </span>
                 </div>
                 {room.activeEventTitle && (
                   <div className="flex items-center justify-between">
-                    <span className="text-[#C4B5FD]">Event</span>
-                    <span className="font-semibold text-[#F5D0FE]">
+                    <span className="text-slate-500">Event</span>
+                    <span className="font-semibold text-[#6D28D9]">
                       {room.activeEventTitle}
                     </span>
                   </div>
                 )}
                 <div className="flex items-center justify-between">
-                  <span className="text-[#C4B5FD]">Access Mode</span>
-                  <span className="font-bold text-[#6EE7B7]">
+                  <span className="text-slate-500">Access Mode</span>
+                  <span className="font-bold text-emerald-600">
                     {room.accessMode === 'private' ? 'Private (Host Approval)' : 'Public (Instant Join)'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#C4B5FD]">Capacity</span>
-                  <span className="font-bold text-white">
+                  <span className="text-slate-500">Capacity</span>
+                  <span className="font-bold text-[#1E103C]">
                     1 Host + {room.maxSeats} Guests
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#C4B5FD]">Active Viewers / Hearts</span>
-                  <span className="font-bold text-white tabular-nums">
+                  <span className="text-slate-500">Active Viewers / Hearts</span>
+                  <span className="font-bold text-[#1E103C] tabular-nums">
                     {viewerCount} · {heartCount} ❤️
                   </span>
                 </div>
@@ -2691,7 +2872,7 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
               <button
                 type="button"
                 onClick={() => void handleCopyShareLink()}
-                className="w-full h-10 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full h-10 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-xs font-extrabold text-white flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 {copiedLink ? <Check size={14} /> : <Copy size={14} />}
                 <span>{copiedLink ? 'Invite Link Copied!' : 'Copy / Share Live Link'}</span>
@@ -2702,4 +2883,4 @@ export const ThreeLineMenuSheet = memo(function ThreeLineMenuSheet({
       </div>
     </div>
   );
-});
+}

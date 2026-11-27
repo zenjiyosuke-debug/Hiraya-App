@@ -375,7 +375,7 @@ export function LiveSetupSheets({
                       key={bg.id}
                       type="button"
                       onClick={() => onSelectBackdrop(bg.id)}
-                      className={`group relative overflow-hidden rounded-xl p-2 text-left border cursor-pointer transition-all ${
+                      className={`group relative overflow-hidden rounded-xl p-2 text-left border cursor-pointer transition-colors duration-75 ${
                         isSelected
                           ? 'border-[#F4D06F] shadow-[0_0_12px_rgba(244,208,111,0.35)]'
                           : 'border-[#4C1D95]/60 hover:border-[#A855F7]'
@@ -461,7 +461,7 @@ export function LiveSetupSheets({
                     key={preset.id}
                     type="button"
                     onClick={() => handleSelectPreset(preset.id)}
-                    className={`rounded-xl px-2 py-2 text-center border cursor-pointer transition-all bg-gradient-to-br ${preset.accent} ${
+                    className={`rounded-xl px-2 py-2 text-center border cursor-pointer transition-colors duration-75 bg-gradient-to-br ${preset.accent} ${
                       isSelected
                         ? 'border-[#F4D06F] text-[#FFF7D6] shadow-[0_0_12px_rgba(244,208,111,0.3)]'
                         : 'border-[#4C1D95]/65 text-[#EDE9FE]'

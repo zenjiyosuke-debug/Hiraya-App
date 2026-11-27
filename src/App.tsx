@@ -670,20 +670,19 @@ export default function App() {
   }, [authReady, authUser]);
 
   // Presence Heartbeat
-  const presenceUid = authUser?.uid ?? null;
-  const hasPresenceAccount = Boolean(myAccount);
+  const myAccountUid = myAccount?.uid ?? null;
   useEffect(() => {
-    if (!authReady || !presenceUid || !hasPresenceAccount) return;
-    updatePresenceStatus(presenceUid, true).catch(() => {});
+    if (!authReady || !authUser || !myAccountUid) return;
+    const uid = authUser.uid;
+    updatePresenceStatus(uid, true).catch(() => {});
 
     const onVisibility = () => {
-      updatePresenceStatus(
-        presenceUid,
-        document.visibilityState === 'visible'
-      ).catch(() => {});
+      updatePresenceStatus(uid, document.visibilityState === 'visible').catch(
+        () => {}
+      );
     };
     const onBeforeUnload = () => {
-      updatePresenceStatus(presenceUid, false).catch(() => {});
+      updatePresenceStatus(uid, false).catch(() => {});
     };
 
     document.addEventListener('visibilitychange', onVisibility);
@@ -692,7 +691,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('beforeunload', onBeforeUnload);
     };
-  }, [authReady, presenceUid, hasPresenceAccount]);
+  }, [authReady, authUser, myAccountUid]);
 
   // Approved Community Subscriptions (prioritize Discovery Home listeners first, stagger heavy secondary listeners)
   useEffect(() => {
@@ -2111,6 +2110,7 @@ export default function App() {
             giftTransactions={giftTransactions}
             members={communityMembers}
             liveRooms={liveRooms}
+            follows={follows}
             onOpenAuth={() => openAuthModal('login')}
             onOpenRoom={(roomId) => handleOpenRoomFromAny(roomId, 'live')}
             onOpenMemberProfile={setSelectedCommunityMember}
@@ -2256,6 +2256,7 @@ export default function App() {
       <Suspense fallback={null}>
         {selectedCommunityMember && (
           <MemberProfileModal
+            key={selectedCommunityMember.uid}
             member={selectedCommunityMember}
             myAccount={myAccount}
             follows={follows}

@@ -1,0 +1,697 @@
+import { memo, useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  Crown,
+  Flame,
+  Gift,
+  Heart,
+  Sparkles,
+  Star,
+  Trophy,
+  Users,
+  X,
+} from 'lucide-react';
+import type {
+  GiftTransaction,
+  LiveRoom,
+  LiveRoomSeat,
+  MemberDirectoryProfile,
+  UserAccount,
+} from '../../../types/community';
+import { computeRoomTaskStats } from '../../../utils/missionTracking';
+import { BeanIcon } from './BeanBadge';
+
+export type TasksShowdownTab = 'showdown' | 'daily_task' | 'heat_list';
+
+interface LiveTasksShowdownSheetProps {
+  open: boolean;
+  initialTab?: TasksShowdownTab;
+  room: LiveRoom;
+  rooms?: LiveRoom[];
+  members?: MemberDirectoryProfile[];
+  seats: LiveRoomSeat[];
+  giftTransactions: GiftTransaction[];
+  heartCount: number;
+  myAccount: UserAccount;
+  isSeatedGuest: boolean;
+  isHost: boolean;
+  onClose: () => void;
+  onOpenGiftDrawer: () => void;
+  onSendHeartTap: () => void;
+  onJoinOpenSeat: () => void;
+  onTapUserProfile?: (uid: string) => void;
+}
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
+function getDailyResetCountdown(nowMs: number): string {
+  const nextMidnight = new Date(nowMs);
+  nextMidnight.setHours(24, 0, 0, 0);
+  const diff = Math.max(0, Math.floor((nextMidnight.getTime() - nowMs) / 1000));
+  const hh = Math.floor(diff / 3600);
+  const mm = Math.floor((diff % 3600) / 60);
+  const ss = diff % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}
+
+const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetContent({
+  initialTab = 'daily_task',
+  room,
+  rooms = [],
+  members = [],
+  seats,
+  giftTransactions,
+  heartCount,
+  isSeatedGuest,
+  isHost,
+  onClose,
+  onOpenGiftDrawer,
+  onSendHeartTap,
+  onJoinOpenSeat,
+  onTapUserProfile,
+}: Omit<LiveTasksShowdownSheetProps, 'open'>) {
+  const [activeTab, setActiveTab] = useState<TasksShowdownTab>(initialTab);
+  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(() => {
+    const jsDay = new Date().getDay();
+    return jsDay === 0 ? 6 : jsDay - 1;
+  });
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const roomStats = useMemo(
+    () => computeRoomTaskStats(room, giftTransactions, seats.length, heartCount),
+    [room, giftTransactions, seats.length, heartCount]
+  );
+
+  const memberByUid = useMemo(() => {
+    const map = new Map<string, MemberDirectoryProfile>();
+    for (const m of members) map.set(m.uid, m);
+    return map;
+  }, [members]);
+
+  // Real-time room heat leaderboard
+  const heatRankedRooms = useMemo(() => {
+    const activePool = rooms.filter((r) => r.isActive);
+    const pool = activePool.some((r) => r.id === room.id)
+      ? activePool
+      : [room, ...activePool];
+    return pool
+      .map((r) => {
+        const hostM = memberByUid.get(r.hostUid);
+        const heatScore =
+          Math.max(0, Math.round((r.diamondScore ?? 0) * 1.2)) +
+          Math.max(0, r.heartCount ?? 0) * 5 +
+          Math.max(0, r.peakViewers ?? 0) * 12;
+        return {
+          id: r.id,
+          hostUid: r.hostUid,
+          hostName: hostM?.displayName || r.hostName,
+          avatar:
+            hostM?.profilePicture || r.hostAvatar || r.coverUrl || '/hiraya-emblem.svg',
+          title: r.title || r.category || 'Live Room',
+          heat: heatScore,
+          isCurrentRoom: r.id === room.id,
+        };
+      })
+      .sort((a, b) => b.heat - a.heat);
+  }, [rooms, room, memberByUid]);
+
+  const myRoomHeatIndex = heatRankedRooms.findIndex((r) => r.isCurrentRoom);
+  const myRoomHeat = myRoomHeatIndex >= 0 ? heatRankedRooms[myRoomHeatIndex] : null;
+  const heatTopThree = heatRankedRooms.slice(0, 3);
+  const heatRest = heatRankedRooms.slice(3, 20);
+  const milestones = [10, 20, 30, 40, 50];
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Showdown, Daily Task and Heat List"
+      className="fixed inset-0 z-[80] bg-black/50 backdrop-blur-[2px] flex items-end justify-center"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="hiraya-sheet-in w-full max-w-[540px] rounded-t-3xl bg-white text-[#1E103C] border-t border-[#EDE9FE] shadow-[0_-12px_40px_rgba(30,16,60,0.22)] flex flex-col max-h-[80vh] overflow-hidden"
+      >
+        {/* Top White Header Tabs */}
+        <div className="px-4 pt-3.5 pb-0 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0 bg-white">
+          <div className="flex items-center gap-4 overflow-x-auto no-scrollbar">
+            {(
+              [
+                { id: 'showdown', label: 'Showdown' },
+                { id: 'daily_task', label: 'Daily Task' },
+                { id: 'heat_list', label: 'Real-time Heat List' },
+              ] as const
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative pb-3 text-[12.5px] whitespace-nowrap cursor-pointer transition-colors ${
+                    active
+                      ? 'font-extrabold text-[#1E103C]'
+                      : 'font-semibold text-slate-400 hover:text-[#6D28D9]'
+                  }`}
+                >
+                  {tab.label}
+                  {active && (
+                    <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[3px] rounded-full bg-[#7C3AED]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close tasks sheet"
+            className="w-8 h-8 mb-1 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        {/* BODY: DAILY TASK */}
+        {activeTab === 'daily_task' && (
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 bg-white pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {/* Purple-Lavender Header Card + 5-Star Track */}
+            <div className="rounded-2xl bg-gradient-to-br from-[#F3EEFF] via-[#FAF5FF] to-[#EDE9FE] border border-[#DDD6FE] p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-extrabold text-[#4C1D95] flex items-center gap-1.5">
+                    <Sparkles size={13} className="text-[#7C3AED]" />
+                    <span>Complete missions to get room rewards!</span>
+                  </p>
+                  <p className="text-[10.5px] font-semibold text-[#6D28D9] mt-0.5 tabular-nums">
+                    Progress: {roomStats.cappedPoints} / 50 Stars
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#7C3AED] text-[11px] font-extrabold text-white tabular-nums shrink-0 shadow-xs">
+                  <Star size={11} className="fill-[#FDE047] text-[#FDE047]" />
+                  {roomStats.cappedPoints}/50
+                </span>
+              </div>
+
+              {/* 5-Star Milestone Track */}
+              <div className="relative pt-1 pb-0.5">
+                <div className="h-2 rounded-full bg-white border border-[#DDD6FE] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#EC4899] transition-[width] duration-300"
+                    style={{ width: `${(roomStats.cappedPoints / 50) * 100}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between mt-1.5">
+                  {milestones.map((m) => {
+                    const reached = roomStats.cappedPoints >= m;
+                    return (
+                      <div key={m} className="flex flex-col items-center gap-0.5">
+                        <span
+                          className={`w-5.5 h-5.5 rounded-full flex items-center justify-center border ${
+                            reached
+                              ? 'bg-[#7C3AED] border-[#6D28D9] text-[#FDE047]'
+                              : 'bg-white border-[#DDD6FE] text-[#A78BFA]'
+                          }`}
+                        >
+                          <Star size={10} className={reached ? 'fill-[#FDE047]' : ''} />
+                        </span>
+                        <span className="text-[9.5px] font-bold text-[#4C1D95] tabular-nums">
+                          {m}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* White Mission Cards */}
+            <div className="space-y-2">
+              <div className="rounded-2xl border border-[#EDE9FE] bg-white px-3 py-2.5 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(109,40,217,0.05)]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-full bg-[#F3EEFF] border border-[#DDD6FE] text-[#7C3AED] flex items-center justify-center shrink-0">
+                    <BeanIcon size={17} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#1E103C]">
+                      Receiving Beans (+15★)
+                    </p>
+                    <p className="text-[10.5px] text-slate-500 tabular-nums">
+                      {Math.min(100, roomStats.totalBeans).toLocaleString()} / 100 Beans earned
+                    </p>
+                  </div>
+                </div>
+                {roomStats.totalBeans >= 100 ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
+                    <CheckCircle2 size={12} /> Done
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenGiftDrawer();
+                    }}
+                    className="px-4 h-8 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-[11px] font-extrabold text-white cursor-pointer shrink-0 active:scale-95 transition-transform"
+                  >
+                    Send
+                  </button>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-[#EDE9FE] bg-white px-3 py-2.5 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(109,40,217,0.05)]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-full bg-[#F3EEFF] border border-[#DDD6FE] text-[#7C3AED] flex items-center justify-center shrink-0">
+                    <Gift size={16} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#1E103C]">
+                      Number of gift-givers (+15★)
+                    </p>
+                    <p className="text-[10.5px] text-slate-500 tabular-nums">
+                      {Math.min(3, roomStats.giverCount)} / 3 Supporter{roomStats.giverCount === 1 ? '' : 's'}
+                    </p>
+                  </div>
+                </div>
+                {roomStats.giverCount >= 3 ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
+                    <CheckCircle2 size={12} /> Done
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenGiftDrawer();
+                    }}
+                    className="px-4 h-8 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-[11px] font-extrabold text-white cursor-pointer shrink-0 active:scale-95 transition-transform"
+                  >
+                    Send
+                  </button>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-[#EDE9FE] bg-white px-3 py-2.5 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(109,40,217,0.05)]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-full bg-[#F3EEFF] border border-[#DDD6FE] text-[#7C3AED] flex items-center justify-center shrink-0">
+                    <Users size={16} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#1E103C]">
+                      Number of guests (+10★)
+                    </p>
+                    <p className="text-[10.5px] text-slate-500 tabular-nums">
+                      {Math.min(2, roomStats.guestCount)} / 2 Seated Guest(s)
+                    </p>
+                  </div>
+                </div>
+                {roomStats.guestCount >= 2 ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
+                    <CheckCircle2 size={12} /> Done
+                  </span>
+                ) : isSeatedGuest || isHost ? (
+                  <span className="px-3 py-1 rounded-full bg-[#F5F2FA] text-[#6D28D9] text-[10.5px] font-bold shrink-0">
+                    On Stage
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onJoinOpenSeat();
+                    }}
+                    className="px-4 h-8 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-[11px] font-extrabold text-white cursor-pointer shrink-0 active:scale-95 transition-transform"
+                  >
+                    Join
+                  </button>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-[#EDE9FE] bg-white px-3 py-2.5 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(109,40,217,0.05)]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-full bg-rose-50 border border-rose-200 text-rose-500 flex items-center justify-center shrink-0">
+                    <Heart size={16} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#1E103C]">
+                      Room Likes (+10★)
+                    </p>
+                    <p className="text-[10.5px] text-slate-500 tabular-nums">
+                      {Math.min(30, heartCount)} / 30 Hearts sent
+                    </p>
+                  </div>
+                </div>
+                {heartCount >= 30 ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
+                    <CheckCircle2 size={12} /> Done
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onSendHeartTap}
+                    className="px-4 h-8 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-[11px] font-extrabold text-white cursor-pointer shrink-0 active:scale-95 transition-transform"
+                  >
+                    Like
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Task Completion Reward */}
+            <div className="pt-1 space-y-2.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-extrabold text-[#1E103C]">
+                  Task completion reward
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#6D28D9] font-bold tabular-nums">
+                  <Clock size={11} />
+                  Daily reset: {getDailyResetCountdown(nowMs)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {WEEKDAYS.map((day, idx) => {
+                  const selected = selectedDayIdx === idx;
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      onClick={() => setSelectedDayIdx(idx)}
+                      className={`py-1.5 rounded-xl text-[10.5px] font-bold cursor-pointer transition-colors border ${
+                        selected
+                          ? 'bg-[#7C3AED] border-[#7C3AED] text-white shadow-xs'
+                          : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600 hover:bg-[#F3EEFF]'
+                      }`}
+                    >
+                      {day}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-2xl border border-[#DDD6FE] bg-[#FAF8FE] p-2.5 space-y-1">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#6D28D9]">
+                    Room Rewards ({WEEKDAYS[selectedDayIdx]})
+                  </p>
+                  <p className="text-xs font-bold text-[#1E103C]">
+                    ✨ Purple Room Spotlight
+                  </p>
+                  <p className="text-[10px] text-slate-500">
+                    +50% Discovery Boost on Live Feed
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-[#DDD6FE] bg-[#F5F2FA] p-2.5 space-y-1">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#7C3AED]">
+                    Participant Rewards
+                  </p>
+                  <p className="text-xs font-bold text-[#1E103C]">
+                    👑 Hiraya Wings Frame
+                  </p>
+                  <p className="text-[10px] text-slate-500">
+                    Unlocked after 30 room stars
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* BODY: SHOWDOWN (Cosmic Hiraya Purple Hero Card inside White Sheet) */}
+        {activeTab === 'showdown' && (
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 bg-white pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="rounded-2xl bg-gradient-to-br from-[#2E1065] via-[#4C1D95] to-[#6D28D9] p-4 space-y-3 text-white shadow-[0_8px_24px_rgba(109,40,217,0.28)]">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={room.hostAvatar || '/hiraya-emblem.svg'}
+                    alt={room.hostName}
+                    className="w-12 h-12 rounded-full object-cover border-2 border-[#F4D06F]"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-white truncate">
+                      {room.hostName}&apos;s Stage
+                    </p>
+                    <p className="text-[10.5px] text-[#E9D5FF] tabular-nums">
+                      Showdown Power: {roomStats.totalBeans.toLocaleString()} Beans
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 border border-[#F4D06F]/60 text-[11px] font-black text-[#FEF08A] shrink-0">
+                  <Crown size={11} />
+                  LV.{roomStats.creatorLv}
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] text-[#EDE9FE]">
+                  <span>Earn more points to unlock next level</span>
+                  <span className="font-bold text-[#FDE047] tabular-nums">
+                    {roomStats.nextLvProgress}%
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-white/20 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#FDE047] via-[#F472B6] to-[#C084FC]"
+                    style={{ width: `${roomStats.nextLvProgress}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6D28D9] flex items-center gap-1.5">
+                <Trophy size={12} className="text-[#7C3AED]" />
+                <span>Showdown Tier Unlocks</span>
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  {
+                    lv: 1,
+                    title: 'Royal Aura',
+                    icon: '💜',
+                    desc: 'Seat Badge',
+                  },
+                  {
+                    lv: 5,
+                    title: 'Hiraya Wings',
+                    icon: '👑',
+                    desc: 'Avatar Frame',
+                  },
+                  {
+                    lv: 10,
+                    title: 'VIP Ride',
+                    icon: '🏎️',
+                    desc: 'Room Entry',
+                  },
+                ].map((rw) => {
+                  const unlocked = roomStats.creatorLv >= rw.lv;
+                  return (
+                    <div
+                      key={rw.lv}
+                      className={`rounded-2xl p-2.5 border text-center space-y-1 ${
+                        unlocked
+                          ? 'bg-[#F5F2FA] border-[#7C3AED]'
+                          : 'bg-[#FAF8FE] border-[#EDE9FE] opacity-80'
+                      }`}
+                    >
+                      <span className="text-xl block">{rw.icon}</span>
+                      <p className="text-[11px] font-bold text-[#1E103C]">
+                        {rw.title}
+                      </p>
+                      <p className="text-[9.5px] text-slate-500">{rw.desc}</p>
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-full text-[9px] font-extrabold ${
+                          unlocked
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-white border border-slate-200 text-slate-500'
+                        }`}
+                      >
+                        {unlocked ? 'Unlocked' : `LV.${rw.lv}`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] px-3 py-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Flame size={15} className="text-[#7C3AED] shrink-0" />
+                <span className="text-[11px] font-semibold text-[#1E103C] truncate">
+                  Send gifts in this room to boost Showdown!
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenGiftDrawer();
+                }}
+                className="px-4 h-8 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-[11px] font-extrabold text-white cursor-pointer shrink-0 active:scale-95 transition-transform"
+              >
+                Boost
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* BODY: REAL-TIME HEAT LIST */}
+        {activeTab === 'heat_list' && (
+          <div className="flex-1 min-h-0 flex flex-col bg-white">
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-3">
+              {heatTopThree.length > 0 && (
+                <div className="grid grid-cols-3 gap-2 items-end pt-3 pb-1">
+                  {[1, 0, 2].map((podiumIdx) => {
+                    const item = heatTopThree[podiumIdx];
+                    if (!item) {
+                      return (
+                        <div
+                          key={podiumIdx}
+                          className="h-28 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE]"
+                        />
+                      );
+                    }
+                    const rank = podiumIdx + 1;
+                    const isFirst = rank === 1;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onTapUserProfile?.(item.hostUid)}
+                        className={`rounded-2xl border px-2 flex flex-col items-center text-center cursor-pointer transition-transform active:scale-95 ${
+                          isFirst
+                            ? 'bg-gradient-to-b from-[#FAF5FF] via-[#F3EEFF] to-white border-[#7C3AED] pb-3 pt-4 shadow-[0_6px_18px_rgba(124,58,237,0.14)]'
+                            : 'bg-[#FAF8FE] border-[#EDE9FE] py-2.5'
+                        }`}
+                      >
+                        <div className="relative mb-1.5">
+                          {isFirst && (
+                            <Crown
+                              size={14}
+                              className="text-[#F59E0B] fill-[#FDE047] mx-auto -mb-1"
+                            />
+                          )}
+                          <img
+                            src={item.avatar}
+                            alt={item.hostName}
+                            className={`${
+                              isFirst ? 'w-13 h-13' : 'w-10.5 h-10.5'
+                            } rounded-full object-cover border-2 ${
+                              isFirst ? 'border-[#7C3AED]' : 'border-[#C4B5FD]'
+                            }`}
+                          />
+                          <span
+                            className={`absolute -bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0 rounded-full text-[8.5px] font-black leading-tight ${
+                              isFirst
+                                ? 'bg-[#7C3AED] text-white'
+                                : 'bg-[#EDE9FE] text-[#6D28D9]'
+                            }`}
+                          >
+                            #{rank}
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-bold text-[#1E103C] truncate w-full mt-1">
+                          {item.hostName}
+                        </p>
+                        <p className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-[#6D28D9] tabular-nums">
+                          <Flame size={10} className="text-[#7C3AED]" />
+                          <span>{item.heat.toLocaleString()}</span>
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                {heatRest.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onTapUserProfile?.(item.hostUid)}
+                    className={`w-full px-3 py-2 rounded-2xl border flex items-center justify-between gap-2.5 text-left cursor-pointer ${
+                      item.isCurrentRoom
+                        ? 'bg-[#F3EEFF] border-[#7C3AED]'
+                        : 'bg-white hover:bg-[#FAF8FE] border-slate-100'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className="w-5 text-center text-xs font-extrabold text-slate-400 tabular-nums">
+                        {idx + 4}
+                      </span>
+                      <img
+                        src={item.avatar}
+                        alt={item.hostName}
+                        className="w-9 h-9 rounded-full object-cover border border-[#EDE9FE] shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-[#1E103C] truncate">
+                          {item.hostName}
+                        </p>
+                        <p className="text-[10px] text-slate-500 truncate">
+                          {item.title}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#6D28D9] tabular-nums shrink-0">
+                      <Flame size={11} className="text-[#7C3AED]" />
+                      {item.heat.toLocaleString()}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Sticky White Current Room Heat Bar */}
+            <div className="px-4 py-2.5 border-t border-slate-100 bg-white flex items-center justify-between gap-2 shrink-0 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-6 h-6 rounded-full bg-[#F3EEFF] text-[11px] font-extrabold text-[#6D28D9] flex items-center justify-center tabular-nums shrink-0">
+                  {myRoomHeatIndex >= 0 ? myRoomHeatIndex + 1 : '-'}
+                </span>
+                <img
+                  src={myRoomHeat?.avatar || room.hostAvatar || '/hiraya-emblem.svg'}
+                  alt={room.hostName}
+                  className="w-8 h-8 rounded-full object-cover border border-[#DDD6FE] shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#1E103C] truncate">
+                    {room.hostName}
+                  </p>
+                  <p className="text-[10px] text-slate-500 tabular-nums">
+                    Heat: {(myRoomHeat?.heat ?? 0).toLocaleString()}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenGiftDrawer();
+                }}
+                className="px-4 h-8 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-[11px] font-extrabold text-white cursor-pointer shrink-0"
+              >
+                Heat Up
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
+export const LiveTasksShowdownSheet = memo(function LiveTasksShowdownSheet(
+  props: LiveTasksShowdownSheetProps
+) {
+  if (!props.open) return null;
+  return <LiveTasksShowdownSheetContent {...props} />;
+});
