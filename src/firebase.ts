@@ -3,7 +3,6 @@ import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { getDatabase, type Database } from 'firebase/database';
 import {
   doc,
-  enableNetwork,
   getDocFromServer,
   getFirestore,
   initializeFirestore,
@@ -205,35 +204,11 @@ export async function testConnection(): Promise<void> {
       error instanceof Error &&
       error.message.includes('the client is offline')
     ) {
-      try {
-        await enableNetwork(db);
-        await getDocFromServer(doc(db, 'test', 'connection'));
-      } catch (retryError) {
-        if (
-          retryError instanceof Error &&
-          retryError.message.includes('the client is offline') &&
-          (typeof navigator === 'undefined' || navigator.onLine !== false)
-        ) {
-          console.error('Please check your Firebase configuration.');
-        }
-      }
+      console.error('Please check your Firebase configuration.');
     }
   }
 }
 
 if (typeof window !== 'undefined') {
   void testConnection();
-  window.addEventListener('online', () => {
-    void enableNetwork(db).catch(() => {});
-  });
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', () => {
-      if (
-        document.visibilityState === 'visible' &&
-        (typeof navigator === 'undefined' || navigator.onLine !== false)
-      ) {
-        void enableNetwork(db).catch(() => {});
-      }
-    });
-  }
 }

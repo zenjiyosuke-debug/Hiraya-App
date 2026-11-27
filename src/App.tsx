@@ -670,18 +670,20 @@ export default function App() {
   }, [authReady, authUser]);
 
   // Presence Heartbeat
+  const presenceUid = authUser?.uid ?? null;
+  const hasPresenceAccount = Boolean(myAccount);
   useEffect(() => {
-    if (!authReady || !authUser || !myAccount) return;
-    const uid = authUser.uid;
-    updatePresenceStatus(uid, true).catch(() => {});
+    if (!authReady || !presenceUid || !hasPresenceAccount) return;
+    updatePresenceStatus(presenceUid, true).catch(() => {});
 
     const onVisibility = () => {
-      updatePresenceStatus(uid, document.visibilityState === 'visible').catch(
-        () => {}
-      );
+      updatePresenceStatus(
+        presenceUid,
+        document.visibilityState === 'visible'
+      ).catch(() => {});
     };
     const onBeforeUnload = () => {
-      updatePresenceStatus(uid, false).catch(() => {});
+      updatePresenceStatus(presenceUid, false).catch(() => {});
     };
 
     document.addEventListener('visibilitychange', onVisibility);
@@ -690,7 +692,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('beforeunload', onBeforeUnload);
     };
-  }, [authReady, authUser, myAccount]);
+  }, [authReady, presenceUid, hasPresenceAccount]);
 
   // Approved Community Subscriptions (prioritize Discovery Home listeners first, stagger heavy secondary listeners)
   useEffect(() => {
