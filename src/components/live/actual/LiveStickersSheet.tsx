@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from 'react';
-import { Crown, Flame, Heart, Smile, Sparkles, X } from 'lucide-react';
+import { Flame, Heart, Smile, Sparkles, X } from 'lucide-react';
 import { AnimatedStickerArt } from './AnimatedStickerArt';
 import { LIVE_STICKER_ITEMS, type LiveStickerItem } from './liveOverlaysTypes';
 
@@ -13,14 +13,8 @@ export interface LiveStickerTarget {
 
 interface LiveStickersSheetProps {
   open: boolean;
-  targets?: LiveStickerTarget[];
-  defaultTargetUid?: string;
   onClose: () => void;
-  onPickSticker: (
-    sticker: LiveStickerItem,
-    targetUid?: string,
-    targetName?: string
-  ) => void;
+  onPickSticker: (sticker: LiveStickerItem) => void;
 }
 
 const STICKER_TABS = [
@@ -31,23 +25,10 @@ const STICKER_TABS = [
 ] as const;
 
 const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
-  targets = [],
-  defaultTargetUid,
   onClose,
   onPickSticker,
 }: Omit<LiveStickersSheetProps, 'open'>) {
   const [category, setCategory] = useState<LiveStickerItem['category']>('reactions');
-  const [selectedTargetUid, setSelectedTargetUid] = useState<string>(
-    () => defaultTargetUid || targets[0]?.uid || ''
-  );
-
-  const activeTarget = useMemo(
-    () =>
-      targets.find((t) => t.uid === selectedTargetUid) ??
-      targets.find((t) => t.uid === defaultTargetUid) ??
-      targets[0],
-    [targets, selectedTargetUid, defaultTargetUid]
-  );
 
   const items = useMemo(
     () => LIVE_STICKER_ITEMS.filter((s) => s.category === category),
@@ -59,7 +40,7 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
       role="dialog"
       aria-modal="true"
       aria-label="Stickers"
-      className="fixed inset-0 z-[80] bg-black/50 backdrop-blur-[2px] flex items-end justify-center"
+      className="fixed inset-0 z-[80] bg-black/58 flex items-end justify-center"
       onClick={onClose}
     >
       <div
@@ -77,7 +58,7 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
                 Stickers
               </h3>
               <p className="text-[10.5px] font-medium text-slate-500">
-                Tap to fly an animated sticker onto a stage box
+                Tap any 3D animated sticker — tap a seat box to send directly to a guest
               </p>
             </div>
           </div>
@@ -91,46 +72,6 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
             <X size={15} />
           </button>
         </div>
-
-        {/* Target Recipient Selector */}
-        {targets.length > 0 && (
-          <div className="px-4 py-2 border-b border-slate-100 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0 bg-[#FAF8FE]">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
-              Send to:
-            </span>
-            {targets.map((t) => {
-              const selected = activeTarget?.uid === t.uid;
-              return (
-                <button
-                  key={t.uid}
-                  type="button"
-                  onClick={() => setSelectedTargetUid(t.uid)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 min-h-[34px] rounded-full text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors shrink-0 border ${
-                    selected
-                      ? 'bg-[#7C3AED] border-[#7C3AED] text-white shadow-[0_3px_10px_rgba(124,58,237,0.28)]'
-                      : 'bg-white border-[#E9D5FF] text-[#3B2667] hover:bg-[#F5F2FA]'
-                  }`}
-                >
-                  <img
-                    src={t.avatarUrl || '/hiraya-emblem.svg'}
-                    alt={t.displayName}
-                    className="w-4.5 h-4.5 rounded-full object-cover border border-white/60"
-                  />
-                  {t.isHost && (
-                    <Crown
-                      size={10}
-                      className={selected ? 'text-[#FDE047]' : 'text-[#7C3AED]'}
-                    />
-                  )}
-                  <span className="max-w-[90px] truncate">{t.displayName}</span>
-                  {typeof t.seatNumber === 'number' && !t.isHost && (
-                    <span className="text-[9.5px] opacity-80">#{t.seatNumber}</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
 
         {/* Category Icon Tabs */}
         <div className="px-4 pt-2 border-b border-slate-100 flex items-center gap-4 overflow-x-auto no-scrollbar shrink-0 bg-white">
@@ -173,7 +114,7 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
               key={item.id}
               type="button"
               onClick={() => {
-                onPickSticker(item, activeTarget?.uid, activeTarget?.displayName);
+                onPickSticker(item);
                 onClose();
               }}
               className="p-2.5 rounded-2xl border border-[#EDE9FE] bg-[#FAF8FE] hover:bg-[#F3EEFF] hover:border-[#C4B5FD] flex flex-col items-center gap-1 cursor-pointer active:scale-90 transition-transform"
@@ -182,7 +123,7 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
                 stickerId={item.id}
                 emoji={item.emoji}
                 animate={true}
-                className="w-10 h-10 drop-shadow-[0_3px_6px_rgba(109,40,217,0.18)]"
+                className="w-10 h-10 drop-shadow-[0_4px_8px_rgba(109,40,217,0.22)]"
               />
               <span className="text-[10px] font-bold text-[#3B2667] truncate w-full text-center">
                 {item.label}

@@ -108,12 +108,12 @@ export function getMicFramePreset(frameId?: string | null): MicFramePreset | und
   return MIC_FRAME_PRESETS.find((p) => p.id === frameId);
 }
 
-export function getMicFrameRingClass(frameId?: string | null): string {
-  return getMicFramePreset(frameId)?.ringClass ?? '';
+export function getMicFrameRingClass(_frameId?: string | null): string {
+  return '';
 }
 
-export function getSeatBoxFrameClass(frameId?: string | null): string {
-  return getMicFramePreset(frameId)?.boxFrameClass ?? '';
+export function getSeatBoxFrameClass(_frameId?: string | null): string {
+  return '';
 }
 
 export interface LiveStickerItem {

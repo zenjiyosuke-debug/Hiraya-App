@@ -48,12 +48,23 @@ import {
   BeautyWebGLRenderer,
   detectFaceAnchorsFromVideo,
   extractFaceAnchors,
+  FaceTrackerSmoothingState,
   hasActiveFaceFeatures,
   isBeautyFilterNeutral,
   type BeforeAfterMode,
   type FaceAnchors,
   type LandmarkerStatus,
 } from './beautyEngine';
+import { AdaptivePerformanceController } from './camera/adaptivePerformance';
+import {
+  acquireBackgroundSegmenter,
+  BackgroundMaskProcessor,
+  type SegmentationMaskFrame,
+} from './camera/backgroundSegmenter';
+import {
+  isCameraBackgroundActive,
+  resolveColorFilterPreset,
+} from './camera/presetRegistry';
 import { LiveEffectStickerOverlay } from './LiveEffectStickerOverlay';
 import { LiveSetupSheets, VOICE_MUSIC_TRACKS } from './LiveSetupSheets';
 import {
@@ -72,7 +83,9 @@ import {
   STAGE_STICKERS,
   VIDEO_FILTERS,
   type BeautyFilterConfig,
+  type CameraBackgroundConfig,
   type CameraFacingMode,
+  type ColorFilterConfig,
   type LiveAccessMode,
   type LiveEffectConfig,
   type LiveStickerConfig,
@@ -328,6 +341,26 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     [studioSettings.stickerConfig, studioSettings.stickerBadge]
   );
 
+  const cameraBackground: CameraBackgroundConfig = useMemo(
+    () =>
+      studioSettings.cameraBackground ?? {
+        mode: 'none',
+        blurIntensity: 68,
+        presetId: null,
+      },
+    [studioSettings.cameraBackground]
+  );
+
+  const colorFilter: ColorFilterConfig = useMemo(
+    () =>
+      studioSettings.colorFilter ?? {
+        id: studioSettings.filterId || 'none',
+        intensity:
+          studioSettings.filterId && studioSettings.filterId !== 'none' ? 75 : 0,
+      },
+    [studioSettings.colorFilter, studioSettings.filterId]
+  );
+
   // Voice Room interactive ambient music player
   const [musicOn, setMusicOn] = useState(false);
   const [musicTrackId, setMusicTrackId] =
@@ -341,8 +374,19 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   const bgmAudioCtxRef = useRef<AudioContext | null>(null);
   const bgmGainRef = useRef<GainNode | null>(null);
 
-  // MediaPipe + WebGL2 tracking refs
+  // MediaPipe + WebGL2 tracking, segmentation & adaptive performance refs
   const anchorsRef = useRef<FaceAnchors>(extractFaceAnchors(undefined));
+  const smoothingStateRef = useRef<FaceTrackerSmoothingState>(
+    new FaceTrackerSmoothingState()
+  );
+  const perfControllerRef = useRef<AdaptivePerformanceController>(
+    new AdaptivePerformanceController()
+  );
+  const maskProcessorRef = useRef<BackgroundMaskProcessor>(
+    new BackgroundMaskProcessor()
+  );
+  const latestMaskRef = useRef<SegmentationMaskFrame | null>(null);
+
   const videoAspectRef = useRef<number>(9 / 16);
   const [videoAspect, setVideoAspect] = useState<number>(9 / 16);
   const [landmarkerStatus, setLandmarkerStatus] =
@@ -355,6 +399,12 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   beforeAfterRef.current = beforeAfterMode;
   const facingModeRef = useRef(previewFacingMode);
   facingModeRef.current = previewFacingMode;
+  const cameraBackgroundRef = useRef(cameraBackground);
+  cameraBackgroundRef.current = cameraBackground;
+  const colorFilterRef = useRef(colorFilter);
+  colorFilterRef.current = colorFilter;
+  const studioSettingsRef = useRef(studioSettings);
+  studioSettingsRef.current = studioSettings;
   const dirtyRenderRef = useRef(true);
   const needsFaceTracking = useMemo(() => {
     if (hasActiveFaceFeatures(effectiveBeauty)) return true;
@@ -380,7 +430,22 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
 
   useEffect(() => {
     dirtyRenderRef.current = true;
-  }, [effectiveBeauty, beforeAfterMode, previewFacingMode, normalizedTabType]);
+  }, [
+    effectiveBeauty,
+    beforeAfterMode,
+    previewFacingMode,
+    normalizedTabType,
+    cameraBackground,
+    colorFilter,
+    studioSettings.filterId,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      maskProcessorRef.current.dispose();
+      smoothingStateRef.current.reset();
+    };
+  }, []);
 
   const activeMeta =
     STUDIO_TABS.find((t) => t.id === normalizedTabType) ?? STUDIO_TABS[0];
@@ -537,10 +602,17 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   const canRenderVideoPreview = previewCamOn && !previewError;
   const needsCameraCanvas =
     canRenderVideoPreview && normalizedTabType !== 'voice';
+  const needsCameraBg = isCameraBackgroundActive(cameraBackground);
+  const hasColorFilter = resolveColorFilterPreset(
+    colorFilter,
+    studioSettings.filterId
+  ).active;
   const needsWebGLPreview =
     needsCameraCanvas &&
     (beforeAfterMode !== 'off' ||
-      (effectiveBeauty.enabled && !isBeautyFilterNeutral(effectiveBeauty)));
+      (effectiveBeauty.enabled && !isBeautyFilterNeutral(effectiveBeauty)) ||
+      needsCameraBg ||
+      hasColorFilter);
 
   // Keep native camera aspect ratio updated without polling
   useEffect(() => {
@@ -564,14 +636,15 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     };
   }, [needsCameraCanvas, previewStream, previewVideoRef]);
 
-  // Decoupled MediaPipe Face Landmarker inference (~10fps only when AR effects/stickers or face beauty features are active)
+  // Decoupled MediaPipe Face Landmarker inference (adaptive cadence + 1-Euro temporal smoothing)
   useEffect(() => {
     if (!needsCameraCanvas || !needsFaceTracking) {
+      smoothingStateRef.current.reset();
       return;
     }
 
     let cancelled = false;
-    let timerId = 0;
+    let loopTimerId = 0;
     let landmarkerRef: Awaited<
       ReturnType<typeof acquireFaceLandmarker>
     >['landmarker'] = null;
@@ -586,40 +659,134 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
         setLandmarkerStatus(res.status);
         dirtyRenderRef.current = true;
       });
-    }, 300);
+    }, 240);
 
-    timerId = window.setInterval(() => {
-      if (cancelled || !landmarkerRef) return;
-      if (typeof document !== 'undefined' && document.hidden) return;
-      const video = previewVideoRef.current;
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const intervalMs = perfControllerRef.current.getBudget().faceDetectIntervalMs;
+      loopTimerId = window.setTimeout(runDetect, intervalMs);
+    };
+
+    const runDetect = () => {
+      if (cancelled) return;
       if (
-        !video ||
-        video.readyState < 2 ||
-        video.videoWidth === 0 ||
-        video.currentTime === lastDetectVideoTime
+        landmarkerRef &&
+        !(typeof document !== 'undefined' && document.hidden)
       ) {
-        return;
+        const video = previewVideoRef.current;
+        if (
+          video &&
+          video.readyState >= 2 &&
+          video.videoWidth > 0 &&
+          video.currentTime !== lastDetectVideoTime
+        ) {
+          lastDetectVideoTime = video.currentTime;
+          const t0 = performance.now();
+          try {
+            const budget = perfControllerRef.current.getBudget();
+            anchorsRef.current = detectFaceAnchorsFromVideo(
+              landmarkerRef,
+              video,
+              anchorsRef.current,
+              t0,
+              smoothingStateRef.current,
+              budget.tier === 'eco' ? 144 : 192
+            );
+            perfControllerRef.current.recordAiCost(performance.now() - t0, t0);
+            dirtyRenderRef.current = true;
+          } catch {
+            // keep previous anchors gracefully
+          }
+        }
       }
-      lastDetectVideoTime = video.currentTime;
-      try {
-        anchorsRef.current = detectFaceAnchorsFromVideo(
-          landmarkerRef,
-          video,
-          anchorsRef.current,
-          performance.now()
-        );
-        dirtyRenderRef.current = true;
-      } catch {
-        // keep previous anchors gracefully
-      }
-    }, 180);
+      scheduleNext();
+    };
+
+    scheduleNext();
 
     return () => {
       cancelled = true;
       window.clearTimeout(deferTimer);
-      if (timerId) window.clearInterval(timerId);
+      if (loopTimerId) window.clearTimeout(loopTimerId);
     };
   }, [needsCameraCanvas, needsFaceTracking, previewVideoRef]);
+
+  // Decoupled MediaPipe Selfie Segmentation (active only when Camera Blur or Virtual Scene is enabled)
+  useEffect(() => {
+    if (!needsCameraCanvas || !needsCameraBg) {
+      latestMaskRef.current = null;
+      maskProcessorRef.current.dispose();
+      return;
+    }
+
+    let cancelled = false;
+    let loopTimerId = 0;
+    let segmenterRef: Awaited<
+      ReturnType<typeof acquireBackgroundSegmenter>
+    >['segmenter'] = null;
+    let lastSegVideoTime = -1;
+
+    const deferTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      acquireBackgroundSegmenter().then((res) => {
+        if (cancelled) return;
+        segmenterRef = res.segmenter;
+        dirtyRenderRef.current = true;
+      });
+    }, 180);
+
+    const scheduleNextSeg = () => {
+      if (cancelled) return;
+      const intervalMs = perfControllerRef.current.getBudget().segmentIntervalMs;
+      loopTimerId = window.setTimeout(runSeg, intervalMs);
+    };
+
+    const runSeg = () => {
+      if (cancelled) return;
+      if (
+        segmenterRef &&
+        !(typeof document !== 'undefined' && document.hidden)
+      ) {
+        const video = previewVideoRef.current;
+        if (
+          video &&
+          video.readyState >= 2 &&
+          video.videoWidth > 0 &&
+          video.currentTime !== lastSegVideoTime
+        ) {
+          lastSegVideoTime = video.currentTime;
+          const t0 = performance.now();
+          try {
+            const budget = perfControllerRef.current.getBudget();
+            maskProcessorRef.current.setMaxDimension(
+              budget.tier === 'eco' ? 144 : 192
+            );
+            const mask = maskProcessorRef.current.processVideoFrame(
+              segmenterRef,
+              video,
+              t0
+            );
+            if (mask) {
+              latestMaskRef.current = mask;
+              dirtyRenderRef.current = true;
+            }
+            perfControllerRef.current.recordAiCost(performance.now() - t0, t0);
+          } catch {
+            // keep previous mask gracefully
+          }
+        }
+      }
+      scheduleNextSeg();
+    };
+
+    scheduleNextSeg();
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(deferTimer);
+      if (loopTimerId) window.clearTimeout(loopTimerId);
+    };
+  }, [needsCameraCanvas, needsCameraBg, previewVideoRef]);
 
   // WebGL2 Beauty Pipeline: ONLY initialized & pumped when Beauty sliders or Before/After comparison are active
   useEffect(() => {
@@ -663,7 +830,8 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
       const safeW = Math.max(2, vw);
       const safeH = Math.max(2, vh);
       const maxDim = Math.max(safeW, safeH);
-      const scale = maxDim > 480 ? 480 / maxDim : 1;
+      const targetMax = perfControllerRef.current.getBudget().maxCanvasDimension;
+      const scale = maxDim > targetMax ? targetMax / maxDim : 1;
       return [
         Math.max(2, Math.round((safeW * scale) / 2) * 2),
         Math.max(2, Math.round((safeH * scale) / 2) * 2),
@@ -699,6 +867,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
         return;
       }
 
+      const renderStart = performance.now();
       lastDrawnVideoTime = video.currentTime;
       lastRenderTs = now;
       dirtyRenderRef.current = false;
@@ -714,6 +883,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
           canvas.width = targetW;
           canvas.height = targetH;
         }
+        const activeCamBg = cameraBackgroundRef.current;
         renderer.render(
           video,
           targetW,
@@ -722,7 +892,20 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
           liveBeautyRef.current,
           anchorsRef.current,
           beforeAfterRef.current,
-          0.5
+          0.5,
+          [1, 1, 1],
+          {
+            cameraBackground: activeCamBg,
+            segmentationMask: isCameraBackgroundActive(activeCamBg)
+              ? latestMaskRef.current
+              : null,
+            colorFilter: colorFilterRef.current,
+            legacyFilterId: studioSettingsRef.current.filterId,
+          }
+        );
+        perfControllerRef.current.recordFrameCost(
+          performance.now() - renderStart,
+          renderStart
         );
       } else if (fallback2dCanvasRef.current) {
         const c2d = fallback2dCanvasRef.current;
@@ -853,12 +1036,30 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     });
   };
 
-  // Beauty Filter Actions
-  const handleApplyBeauty = () => {
-    const filterCss = buildLegacyFilterCss(beautyDraft);
+  const handleChangeCameraBackground = (next: CameraBackgroundConfig) => {
     onChangeStudioSettings({
       ...studioSettings,
-      filterId: beautyDraft.enabled ? 'glow' : 'none',
+      cameraBackground: next,
+    });
+  };
+
+  // Beauty Filter & Color Preset Actions
+  const handleApplyBeauty = () => {
+    const colorMatch = resolveColorFilterPreset(
+      colorFilter,
+      studioSettings.filterId
+    );
+    const filterCss = colorMatch.active
+      ? colorMatch.preset.cssPreview
+      : buildLegacyFilterCss(beautyDraft);
+    const nextFilterId = colorMatch.active
+      ? colorMatch.preset.id
+      : beautyDraft.enabled
+        ? 'glow'
+        : 'none';
+    onChangeStudioSettings({
+      ...studioSettings,
+      filterId: nextFilterId,
       filterCss,
       beautyFilter: beautyDraft,
     });
@@ -881,6 +1082,19 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
       filterId: 'none',
       filterCss: 'none',
       beautyFilter: resetCfg,
+      colorFilter: { id: 'none', intensity: 0 },
+    });
+  };
+
+  const handleChangeColorFilter = (next: ColorFilterConfig) => {
+    const resolved = resolveColorFilterPreset(next);
+    onChangeStudioSettings({
+      ...studioSettings,
+      filterId: resolved.preset.id,
+      filterCss: resolved.active
+        ? resolved.preset.cssPreview
+        : buildLegacyFilterCss(beautyDraft),
+      colorFilter: next,
     });
   };
 
@@ -1612,11 +1826,15 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
             }}
             coverInputRef={coverInputRef}
             uploadingCover={uploadingCover}
+            cameraBackground={cameraBackground}
+            onChangeCameraBackground={handleChangeCameraBackground}
             beautyDraft={beautyDraft}
             onChangeBeautyDraft={setBeautyDraft}
             onApplyBeauty={handleApplyBeauty}
             onCancelBeauty={handleCancelBeauty}
             onResetBeauty={handleResetBeauty}
+            colorFilter={colorFilter}
+            onChangeColorFilter={handleChangeColorFilter}
             beforeAfterMode={beforeAfterMode}
             onChangeBeforeAfterMode={setBeforeAfterMode}
             landmarkerStatus={landmarkerStatus}
@@ -1806,6 +2024,9 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                 >
                   <ImageIcon size={16} />
                   <span className="text-[9.5px] font-semibold">Background</span>
+                  {needsCameraBg && (
+                    <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#38BDF8]" />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -1818,7 +2039,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                 >
                   <Wand2 size={16} />
                   <span className="text-[9.5px] font-semibold">Filter</span>
-                  {committedBeauty.enabled && (
+                  {(committedBeauty.enabled || hasColorFilter) && (
                     <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#E879F9]" />
                   )}
                 </button>

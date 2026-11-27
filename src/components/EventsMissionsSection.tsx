@@ -288,24 +288,37 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
       <div className="max-w-[1100px] mx-auto px-3 sm:px-5 space-y-5">
         {/* Featured Events Strip */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {events.map((evt) => (
-            <div key={evt.id} className="tno-card-owner-glow p-5 space-y-2">
-              <NeonCorners tone="gold" />
-              <div className="relative z-10 flex items-center justify-between gap-2 text-xs">
-                <span className="font-bold uppercase tracking-wider text-[#F4D06F]">
-                  {evt.badge}
-                </span>
-                <span className="text-[#C4B5FD]">Ends in {evt.endsAtLabel}</span>
+          {events.map((evt) => {
+            const heroBanner = evt.bannerUrls?.[0] || evt.bannerUrl;
+            return (
+              <div key={evt.id} className="tno-card-owner-glow p-5 space-y-2.5 overflow-hidden">
+                <NeonCorners tone="gold" />
+                {heroBanner && (
+                  <div className="relative z-10 -mx-5 -mt-5 mb-2 h-28 sm:h-32 overflow-hidden">
+                    <img
+                      src={heroBanner}
+                      alt={evt.title}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#12052B] via-transparent to-transparent" />
+                  </div>
+                )}
+                <div className="relative z-10 flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold uppercase tracking-wider text-[#F4D06F]">
+                    {evt.badge}
+                  </span>
+                  <span className="text-[#C4B5FD]">Ends in {evt.endsAtLabel}</span>
+                </div>
+                <h1 className="relative z-10 text-xl sm:text-2xl font-extrabold tno-gold-shimmer">
+                  {evt.title}
+                </h1>
+                <p className="relative z-10 text-xs text-[#DDD3F3]">{evt.subtitle}</p>
+                <p className="relative z-10 text-xs font-semibold text-[#C084FC]">
+                  Reward: {evt.rewardHighlight}
+                </p>
               </div>
-              <h1 className="relative z-10 text-xl sm:text-2xl font-extrabold tno-gold-shimmer">
-                {evt.title}
-              </h1>
-              <p className="relative z-10 text-xs text-[#DDD3F3]">{evt.subtitle}</p>
-              <p className="relative z-10 text-xs font-semibold text-[#C084FC]">
-                Reward: {evt.rewardHighlight}
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Sub-Nav Tabs */}

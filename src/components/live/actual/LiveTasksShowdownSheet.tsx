@@ -132,7 +132,7 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
       role="dialog"
       aria-modal="true"
       aria-label="Showdown, Daily Task and Heat List"
-      className="fixed inset-0 z-[80] bg-black/50 backdrop-blur-[2px] flex items-end justify-center"
+      className="fixed inset-0 z-[80] bg-black/58 flex items-end justify-center"
       onClick={onClose}
     >
       <div
@@ -352,6 +352,10 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                 {heartCount >= 30 ? (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
                     <CheckCircle2 size={12} /> Done
+                  </span>
+                ) : isHost ? (
+                  <span className="px-3 py-1 rounded-full bg-[#F5F2FA] text-[#6D28D9] text-[10.5px] font-bold shrink-0">
+                    Viewers Only
                   </span>
                 ) : (
                   <button

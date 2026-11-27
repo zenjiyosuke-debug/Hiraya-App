@@ -1,6 +1,8 @@
-import type { FaceLandmarker } from '@mediapipe/tasks-vision';
+import type { FaceLandmarker, ImageSegmenter } from '@mediapipe/tasks-vision';
 import {
   BeautyWebGLRenderer,
+  DEFAULT_FACE_ANCHORS,
+  FaceTrackerSmoothingState,
   acquireFaceLandmarker,
   detectFaceAnchorsFromVideo,
   hasActiveFaceFeatures,
@@ -8,42 +10,33 @@ import {
   type BeforeAfterMode,
   type FaceAnchors,
 } from '../beautyEngine';
+import { AdaptivePerformanceController } from '../camera/adaptivePerformance';
+import {
+  BackgroundMaskProcessor,
+  acquireBackgroundSegmenter,
+  type SegmentationMaskFrame,
+} from '../camera/backgroundSegmenter';
+import {
+  getThreeDStickerPreset,
+  getThreeDStickerPresetForEffect,
+  isCameraBackgroundActive,
+  resolveColorFilterPreset,
+} from '../camera/presetRegistry';
+import { ThreeStickerRenderer } from '../camera/threeStickerRenderer';
 import {
   createEffectParticles,
   drawEffectsAndStickerFrame,
+  needs2DEffectCanvas,
   type EffectParticle,
 } from '../LiveEffectStickerOverlay';
 import {
   LIVE_STICKERS_CATALOG,
   type BeautyFilterConfig,
+  type CameraBackgroundConfig,
+  type ColorFilterConfig,
   type LiveEffectConfig,
   type LiveStickerConfig,
 } from '../liveSetupTypes';
-
-const INITIAL_ANCHORS: FaceAnchors = {
-  detected: false,
-  confidence: 0,
-  faceCenter: { x: 0.5, y: 0.46 },
-  faceWidth: 0.36,
-  faceHeight: 0.48,
-  rollAngle: 0,
-  forehead: { x: 0.5, y: 0.24 },
-  leftEye: { x: 0.42, y: 0.42 },
-  rightEye: { x: 0.58, y: 0.42 },
-  eyeWidth: 0.08,
-  leftBrow: { x: 0.42, y: 0.36 },
-  rightBrow: { x: 0.58, y: 0.36 },
-  noseTip: { x: 0.5, y: 0.5 },
-  noseBridge: { x: 0.5, y: 0.42 },
-  mouthCenter: { x: 0.5, y: 0.6 },
-  mouthWidth: 0.14,
-  mouthHeight: 0.04,
-  leftCheek: { x: 0.38, y: 0.53 },
-  rightCheek: { x: 0.62, y: 0.53 },
-  jawLeft: { x: 0.35, y: 0.58 },
-  jawRight: { x: 0.65, y: 0.58 },
-  chin: { x: 0.5, y: 0.68 },
-};
 
 export interface ProcessorVisualSettings {
   beautyFilter: BeautyFilterConfig;
@@ -52,10 +45,12 @@ export interface ProcessorVisualSettings {
   filterCss: string;
   beforeAfterMode: BeforeAfterMode;
   splitPosition: number;
+  cameraBackground?: CameraBackgroundConfig;
+  colorFilter?: ColorFilterConfig;
+  legacyFilterId?: string;
 }
 
-const TARGET_FRAME_INTERVAL_MS = 36; // ~28fps smooth live pipeline without choking mobile GPU/CPU
-const MAX_PROCESSED_DIMENSION = 480;
+const TARGET_FRAME_INTERVAL_MS = 33; // ~30fps smooth live pipeline without choking mobile GPU/CPU
 
 type VideoWithRVFC = HTMLVideoElement & {
   requestVideoFrameCallback?: (
@@ -129,18 +124,31 @@ export class LiveStreamMediaProcessor {
   private compositeCanvas: HTMLCanvasElement | null = null;
   private compositeCtx: CanvasRenderingContext2D | null = null;
   private renderer: BeautyWebGLRenderer | null = null;
+  private threeRenderer: ThreeStickerRenderer | null = null;
+  private threeRequested = false;
+
   private outputStream: MediaStream | null = null;
   private outputTrack: MediaStreamTrack | null = null;
   private landmarker: FaceLandmarker | null = null;
   private landmarkerRequested = false;
-  private anchors: FaceAnchors = { ...INITIAL_ANCHORS };
+  private segmenter: ImageSegmenter | null = null;
+  private segmenterRequested = false;
+  private maskProcessor = new BackgroundMaskProcessor();
+  private latestMask: SegmentationMaskFrame | null = null;
+
+  private smoothingState = new FaceTrackerSmoothingState();
+  private perfController = new AdaptivePerformanceController();
+  private anchors: FaceAnchors = { ...DEFAULT_FACE_ANCHORS };
   private particles: EffectParticle[] = createEffectParticles(16);
+
   private rafId = 0;
   private rvfcId = 0;
   private lastTs = 0;
   private lastRenderMs = 0;
   private lastDetectMs = 0;
+  private lastSegmentMs = 0;
   private lastDetectVideoTime = -1;
+  private lastSegmentVideoTime = -1;
   private lastDrawnVideoTime = -1;
   private dirtySettings = true;
   private landmarkerTimer: number | null = null;
@@ -167,6 +175,13 @@ export class LiveStreamMediaProcessor {
       return true;
     }
     if (settings.stickerConfig.enabled && Boolean(settings.stickerConfig.id)) {
+      return true;
+    }
+    if (isCameraBackgroundActive(settings.cameraBackground)) {
+      return true;
+    }
+    const cf = resolveColorFilterPreset(settings.colorFilter, settings.legacyFilterId);
+    if (cf.active) {
       return true;
     }
     if (settings.filterCss && settings.filterCss !== 'none') {
@@ -196,6 +211,7 @@ export class LiveStreamMediaProcessor {
     this.parsedColorGain = parsed.gain;
     this.needsLegacy2DCss = parsed.needsLegacy2DCss;
     this.dirtySettings = true;
+
     if (
       this.usesPipeline &&
       this.needsWebGLPassFor(next, parsed.gain, parsed.needsLegacy2DCss) &&
@@ -208,13 +224,16 @@ export class LiveStreamMediaProcessor {
         this.renderer = null;
       }
     }
-    if (
-      this.usesPipeline &&
-      this.shouldUseFaceTracking() &&
-      !this.landmarkerRequested &&
-      !this.disposed
-    ) {
-      this.requestLandmarker();
+    if (this.usesPipeline && !this.disposed) {
+      if (this.shouldUseFaceTracking() && !this.landmarkerRequested) {
+        this.requestLandmarker();
+      }
+      if (isCameraBackgroundActive(next.cameraBackground) && !this.segmenterRequested) {
+        this.requestSegmenter();
+      }
+      if (this.wantsThreeDRenderer(next) && !this.threeRequested) {
+        this.requestThreeRenderer();
+      }
     }
   }
 
@@ -234,22 +253,36 @@ export class LiveStreamMediaProcessor {
     );
   }
 
-  private needs2DCompositorFor(settings: ProcessorVisualSettings): boolean {
-    const { effectConfig, stickerConfig, beforeAfterMode, filterCss } = settings;
-    const hasOverlay =
-      (effectConfig.enabled && effectConfig.id !== 'none') ||
-      (stickerConfig.enabled && Boolean(stickerConfig.id));
-    if (hasOverlay) return true;
-    const parsed = parseFilterColorGain(filterCss);
-    if (parsed.needsLegacy2DCss && beforeAfterMode !== 'original') return true;
-    // Fast 2D canvas filter path when only a simple brightness/contrast/saturate CSS filter is active without beauty
+  private wantsThreeDRenderer(settings: ProcessorVisualSettings): boolean {
     if (
-      filterCss &&
-      filterCss !== 'none' &&
-      beforeAfterMode !== 'original' &&
-      !(settings.beautyFilter.enabled && !isBeautyFilterNeutral(settings.beautyFilter))
+      settings.stickerConfig.enabled &&
+      Boolean(getThreeDStickerPreset(settings.stickerConfig.id))
     ) {
       return true;
+    }
+    if (
+      settings.effectConfig.enabled &&
+      Boolean(getThreeDStickerPresetForEffect(settings.effectConfig.id))
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  private needs2DCompositorFor(settings: ProcessorVisualSettings): boolean {
+    const { effectConfig, stickerConfig, beforeAfterMode, filterCss } = settings;
+    const threeReady = Boolean(this.threeRenderer?.isReady());
+
+    if (needs2DEffectCanvas(effectConfig, stickerConfig, threeReady)) {
+      return true;
+    }
+    const cf = resolveColorFilterPreset(settings.colorFilter, settings.legacyFilterId);
+    if (!cf.active && filterCss && filterCss !== 'none' && beforeAfterMode !== 'original') {
+      const parsed = parseFilterColorGain(filterCss);
+      if (parsed.needsLegacy2DCss) return true;
+      if (!(settings.beautyFilter.enabled && !isBeautyFilterNeutral(settings.beautyFilter))) {
+        return true;
+      }
     }
     return false;
   }
@@ -265,6 +298,16 @@ export class LiveStreamMediaProcessor {
   ): boolean {
     if (settings.beforeAfterMode !== 'off') return true;
     if (settings.beautyFilter.enabled && !isBeautyFilterNeutral(settings.beautyFilter)) {
+      return true;
+    }
+    if (isCameraBackgroundActive(settings.cameraBackground)) {
+      return true;
+    }
+    const cf = resolveColorFilterPreset(settings.colorFilter, settings.legacyFilterId);
+    if (cf.active) {
+      return true;
+    }
+    if (this.wantsThreeDRenderer(settings)) {
       return true;
     }
     if (!legacy2DCss && !this.needs2DCompositorFor(settings)) {
@@ -311,6 +354,29 @@ export class LiveStreamMediaProcessor {
     });
   }
 
+  private requestSegmenter(): void {
+    if (this.segmenterRequested || this.disposed) return;
+    this.segmenterRequested = true;
+    void acquireBackgroundSegmenter().then((res) => {
+      if (this.disposed) return;
+      if (res.segmenter) {
+        this.segmenter = res.segmenter;
+        this.dirtySettings = true;
+      }
+    });
+  }
+
+  private requestThreeRenderer(): void {
+    if (this.threeRequested || this.disposed) return;
+    this.threeRequested = true;
+    const r = new ThreeStickerRenderer();
+    this.threeRenderer = r;
+    void r.ensureInitialized().then((ok) => {
+      if (this.disposed || !ok) return;
+      this.dirtySettings = true;
+    });
+  }
+
   private async acquireRawCameraStream(
     facingMode: 'user' | 'environment'
   ): Promise<MediaStream> {
@@ -328,8 +394,9 @@ export class LiveStreamMediaProcessor {
   private computeNaturalCanvasSize(vw: number, vh: number): [number, number] {
     const safeW = Math.max(2, vw);
     const safeH = Math.max(2, vh);
+    const maxDim = this.perfController.getBudget().maxCanvasDimension;
     const maxEdge = Math.max(safeW, safeH);
-    const scale = maxEdge > MAX_PROCESSED_DIMENSION ? MAX_PROCESSED_DIMENSION / maxEdge : 1;
+    const scale = maxEdge > maxDim ? maxDim / maxEdge : 1;
     const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
     return [even(safeW * scale), even(safeH * scale)];
   }
@@ -362,7 +429,7 @@ export class LiveStreamMediaProcessor {
       throw new Error('No camera video track detected.');
     }
 
-    // Zero-overhead raw hardware passthrough when no beauty/effects/stickers are active
+    // Zero-overhead raw hardware passthrough when no beauty/effects/stickers/BG/filters are active
     if (!this.needsPipelineFor(this.settings)) {
       this.usesPipeline = false;
       this.outputTrack = rawVideoTrack;
@@ -410,6 +477,14 @@ export class LiveStreamMediaProcessor {
       }
     }
 
+    if (this.wantsThreeDRenderer(this.settings) && !this.threeRequested) {
+      this.requestThreeRenderer();
+    }
+
+    if (isCameraBackgroundActive(this.settings.cameraBackground) && !this.segmenterRequested) {
+      this.requestSegmenter();
+    }
+
     const require2D = this.needs2DCompositor() || !this.renderer;
     let captureTarget: HTMLCanvasElement | null = null;
 
@@ -427,7 +502,6 @@ export class LiveStreamMediaProcessor {
         captureTarget = composite;
       }
     } else if (typeof glCanvas.captureStream === 'function') {
-      // Direct WebGL2 capture avoids expensive GPU->CPU 2D canvas readback
       captureTarget = glCanvas;
     }
 
@@ -444,7 +518,7 @@ export class LiveStreamMediaProcessor {
       this.landmarkerTimer = window.setTimeout(() => {
         this.landmarkerTimer = null;
         this.requestLandmarker();
-      }, 350);
+      }, 240);
     }
 
     if (!this.outputStream) {
@@ -477,7 +551,6 @@ export class LiveStreamMediaProcessor {
         }
       };
       this.rvfcId = video.requestVideoFrameCallback(onVideoFrame);
-      // Also run initial paint immediately
       this.renderFrame(this.lastTs, true);
       return;
     }
@@ -495,6 +568,7 @@ export class LiveStreamMediaProcessor {
     const hadPipeline = Boolean(this.usesPipeline && this.outputStream);
     // Stop old hardware sensor first (Android cameras reject concurrent open sensors)
     this.releaseRawStream();
+    this.smoothingState.reset();
     await new Promise((r) => window.setTimeout(r, 90));
 
     const nextStream = await this.acquireRawCameraStream(nextFacing);
@@ -514,6 +588,7 @@ export class LiveStreamMediaProcessor {
     }
 
     if (hadPipeline && this.outputTrack) {
+      this.dirtySettings = true;
       return this.outputTrack;
     }
     this.outputTrack = rawTrack;
@@ -534,11 +609,12 @@ export class LiveStreamMediaProcessor {
       return;
     }
 
+    const frameStart = performance.now();
+    const budget = this.perfController.getBudget();
     const dt = Math.min(0.05, Math.max(0.004, (now - this.lastTs) / 1000));
     this.lastTs = now;
     const tSec = now / 1000;
 
-    // Preserve exact native camera aspect ratio so output has zero zoom/crop distortion
     const vw = video.videoWidth;
     const vh = video.videoHeight;
     const [targetW, targetH] = this.computeNaturalCanvasSize(vw, vh);
@@ -559,25 +635,53 @@ export class LiveStreamMediaProcessor {
       }
     }
 
-    // Throttle MediaPipe landmark inference to ~5.5fps using downscaled 160px frame
+    // Adaptive MediaPipe landmark inference + 1-Euro smoothing
     if (
       this.landmarker &&
       this.shouldUseFaceTracking() &&
-      now - this.lastDetectMs >= 180 &&
+      now - this.lastDetectMs >= budget.faceDetectIntervalMs &&
       (fromVideoFrameCallback || video.currentTime !== this.lastDetectVideoTime)
     ) {
       this.lastDetectMs = now;
       this.lastDetectVideoTime = video.currentTime;
+      const aiStart = performance.now();
       try {
         this.anchors = detectFaceAnchorsFromVideo(
           this.landmarker,
           video,
           this.anchors,
-          now
+          now,
+          this.smoothingState,
+          budget.tier === 'eco' ? 144 : 192
         );
+        this.perfController.recordAiCost(performance.now() - aiStart, now);
         this.dirtySettings = true;
       } catch {
-        // Keep last smoothed anchors silently
+        // Keep last smoothed anchors gracefully
+      }
+    }
+
+    // Adaptive MediaPipe selfie segmentation when camera blur or virtual BG is enabled
+    const bgActive = isCameraBackgroundActive(this.settings.cameraBackground);
+    if (
+      this.segmenter &&
+      bgActive &&
+      now - this.lastSegmentMs >= budget.segmentIntervalMs &&
+      (fromVideoFrameCallback || video.currentTime !== this.lastSegmentVideoTime)
+    ) {
+      this.lastSegmentMs = now;
+      this.lastSegmentVideoTime = video.currentTime;
+      const segStart = performance.now();
+      try {
+        this.maskProcessor.setMaxDimension(budget.tier === 'eco' ? 144 : 192);
+        const mask = this.maskProcessor.processVideoFrame(this.segmenter, video, now);
+        if (mask) {
+          this.latestMask = mask;
+          this.dirtySettings = true;
+        }
+        this.perfController.recordAiCost(performance.now() - segStart, now);
+      } catch {
+        // Retain previous frame mask seamlessly
       }
     }
 
@@ -591,20 +695,50 @@ export class LiveStreamMediaProcessor {
     this.lastRenderMs = now;
     this.dirtySettings = false;
 
-    const { beautyFilter, effectConfig, stickerConfig, filterCss, beforeAfterMode, splitPosition } =
-      this.settings;
+    const {
+      beautyFilter,
+      effectConfig,
+      stickerConfig,
+      filterCss,
+      beforeAfterMode,
+      splitPosition,
+      cameraBackground,
+      colorFilter,
+      legacyFilterId,
+    } = this.settings;
 
     const videoAspect = vw / Math.max(1, vh);
+    const cfInfo = resolveColorFilterPreset(colorFilter, legacyFilterId);
     const activeGain: readonly [number, number, number] =
-      beforeAfterMode === 'original' || this.needsLegacy2DCss
+      beforeAfterMode === 'original' || this.needsLegacy2DCss || cfInfo.active
         ? [1, 1, 1]
         : this.parsedColorGain;
 
+    // Render 3D face sticker via Three.js if needed
+    let threeCanvasForOverlay: HTMLCanvasElement | null = null;
+    if (this.threeRenderer?.isReady() && this.wantsThreeDRenderer(this.settings)) {
+      const rendered3d = this.threeRenderer.render({
+        width: targetW,
+        height: targetH,
+        anchors: this.anchors,
+        stickerId: stickerConfig.enabled ? stickerConfig.id : null,
+        effectId: effectConfig.enabled ? effectConfig.id : null,
+        stickerIntensity: (stickerConfig.intensity ?? 85) / 100,
+        mirror: false,
+        videoAspect,
+        timeSec: tSec,
+      });
+      if (rendered3d) {
+        threeCanvasForOverlay = this.threeRenderer.getCanvas();
+      }
+    }
+
+    const composite = this.compositeCanvas;
+    const ctx = this.compositeCtx;
     const runWebGLPass = Boolean(
-      this.renderer && this.webglCanvas && (this.needsWebGLPass() || !this.compositeCtx)
+      this.renderer && this.webglCanvas && (this.needsWebGLPass() || !ctx)
     );
 
-    // 1. WebGL2 beauty pass ONLY when Beauty / Comparison / GPU color gain needs it (avoids GPU readback when only Effects/Stickers/2D filters are used)
     if (runWebGLPass && this.renderer && this.webglCanvas) {
       this.renderer.render(
         video,
@@ -615,21 +749,27 @@ export class LiveStreamMediaProcessor {
         this.anchors,
         beforeAfterMode,
         splitPosition,
-        activeGain
+        activeGain,
+        {
+          cameraBackground,
+          segmentationMask: bgActive ? this.latestMask : null,
+          colorFilter,
+          legacyFilterId,
+          // Composite Three.js overlay directly on GPU when not using 2D canvas compositor!
+          overlayCanvas: !ctx ? threeCanvasForOverlay : null,
+        }
       );
     }
 
-    // If capturing directly from WebGL2 canvas, skip 2D compositor completely
-    const composite = this.compositeCanvas;
-    const ctx = this.compositeCtx;
     if (!composite || !ctx) {
+      this.perfController.recordFrameCost(performance.now() - frameStart, now);
       return;
     }
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (
-      (!runWebGLPass || this.needsLegacy2DCss) &&
+      (!runWebGLPass || (!cfInfo.active && this.needsLegacy2DCss)) &&
       filterCss &&
       filterCss !== 'none' &&
       beforeAfterMode !== 'original'
@@ -642,6 +782,10 @@ export class LiveStreamMediaProcessor {
       ctx.drawImage(video, 0, 0, vw, vh, 0, 0, targetW, targetH);
     }
     ctx.restore();
+
+    if (threeCanvasForOverlay) {
+      ctx.drawImage(threeCanvasForOverlay, 0, 0, targetW, targetH);
+    }
 
     if (hasOverlay) {
       ctx.save();
@@ -659,9 +803,12 @@ export class LiveStreamMediaProcessor {
         mirror: false,
         particles: this.particles,
         reduceMotion: false,
+        skipThreeDRigs: Boolean(threeCanvasForOverlay),
       });
       ctx.restore();
     }
+
+    this.perfController.recordFrameCost(performance.now() - frameStart, now);
   }
 
   dispose(): void {
@@ -694,6 +841,12 @@ export class LiveStreamMediaProcessor {
       this.renderer.dispose();
       this.renderer = null;
     }
+    if (this.threeRenderer) {
+      this.threeRenderer.dispose();
+      this.threeRenderer = null;
+    }
+    this.maskProcessor.dispose();
+    this.smoothingState.reset();
     if (this.videoEl) {
       this.videoEl.pause();
       this.videoEl.srcObject = null;

@@ -21,7 +21,6 @@ import {
 } from '../MultiGuestStagePreview';
 import { SeatBeansPill } from './BeanBadge';
 import { YouTubeCleanPlayer } from './YouTubeCleanPlayer';
-import { getMicFrameRingClass, getSeatBoxFrameClass } from './liveOverlaysTypes';
 import { AvatarFrameOrnament, SeatBoxFrameCorners } from './AvatarFrameOrnament';
 
 type VoiceLevel = 0 | 1 | 2 | 3;
@@ -256,7 +255,15 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   const zoomedGlobalIdx = isTileZoomActive ? (effectiveZoomedState?.globalIdx ?? -1) : -1;
   const totalBoxes = 1 + safeGuestCount;
   const stripItemsCount = hasYouTubeSpotlight ? totalBoxes : Math.max(1, totalBoxes - 1);
-  const stripCols = Math.min(6, stripItemsCount);
+  const isNineBoxYouTube = hasYouTubeSpotlight && totalBoxes === 9;
+  const isFourBoxYouTube = hasYouTubeSpotlight && totalBoxes === 4;
+  const stripCols = isNineBoxYouTube
+    ? 10
+    : hasYouTubeSpotlight
+      ? totalBoxes <= 6
+        ? totalBoxes
+        : 6
+      : Math.min(6, stripItemsCount);
 
   const handleUserTileDoubleTap = useCallback(
     (uid: string, hasOpenCamera: boolean, fromNativeDblClick = false) => {
@@ -287,7 +294,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
       }
 
       const prev = tapTrackerRef.current;
-      if (prev && prev.uid === uid && now - prev.at <= 320) {
+      if (prev && prev.uid === uid && now - prev.at <= 240) {
         tapTrackerRef.current = null;
         if (singleTapTimerRef.current !== null) {
           window.clearTimeout(singleTapTimerRef.current);
@@ -309,7 +316,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
           tapTrackerRef.current = null;
           onTapUserTile?.(uid);
         }
-      }, 240);
+      }, 130);
     },
     [zoomedUid, onTapUserTile]
   );
@@ -340,7 +347,6 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
 
   const renderHostTile = (isZoomedSelf: boolean, isStripCompact: boolean) => {
     const hostFrameId = micFrameByUid[room.hostUid] ?? 'hiraya_wings';
-    const hostBoxFrame = getSeatBoxFrameClass(hostFrameId);
     return (
     <div
       key="host-box"
@@ -377,12 +383,10 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
         !isSpotlightActive ? layout.hostClass : ''
       } relative overflow-hidden bg-[#160738]/14 min-w-0 min-h-0 w-full h-full cursor-pointer select-none touch-manipulation [contain:layout_paint] ${
         isHostSpeaking
-          ? 'border-[1.5px] border-[#34D399]'
+          ? 'border border-[#34D399]'
           : isZoomedSelf
-            ? 'border-[1.5px] border-[#C084FC]'
-            : hostBoxFrame
-              ? `border-[1.5px] border-white/75 ${hostBoxFrame}`
-              : 'border-[1.5px] border-white/80'
+            ? 'border border-[#C084FC]'
+            : 'border border-white/25'
       }`}
     >
       <SeatBoxFrameCorners frameId={hostFrameId} compact={isStripCompact} />
@@ -414,7 +418,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               } rounded-full object-cover ${
                 isHostSpeaking
                   ? 'ring-2 ring-[#34D399]'
-                  : getMicFrameRingClass(hostFrameId) || 'ring-1 ring-white/55'
+                  : 'ring-1 ring-white/30'
               }`}
             />
           </AvatarFrameOrnament>
@@ -473,12 +477,12 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
         <div className="inline-flex items-center gap-1 min-w-0 max-w-[82%]">
           <span
             className={`${
-              isStripCompact ? 'px-1 text-[7px]' : 'px-1.5 text-[8.5px]'
+              isStripCompact && !isFourBoxYouTube ? 'px-1 text-[7px]' : 'px-1.5 text-[8.5px]'
             } py-0 rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#0D9488] font-extrabold text-white shrink-0 leading-tight`}
           >
             Host
           </span>
-          {!isStripCompact && (
+          {(!isStripCompact || isFourBoxYouTube) && (
             <span className="text-[9.5px] font-semibold text-white truncate drop-shadow">
               {room.hostName}
             </span>
@@ -528,7 +532,6 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
     if (seat) {
       const seatAvatar = seat.avatarUrl || '/hiraya-emblem.svg';
       const guestFrameId = micFrameByUid[seat.uid] ?? 'none';
-      const guestBoxFrame = getSeatBoxFrameClass(guestFrameId);
       return (
         <div
           key={`guest-slot-${idx}`}
@@ -563,14 +566,10 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
           }}
           className={`relative overflow-hidden flex flex-col items-center justify-center p-1 cursor-pointer select-none touch-manipulation min-w-0 min-h-0 w-full h-full bg-[#160738]/14 border-r border-b border-white/14 [contain:layout_paint] ${
             isSpeaking
-              ? 'ring-1 ring-inset ring-[#34D399]/85'
+              ? 'ring-1 ring-inset ring-[#34D399]/80'
               : isZoomedSelf
-                ? 'ring-1 ring-inset ring-[#C084FC]/85'
-                : guestBoxFrame
-                  ? guestBoxFrame
-                  : isMe
-                    ? 'ring-1 ring-inset ring-[#F4D06F]/60'
-                    : ''
+                ? 'ring-1 ring-inset ring-[#C084FC]/80'
+                : ''
           }`}
         >
           <SeatBoxFrameCorners frameId={guestFrameId} compact={isStripCompact} />
@@ -600,7 +599,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                 } ${
                   isSpeaking
                     ? 'ring-2 ring-[#34D399]/80'
-                    : getMicFrameRingClass(guestFrameId) || 'ring-1 ring-white/50'
+                    : 'ring-1 ring-white/30'
                 }`}
               />
             </AvatarFrameOrnament>
@@ -681,7 +680,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               isStripCompact ? 'bottom-0.5 left-0.5 right-0.5' : 'bottom-1 left-1 right-1'
             } z-25 flex items-center justify-between gap-1 pointer-events-none`}
           >
-            {!isStripCompact ? (
+            {!isStripCompact || isFourBoxYouTube ? (
               <span className="text-[9px] font-semibold text-white/95 truncate drop-shadow max-w-[76%]">
                 {seat.displayName}
               </span>
@@ -823,15 +822,21 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
           </div>
         )}
 
-        {/* Compact Seat Grid Below YouTube / Zoomed Tile */}
+        {/* Seat Grid Below YouTube / Zoomed Tile: 4x1, 6x1, 9 (5 top + 4 centered bottom), 12 (6x2) */}
         <div
           style={{
             gridTemplateColumns: `repeat(${stripCols}, minmax(0, 1fr))`,
           }}
-          className="w-full grid border-t border-l border-white/14 bg-transparent"
+          className={`w-full grid border-t border-white/14 bg-transparent ${
+            isNineBoxYouTube ? '' : 'border-l'
+          }`}
         >
           {(hasYouTubeSpotlight || zoomedGlobalIdx !== 0) && (
-            <div className="aspect-square min-h-[54px] max-h-[68px]">
+            <div
+              className={`aspect-square ${
+                isNineBoxYouTube ? 'col-span-2 border-l border-white/14' : ''
+              }`}
+            >
               {renderHostTile(false, true)}
             </div>
           )}
@@ -839,10 +844,15 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
           {Array.from({ length: safeGuestCount }, (_, slotIdx) => {
             const globalIdx = slotIdx + 1;
             if (isTileZoomActive && globalIdx === zoomedGlobalIdx) return null;
+            const nineSeatClass = isNineBoxYouTube
+              ? slotIdx === 4
+                ? 'col-start-2 col-span-2 border-l border-white/14'
+                : 'col-span-2'
+              : '';
             return (
               <div
                 key={`strip-slot-${slotIdx}`}
-                className="aspect-square min-h-[54px] max-h-[68px]"
+                className={`aspect-square ${nineSeatClass}`}
               >
                 {renderGuestTile(slotIdx, false, true)}
               </div>

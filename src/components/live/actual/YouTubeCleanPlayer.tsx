@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Minimize2, Pause, Play, Search, Volume2, VolumeX } from 'lucide-react';
+import { Minimize2, Pause, Play, RotateCcw, RotateCw, Search, Volume2, VolumeX } from 'lucide-react';
 
 interface YTPlayerInstance {
   playVideo: () => void;
@@ -673,6 +673,56 @@ export const YouTubeCleanPlayer = memo(function YouTubeCleanPlayer({
     [canPlaybackControl, isPlaying]
   );
 
+  const handleSkipBy = useCallback(
+    (deltaSec: number) => {
+      if (!canPlaybackControl) return;
+      revealControls();
+      const player = playerRef.current;
+      let baseTime = currentTime;
+      if (player) {
+        try {
+          const readTime = player.getCurrentTime();
+          if (Number.isFinite(readTime) && readTime >= 0) {
+            baseTime = readTime;
+          }
+        } catch {
+          // Ignore read failure
+        }
+      }
+      const maxTime = duration > 0 ? duration : Math.max(0, baseTime + Math.max(0, deltaSec));
+      const nextSeconds = Math.max(0, Math.min(maxTime, baseTime + deltaSec));
+      isSeekingRef.current = true;
+      setCurrentTime(nextSeconds);
+      if (isEnded && nextSeconds < maxTime) {
+        setIsEnded(false);
+      }
+      if (player) {
+        try {
+          player.seekTo(nextSeconds, true);
+        } catch {
+          // Ignore seek errors
+        }
+      }
+      if (seekCommitTimerRef.current !== null) {
+        window.clearTimeout(seekCommitTimerRef.current);
+      }
+      seekCommitTimerRef.current = window.setTimeout(() => {
+        seekCommitTimerRef.current = null;
+        isSeekingRef.current = false;
+        scheduleAutoHide();
+        onPlaybackProgressRef.current?.({
+          isPlaying,
+          positionSec: nextSeconds,
+        });
+        onHostPlaybackChangeRef.current?.({
+          isPlaying,
+          positionSec: nextSeconds,
+        });
+      }, 120);
+    },
+    [canPlaybackControl, currentTime, duration, isEnded, isPlaying, revealControls, scheduleAutoHide]
+  );
+
   const handleSeekChange = useCallback(
     (nextSeconds: number) => {
       if (!canPlaybackControl) return;
@@ -837,27 +887,72 @@ export const YouTubeCleanPlayer = memo(function YouTubeCleanPlayer({
         className="absolute inset-0 z-10 w-full h-full bg-transparent cursor-pointer focus:outline-none"
       />
 
-      {/* Center circular Play / Pause icon (Host only) */}
+      {/* Small compact video title at top-left */}
+      {title && (
+        <div className="pointer-events-none absolute top-0 inset-x-0 z-20 px-2.5 pt-2 pb-4 bg-gradient-to-b from-black/55 to-transparent flex items-center">
+          <p className="max-w-[76%] text-[10.5px] font-semibold text-white/95 truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+            {title}
+          </p>
+        </div>
+      )}
+
+      {/* Center circular Skip Backward / Play-Pause / Skip Forward icons (Host only) */}
       {canPlaybackControl && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            handleTogglePlay();
-          }}
-          aria-label={isPlaying ? 'Pause video' : 'Play video'}
-          className={`absolute z-[15] flex items-center justify-center w-11 h-11 rounded-full bg-black/55 hover:bg-black/75 border border-white/30 text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] cursor-pointer transition-opacity duration-200 ${
-            controlsVisible
-              ? 'opacity-100 pointer-events-auto'
-              : 'opacity-0 pointer-events-none'
+        <div
+          className={`pointer-events-none absolute inset-0 z-[15] flex items-center justify-center gap-4 transition-opacity duration-200 ${
+            controlsVisible ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          {isPlaying ? (
-            <Pause size={18} className="fill-white" />
-          ) : (
-            <Play size={18} className="fill-white ml-0.5" />
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleSkipBy(-10);
+            }}
+            aria-label="Skip backward 10 seconds"
+            title="-10s"
+            className={`relative flex items-center justify-center w-9 h-9 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 text-white shadow-[0_4px_14px_rgba(0,0,0,0.6)] cursor-pointer ${
+              controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
+            }`}
+          >
+            <RotateCcw size={15} />
+            <span className="absolute text-[7px] font-extrabold leading-none mt-0.5">10</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleTogglePlay();
+            }}
+            aria-label={isPlaying ? 'Pause video' : 'Play video'}
+            className={`flex items-center justify-center w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 border border-white/30 text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] cursor-pointer ${
+              controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
+            }`}
+          >
+            {isPlaying ? (
+              <Pause size={18} className="fill-white" />
+            ) : (
+              <Play size={18} className="fill-white ml-0.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleSkipBy(10);
+            }}
+            aria-label="Skip forward 10 seconds"
+            title="+10s"
+            className={`relative flex items-center justify-center w-9 h-9 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 text-white shadow-[0_4px_14px_rgba(0,0,0,0.6)] cursor-pointer ${
+              controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
+            }`}
+          >
+            <RotateCw size={15} />
+            <span className="absolute text-[7px] font-extrabold leading-none mt-0.5">10</span>
+          </button>
+        </div>
       )}
 
       {/* Top-right Search & Close YT circular icons */}
@@ -949,18 +1044,38 @@ export const YouTubeCleanPlayer = memo(function YouTubeCleanPlayer({
           }`}
         >
           {canPlaybackControl && (
-            <button
-              type="button"
-              onClick={handleTogglePlay}
-              aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 border border-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
-            >
-              {isPlaying ? (
-                <Pause size={11} className="fill-white" />
-              ) : (
-                <Play size={11} className="fill-white ml-0.5" />
-              )}
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleSkipBy(-10)}
+                aria-label="Skip backward 10 seconds"
+                title="-10s"
+                className="w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 border border-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <RotateCcw size={10.5} />
+              </button>
+              <button
+                type="button"
+                onClick={handleTogglePlay}
+                aria-label={isPlaying ? 'Pause' : 'Play'}
+                className="w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 border border-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
+              >
+                {isPlaying ? (
+                  <Pause size={11} className="fill-white" />
+                ) : (
+                  <Play size={11} className="fill-white ml-0.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSkipBy(10)}
+                aria-label="Skip forward 10 seconds"
+                title="+10s"
+                className="w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 border border-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <RotateCw size={10.5} />
+              </button>
+            </div>
           )}
 
           <div className="flex items-center gap-1.5">

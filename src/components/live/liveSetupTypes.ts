@@ -935,6 +935,21 @@ export const STAGE_STICKERS = [
 export interface LiveStickerConfig {
   enabled: boolean;
   id: string | null;
+  intensity?: number; // 0..100 (scales 3D accessory scale/presence)
+}
+
+export type CameraBackgroundMode = 'none' | 'blur' | 'image';
+
+export interface CameraBackgroundConfig {
+  mode: CameraBackgroundMode;
+  blurIntensity: number; // 0..100
+  presetId: string | null;
+  customImageUrl?: string;
+}
+
+export interface ColorFilterConfig {
+  id: string;
+  intensity: number; // 0..100
 }
 
 // ============================================================================
@@ -943,7 +958,7 @@ export interface LiveStickerConfig {
 
 export interface StudioAppliedSettings {
   // Legacy fields consumed by Actual Live in LiveRoomsSection.tsx
-  filterId: (typeof VIDEO_FILTERS)[number]['id'];
+  filterId: (typeof VIDEO_FILTERS)[number]['id'] | string;
   filterCss: string;
   backdropId: (typeof STAGE_BACKDROPS)[number]['legacyId'];
   backdropGradient: string;
@@ -956,6 +971,8 @@ export interface StudioAppliedSettings {
   beautyFilter?: BeautyFilterConfig;
   effectConfig?: LiveEffectConfig;
   stickerConfig?: LiveStickerConfig;
+  cameraBackground?: CameraBackgroundConfig;
+  colorFilter?: ColorFilterConfig;
 }
 
 export function buildLegacyFilterCss(beauty?: BeautyFilterConfig): string {
@@ -998,6 +1015,17 @@ export function createDefaultStudioSettings(): StudioAppliedSettings {
     stickerConfig: {
       enabled: false,
       id: null,
+      intensity: 85,
+    },
+    cameraBackground: {
+      mode: 'none',
+      blurIntensity: 68,
+      presetId: null,
+      customImageUrl: '',
+    },
+    colorFilter: {
+      id: 'none',
+      intensity: 75,
     },
   };
 }

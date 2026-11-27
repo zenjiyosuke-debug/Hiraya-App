@@ -167,6 +167,8 @@ async function startServer() {
         setHeaders: (res, filePath) => {
           if (filePath.endsWith('.wasm')) {
             res.setHeader('Content-Type', 'application/wasm');
+          } else if (filePath.endsWith('.tflite') || filePath.endsWith('.task')) {
+            res.setHeader('Content-Type', 'application/octet-stream');
           }
         },
       })
@@ -174,7 +176,7 @@ async function startServer() {
     app.get('*', (req, res) => {
       if (
         req.path.startsWith('/mediapipe/') ||
-        /\.(?:wasm|task|js|css|map|png|jpe?g|webp|svg|ico|woff2?)$/i.test(req.path)
+        /\.(?:wasm|task|tflite|js|css|map|png|jpe?g|webp|svg|ico|woff2?)$/i.test(req.path)
       ) {
         res.status(404).end();
         return;

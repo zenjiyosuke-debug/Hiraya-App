@@ -258,7 +258,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
       role="dialog"
       aria-modal="true"
       aria-label="Live Rankings"
-      className="fixed inset-0 z-[80] bg-black/50 backdrop-blur-[2px] flex items-end justify-center"
+      className="fixed inset-0 z-[80] bg-black/58 flex items-end justify-center"
       onClick={onClose}
     >
       <div

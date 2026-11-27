@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import {
   Armchair,
   Check,
@@ -28,7 +28,8 @@ interface LiveSelfControlSheetProps {
   isCameraEnabled: boolean;
   occupiedCount: number;
   maxSeats: number;
-  sessionSeconds: number;
+  sessionSeconds?: number;
+  sessionStartedAtMs?: number;
   selectedFrameId: MicFramePresetId;
   onClose: () => void;
   onToggleMic: () => void;
@@ -49,7 +50,8 @@ const LiveSelfControlSheetContent = memo(function LiveSelfControlSheetContent({
   isCameraEnabled,
   occupiedCount,
   maxSeats,
-  sessionSeconds,
+  sessionSeconds = 0,
+  sessionStartedAtMs = 0,
   selectedFrameId,
   onClose,
   onToggleMic,
@@ -59,7 +61,26 @@ const LiveSelfControlSheetContent = memo(function LiveSelfControlSheetContent({
   onSelectMicFrame,
   onOpenSeatAdjust,
 }: Omit<LiveSelfControlSheetProps, 'open'>) {
-  const sessionMins = Math.floor(sessionSeconds / 60);
+  const [liveMins, setLiveMins] = useState(() =>
+    sessionStartedAtMs > 0
+      ? Math.max(0, Math.floor((Date.now() - sessionStartedAtMs) / 60000))
+      : Math.floor(sessionSeconds / 60)
+  );
+
+  useEffect(() => {
+    if (!sessionStartedAtMs || sessionStartedAtMs <= 0) {
+      setLiveMins(Math.floor(sessionSeconds / 60));
+      return;
+    }
+    const update = () => {
+      setLiveMins(Math.max(0, Math.floor((Date.now() - sessionStartedAtMs) / 60000)));
+    };
+    update();
+    const id = window.setInterval(update, 5000);
+    return () => window.clearInterval(id);
+  }, [sessionStartedAtMs, sessionSeconds]);
+
+  const sessionMins = liveMins;
   const progressPct = Math.min(
     100,
     Math.round((Math.min(15, sessionMins) / 15) * 100)
@@ -99,7 +120,7 @@ const LiveSelfControlSheetContent = memo(function LiveSelfControlSheetContent({
       role="dialog"
       aria-modal="true"
       aria-label="Mic and Seat Controls"
-      className="fixed inset-0 z-[80] bg-black/50 backdrop-blur-[2px] flex items-end justify-center"
+      className="fixed inset-0 z-[80] bg-black/58 flex items-end justify-center"
       onClick={onClose}
     >
       <div

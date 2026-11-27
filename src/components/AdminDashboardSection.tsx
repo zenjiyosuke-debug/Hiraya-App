@@ -11,6 +11,7 @@ import {
   Crown,
   Edit3,
   Gem,
+  Image as ImageIcon,
   Loader2,
   Megaphone,
   MessageCircle,
@@ -72,10 +73,14 @@ import {
   adminResolveModerationItem,
   adminSaveEvent,
   adminSavePlatformSettings,
+  DEFAULT_EVENTS,
   logAdminAction,
 } from '../services/hirayaEconomyService';
 import { endLiveRoom } from '../services/liveRoomService';
-import { uploadRosterPhoto } from '../services/storageService';
+import {
+  uploadEventBannerPhoto,
+  uploadRosterPhoto,
+} from '../services/storageService';
 import { ROLE_ORDER } from '../data/defaultFamily';
 import { NeonCorners } from './NeonCorners';
 
@@ -187,11 +192,16 @@ export function AdminDashboardSection({
   const [postingAnn, setPostingAnn] = useState(false);
 
   // Events composer
+  const [evtEditingId, setEvtEditingId] = useState<string | null>(null);
   const [evtTitle, setEvtTitle] = useState('');
   const [evtSubtitle, setEvtSubtitle] = useState('');
   const [evtBadge, setEvtBadge] = useState('Special Event');
   const [evtEndsLabel, setEvtEndsLabel] = useState('3d 12h');
   const [evtReward, setEvtReward] = useState('Bonus Diamonds + Creator Badge');
+  const [evtBannerUrls, setEvtBannerUrls] = useState<string[]>([]);
+  const [evtBannerUrlInput, setEvtBannerUrlInput] = useState('');
+  const [uploadingEvtBanner, setUploadingEvtBanner] = useState(false);
+  const evtFileRef = useRef<HTMLInputElement>(null);
 
   // Platform settings draft
   const [cfgMaintenance, setCfgMaintenance] = useState(
@@ -1447,31 +1457,68 @@ export function AdminDashboardSection({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!evtTitle.trim()) return;
+                const cleanBanners = Array.from(
+                  new Set(evtBannerUrls.map((u) => u.trim()).filter(Boolean))
+                ).slice(0, 8);
+                const existingEvt = evtEditingId
+                  ? events.find((item) => item.id === evtEditingId)
+                  : undefined;
+                const targetId = evtEditingId || `evt_${Date.now().toString(36)}`;
                 runAction(
                   'save_event',
                   async () => {
                     await adminSaveEvent({
-                      id: `evt_${Date.now().toString(36)}`,
+                      id: targetId,
                       title: evtTitle.trim(),
                       subtitle: evtSubtitle.trim(),
                       badge: evtBadge.trim() || 'Event',
                       endsAtLabel: evtEndsLabel.trim() || 'Limited Time',
                       rewardHighlight: evtReward.trim(),
-                      active: true,
+                      active: existingEvt ? existingEvt.active : true,
+                      bannerUrl: cleanBanners[0] || '',
+                      bannerUrls: cleanBanners,
                     });
+                    setEvtEditingId(null);
                     setEvtTitle('');
                     setEvtSubtitle('');
+                    setEvtBadge('Special Event');
+                    setEvtEndsLabel('3d 12h');
+                    setEvtReward('Bonus Diamonds + Creator Badge');
+                    setEvtBannerUrls([]);
+                    setEvtBannerUrlInput('');
                   },
-                  `Created HIRAYA Event "${evtTitle}".`,
-                  'create_event'
+                  evtEditingId
+                    ? `Updated HIRAYA Event "${evtTitle}".`
+                    : `Created HIRAYA Event "${evtTitle}".`,
+                  evtEditingId ? 'update_event' : 'create_event'
                 );
               }}
               className="lg:col-span-5 tno-card-owner-glow p-5 space-y-3"
             >
               <NeonCorners tone="gold" />
-              <h2 className="relative z-10 text-sm font-bold uppercase tracking-wider text-[#F4D06F]">
-                Create HIRAYA Event
-              </h2>
+              <div className="relative z-10 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-[#F4D06F]">
+                  {evtEditingId ? 'Edit HIRAYA Event' : 'Create HIRAYA Event'}
+                </h2>
+                {evtEditingId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEvtEditingId(null);
+                      setEvtTitle('');
+                      setEvtSubtitle('');
+                      setEvtBadge('Special Event');
+                      setEvtEndsLabel('3d 12h');
+                      setEvtReward('Bonus Diamonds + Creator Badge');
+                      setEvtBannerUrls([]);
+                      setEvtBannerUrlInput('');
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-[#240B29] border border-[#4C1D95] text-[10px] font-bold text-[#DDD4F0] hover:text-white cursor-pointer"
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 required
@@ -1510,47 +1557,300 @@ export function AdminDashboardSection({
                 placeholder="Reward Highlight"
                 className="relative z-10 w-full px-3 py-2 text-xs rounded-xl bg-[#0D0520] border border-[#4C1D95] text-[#F7F2FF]"
               />
+
+              {/* Multi-Banner Slideshow Uploader */}
+              <div className="relative z-10 rounded-xl bg-[#0D0520]/85 border border-[#4C1D95]/75 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#F4D06F]">
+                    <ImageIcon size={13} />
+                    Live Mini-Banner Slideshow ({evtBannerUrls.length}/8)
+                  </span>
+                  <input
+                    ref={evtFileRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={async (e) => {
+                      const files = Array.from(e.target.files ?? []);
+                      e.target.value = '';
+                      if (files.length === 0) return;
+                      setUploadingEvtBanner(true);
+                      setErrorMsg(null);
+                      try {
+                        const uploaded: string[] = [];
+                        for (const file of files.slice(0, 8 - evtBannerUrls.length)) {
+                          const url = await uploadEventBannerPhoto(file);
+                          uploaded.push(url);
+                        }
+                        if (uploaded.length > 0) {
+                          setEvtBannerUrls((prev) =>
+                            Array.from(new Set([...prev, ...uploaded])).slice(0, 8)
+                          );
+                        }
+                      } catch (err) {
+                        setErrorMsg(
+                          err instanceof Error
+                            ? err.message
+                            : 'Failed to upload banner image.'
+                        );
+                      } finally {
+                        setUploadingEvtBanner(false);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingEvtBanner || evtBannerUrls.length >= 8}
+                    onClick={() => evtFileRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#3A1772] hover:bg-[#4C1D95] text-[10px] font-bold text-[#FFF7D6] cursor-pointer disabled:opacity-50"
+                  >
+                    {uploadingEvtBanner ? (
+                      <Loader2 size={11} className="animate-spin" />
+                    ) : (
+                      <Camera size={11} />
+                    )}
+                    Upload Images
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="url"
+                    value={evtBannerUrlInput}
+                    onChange={(e) => setEvtBannerUrlInput(e.target.value)}
+                    placeholder="Or paste banner image URL..."
+                    className="flex-1 min-w-0 px-2.5 py-1.5 text-[11px] rounded-lg bg-[#150833] border border-[#4C1D95]/75 text-[#F7F2FF]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!evtBannerUrlInput.trim() || evtBannerUrls.length >= 8}
+                    onClick={() => {
+                      const next = evtBannerUrlInput.trim();
+                      if (!next) return;
+                      setEvtBannerUrls((prev) =>
+                        Array.from(new Set([...prev, next])).slice(0, 8)
+                      );
+                      setEvtBannerUrlInput('');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#4C1D95] text-[10px] font-bold text-white hover:bg-[#5B21B6] cursor-pointer disabled:opacity-40"
+                  >
+                    Add
+                  </button>
+                </div>
+
+                {/* Quick sample HIRAYA banners */}
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[9.5px] text-[#A78BFA] mr-1">Sample:</span>
+                  {[
+                    { label: 'Gala', url: '/assets/optimized/hiraya-hero-banner-v2.webp' },
+                    { label: 'PK Arena', url: '/assets/optimized/hiraya-hero-banner-slide2.webp' },
+                    { label: 'Crown', url: '/assets/optimized/hiraya-hero-banner-slide3.webp' },
+                    { label: 'Rising', url: '/assets/optimized/hiraya-hero-banner-slide4.webp' },
+                  ].map((sample) => {
+                    const alreadyAdded = evtBannerUrls.includes(sample.url);
+                    return (
+                      <button
+                        key={sample.url}
+                        type="button"
+                        disabled={alreadyAdded || evtBannerUrls.length >= 8}
+                        onClick={() =>
+                          setEvtBannerUrls((prev) =>
+                            Array.from(new Set([...prev, sample.url])).slice(0, 8)
+                          )
+                        }
+                        className="px-2 py-0.5 rounded-full bg-[#1C0A3D] border border-[#6D28D9]/50 text-[9.5px] font-semibold text-[#E9D5FF] hover:border-[#F4D06F] cursor-pointer disabled:opacity-40"
+                      >
+                        + {sample.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {evtBannerUrls.length > 0 && (
+                  <div className="grid grid-cols-4 gap-1.5 pt-1">
+                    {evtBannerUrls.map((url, idx) => (
+                      <div
+                        key={`${url}-${idx}`}
+                        className="relative group rounded-lg overflow-hidden aspect-[16/10] bg-[#160634] border border-[#6D28D9]/60"
+                      >
+                        <button
+                          type="button"
+                          title="Set as primary cover"
+                          onClick={() => {
+                            if (idx === 0) return;
+                            setEvtBannerUrls((prev) => [
+                              prev[idx],
+                              ...prev.filter((_, i) => i !== idx),
+                            ]);
+                          }}
+                          className="w-full h-full block cursor-pointer"
+                        >
+                          <img
+                            src={url}
+                            alt={`Banner ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                        {idx === 0 && (
+                          <span className="pointer-events-none absolute bottom-0.5 left-0.5 px-1 rounded bg-black/75 text-[8px] font-bold text-[#F4D06F]">
+                            Cover
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          aria-label="Remove banner"
+                          onClick={() =>
+                            setEvtBannerUrls((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/80 text-white flex items-center justify-center cursor-pointer hover:bg-[#EF4444]"
+                        >
+                          <X size={9} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[10px] text-[#A78BFA] leading-snug">
+                  Added banners appear as a borderless mini-slideshow above the Gift button in all active Live Rooms.
+                </p>
+              </div>
+
               <button
                 type="submit"
-                className="relative z-10 w-full hiraya-btn-gold py-2.5 rounded-full text-xs font-bold cursor-pointer"
+                disabled={busyId === 'save_event' || uploadingEvtBanner}
+                className="relative z-10 w-full hiraya-btn-gold py-2.5 rounded-full text-xs font-bold cursor-pointer disabled:opacity-60"
               >
-                Publish Event
+                {evtEditingId ? 'Update Event' : 'Publish Event'}
               </button>
             </form>
 
             <div className="lg:col-span-7 space-y-2.5">
-              {events.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="tno-card-role-frame p-4 flex items-center justify-between gap-3"
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <span className="text-xs font-bold text-[#DDD4F0]">
+                  Active &amp; Scheduled Events ({events.length})
+                </span>
+                <button
+                  type="button"
+                  disabled={busyId === 'seed_events'}
+                  onClick={() =>
+                    runAction(
+                      'seed_events',
+                      async () => {
+                        for (const sample of DEFAULT_EVENTS) {
+                          await adminSaveEvent(sample);
+                        }
+                      },
+                      'Loaded HIRAYA sample events with slideshow banners.',
+                      'seed_sample_events'
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#2B105C] border border-[#A855F7]/50 text-[11px] font-bold text-[#F4D06F] hover:bg-[#3B177C] cursor-pointer disabled:opacity-50"
                 >
-                  <NeonCorners tone="crimson" />
-                  <div className="relative z-10 min-w-0">
-                    <p className="text-sm font-bold text-[#FFF7D6]">
-                      {ev.title}{' '}
-                      <span className="text-[10px] text-[#F4D06F]">
-                        · {ev.badge} ({ev.endsAtLabel})
-                      </span>
-                    </p>
-                    <p className="text-xs text-[#C4B5FD] truncate">{ev.subtitle}</p>
-                    <p className="text-[11px] text-[#34D399]">{ev.rewardHighlight}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      runAction(
-                        ev.id,
-                        () => adminDeleteEvent(ev.id),
-                        `Deleted event "${ev.title}".`,
-                        'delete_event'
-                      )
-                    }
-                    className="relative z-10 p-2 rounded-full bg-[#240B29] border border-[#EF4444]/40 text-[#FCA5A5] cursor-pointer"
+                  <Sparkles size={12} />
+                  Load Sample Events
+                </button>
+              </div>
+
+              {events.map((ev) => {
+                const evBanners = Array.from(
+                  new Set([
+                    ...(ev.bannerUrls ?? []),
+                    ...(ev.bannerUrl ? [ev.bannerUrl] : []),
+                  ].filter(Boolean))
+                );
+                return (
+                  <div
+                    key={ev.id}
+                    className="tno-card-role-frame p-3.5 flex items-center justify-between gap-3"
                   >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))}
+                    <NeonCorners tone="crimson" />
+                    <div className="relative z-10 flex items-center gap-3 min-w-0 flex-1">
+                      <div className="w-20 h-12 rounded-lg overflow-hidden bg-[#13052E] border border-[#4C1D95]/60 shrink-0 flex items-center justify-center relative">
+                        {evBanners[0] ? (
+                          <img
+                            src={evBanners[0]}
+                            alt={ev.title}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <ImageIcon size={16} className="text-[#7C3AED]" />
+                        )}
+                        {evBanners.length > 1 && (
+                          <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/80 text-[8.5px] font-extrabold text-[#F4D06F] tabular-nums">
+                            {evBanners.length}x
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-[#FFF7D6] truncate">
+                          {ev.title}{' '}
+                          <span className="text-[10px] text-[#F4D06F]">
+                            · {ev.badge} ({ev.endsAtLabel})
+                          </span>
+                        </p>
+                        <p className="text-xs text-[#C4B5FD] truncate">{ev.subtitle}</p>
+                        <p className="text-[11px] text-[#34D399] truncate">
+                          {ev.rewardHighlight}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="relative z-10 flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runAction(
+                            `toggle_${ev.id}`,
+                            () => adminSaveEvent({ ...ev, active: !ev.active }),
+                            `${ev.active ? 'Paused' : 'Activated'} event "${ev.title}".`,
+                            'toggle_event'
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold border cursor-pointer ${
+                          ev.active
+                            ? 'bg-[#064E3B]/70 border-[#34D399]/50 text-[#6EE7B7]'
+                            : 'bg-[#1F1235] border-[#6D28D9]/50 text-[#A78BFA]'
+                        }`}
+                      >
+                        {ev.active ? 'Live' : 'Paused'}
+                      </button>
+                      <button
+                        type="button"
+                        title="Edit event"
+                        onClick={() => {
+                          setEvtEditingId(ev.id);
+                          setEvtTitle(ev.title);
+                          setEvtSubtitle(ev.subtitle);
+                          setEvtBadge(ev.badge);
+                          setEvtEndsLabel(ev.endsAtLabel);
+                          setEvtReward(ev.rewardHighlight);
+                          setEvtBannerUrls(evBanners);
+                        }}
+                        className="p-2 rounded-full bg-[#240B52] border border-[#7C3AED]/45 text-[#DDD4F0] hover:text-[#F4D06F] cursor-pointer"
+                      >
+                        <Edit3 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        title="Delete event"
+                        onClick={() =>
+                          runAction(
+                            ev.id,
+                            () => adminDeleteEvent(ev.id),
+                            `Deleted event "${ev.title}".`,
+                            'delete_event'
+                          )
+                        }
+                        className="p-2 rounded-full bg-[#240B29] border border-[#EF4444]/40 text-[#FCA5A5] cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

@@ -510,6 +510,24 @@ export async function uploadRosterPhoto(file: File): Promise<string> {
   return compressImageToDataUrl(file, 512, 512, MAX_ROSTER_PHOTO_LEN - 1024);
 }
 
+export async function uploadEventBannerPhoto(file: File): Promise<string> {
+  const err = validateImageFile(file);
+  if (err) throw new Error(err);
+
+  const cloudUrl = await uploadViaCloudinary(file, 'hiraya/covers', 'image').catch(
+    () => null
+  );
+  if (cloudUrl) return cloudUrl;
+
+  const uid = auth.currentUser?.uid || 'admin';
+  const fbUrl = await uploadImageViaFirebaseStorage(uid, 'users', file).catch(
+    () => null
+  );
+  if (fbUrl) return fbUrl;
+
+  return compressImageToDataUrl(file, 720, 420, 90_000);
+}
+
 export function formatVideoBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
   const mb = bytes / (1024 * 1024);

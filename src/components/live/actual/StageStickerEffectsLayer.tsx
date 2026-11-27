@@ -25,7 +25,7 @@ interface ResolvedFlightCoords {
   showSenderAvatarBadge: boolean;
 }
 
-const FLIGHT_DURATION_MS = 540;
+const FLIGHT_DURATION_MS = 950;
 
 const FlyingStickerNode = memo(function FlyingStickerNode({
   item,
@@ -58,47 +58,37 @@ const FlyingStickerNode = memo(function FlyingStickerNode({
       return shell.querySelector<HTMLElement>(`[data-avatar-uid="${escapeUid(uid)}"]`);
     };
 
-    const findAvatarImgInBox = (box: HTMLElement | null): HTMLElement | null => {
-      if (!box) return null;
-      const imgs = Array.from(box.querySelectorAll<HTMLElement>('img'));
-      return imgs.find((img) => img.getBoundingClientRect().width >= 20) ?? imgs[0] ?? null;
-    };
-
     const targetBox = findStageBox(item.targetUid);
-    const targetAvatar = findAvatarImgInBox(targetBox) ?? findHeaderAvatar(item.targetUid);
-    const targetAnchorRect = (targetAvatar ?? targetBox)?.getBoundingClientRect();
-    const targetBoxRect = targetBox?.getBoundingClientRect();
+    const targetFallback = targetBox ? null : findHeaderAvatar(item.targetUid);
+    const targetRect = (targetBox ?? targetFallback)?.getBoundingClientRect();
 
-    const toX = targetAnchorRect
-      ? targetAnchorRect.left - shellRect.left + targetAnchorRect.width / 2
+    const toX = targetRect
+      ? targetRect.left - shellRect.left + targetRect.width / 2
       : shellRect.width * 0.5;
 
-    const rawToY = targetAvatar && targetAnchorRect
-      ? targetAnchorRect.top - shellRect.top + targetAnchorRect.height / 2
-      : targetBoxRect
-        ? targetBoxRect.top - shellRect.top + targetBoxRect.height * 0.44
-        : shellRect.height * 0.3;
-    const toY = Math.max(56, Math.min(shellRect.height - 130, rawToY));
+    const rawToY = targetRect
+      ? targetRect.top - shellRect.top + targetRect.height / 2
+      : shellRect.height * 0.3;
+    const toY = Math.max(36, Math.min(shellRect.height - 96, rawToY));
 
     const senderBox = findStageBox(item.senderUid);
-    const senderAvatarEl = findAvatarImgInBox(senderBox) ?? findHeaderAvatar(item.senderUid);
-    const senderAnchorRect = (senderAvatarEl ?? senderBox)?.getBoundingClientRect();
+    const senderRect = senderBox?.getBoundingClientRect();
     const toolbarOrigin = shell
       .querySelector<HTMLElement>('[data-sticker-origin="true"]')
       ?.getBoundingClientRect();
 
     const isSelfTarget = Boolean(item.senderUid && item.senderUid === item.targetUid);
 
-    const fromX = senderAnchorRect
-      ? senderAnchorRect.left - shellRect.left + senderAnchorRect.width / 2
+    const fromX = senderRect
+      ? senderRect.left - shellRect.left + senderRect.width / 2
       : toolbarOrigin
         ? toolbarOrigin.left - shellRect.left + toolbarOrigin.width / 2
         : shellRect.width * 0.24;
 
-    const fromY = senderAnchorRect
-      ? senderAnchorRect.top - shellRect.top + senderAnchorRect.height / 2
+    const fromY = senderRect
+      ? senderRect.top - shellRect.top + senderRect.height / 2
       : toolbarOrigin
-        ? toolbarOrigin.top - shellRect.top - 18
+        ? toolbarOrigin.top - shellRect.top + toolbarOrigin.height / 2
         : shellRect.height - 76;
 
     const dx = Math.round(fromX - toX);
@@ -107,7 +97,7 @@ const FlyingStickerNode = memo(function FlyingStickerNode({
 
     const shouldFly = !isSelfTarget && distance >= 18;
     const showSenderAvatarBadge = Boolean(
-      shouldFly && !senderAnchorRect && item.senderAvatar
+      shouldFly && !senderRect && item.senderAvatar
     );
 
     setCoords({
@@ -167,15 +157,31 @@ const FlyingStickerNode = memo(function FlyingStickerNode({
         style={anchorStyle}
         className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
       >
-        {/* Glow Aura + Halo Ring fire ONLY once sticker arrives at recipient */}
+        {/* Glow Aura + Halo Ring + Spark Bursts fire once sticker arrives at recipient */}
         {arrived && (
           <>
-            <span className="hiraya-sticker-aura pointer-events-none absolute left-1/2 top-1/2 w-[78px] h-[78px] rounded-full bg-gradient-to-tr from-[#7C3AED]/50 via-[#EC4899]/38 to-[#F4D06F]/45 blur-md" />
-            <span className="hiraya-sticker-ring pointer-events-none absolute left-1/2 top-1/2 w-16 h-16 rounded-full border-[1.5px] border-[#F4D06F]/75 shadow-[0_0_18px_rgba(168,85,247,0.6)]" />
+            <span className="hiraya-sticker-aura pointer-events-none absolute left-1/2 top-1/2 w-[88px] h-[88px] rounded-full bg-[radial-gradient(circle,rgba(236,72,153,0.48)_0%,rgba(124,58,237,0.22)_55%,transparent_72%)]" />
+            <span className="hiraya-sticker-ring pointer-events-none absolute left-1/2 top-1/2 w-16 h-16 rounded-full border-[1.5px] border-[#F4D06F]/80 shadow-[0_0_16px_rgba(168,85,247,0.55)]" />
+            <span
+              style={{ '--sp-x': '-28px', '--sp-y': '-24px' } as CSSProperties}
+              className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2.5 h-2.5 rounded-full bg-[#FDE047]"
+            />
+            <span
+              style={{ '--sp-x': '28px', '--sp-y': '-22px' } as CSSProperties}
+              className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-[#F472B6]"
+            />
+            <span
+              style={{ '--sp-x': '-24px', '--sp-y': '24px' } as CSSProperties}
+              className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-[#38BDF8]"
+            />
+            <span
+              style={{ '--sp-x': '26px', '--sp-y': '24px' } as CSSProperties}
+              className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2.5 h-2.5 rounded-full bg-[#C084FC]"
+            />
           </>
         )}
 
-        {/* Uninterrupted Curved Flight Carrier (X & Y decoupled with 2 keyframes each — zero mid-flight stop) */}
+        {/* Uninterrupted Curved Flight Carrier (X & Y decoupled with arc & squash-stretch) */}
         <div
           style={flightStyle}
           className={coords.shouldFly ? 'hiraya-sticker-flight-x' : undefined}
@@ -193,8 +199,8 @@ const FlyingStickerNode = memo(function FlyingStickerNode({
               <AnimatedStickerArt
                 stickerId={item.stickerId}
                 emoji={item.emoji}
-                animate={arrived}
-                className="w-16 h-16 sm:w-[70px] sm:h-[70px] drop-shadow-[0_6px_14px_rgba(6,2,18,0.72)]"
+                animate={true}
+                className="w-16 h-16 sm:w-[70px] sm:h-[70px] drop-shadow-[0_6px_12px_rgba(6,2,18,0.68)]"
               />
             </div>
           </div>

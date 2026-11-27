@@ -43,6 +43,7 @@ import {
   AudioLines,
   BadgeCheck,
   Check,
+  ChevronLeft,
   ChevronRight,
   Crown,
   Eye,
@@ -169,6 +170,10 @@ import {
   loadPersistedLiveSetup,
   savePersistedLiveSetup,
 } from './live/liveSetupTypes';
+import {
+  COLOR_FILTER_PRESETS,
+  resolveColorFilterPreset,
+} from './live/camera/presetRegistry';
 import type { BeforeAfterMode, FaceAnchors } from './live/beautyEngine';
 import { LiveEffectStickerOverlay } from './live/LiveEffectStickerOverlay';
 import {
@@ -201,18 +206,12 @@ import {
   ThreeLineMenuSheet,
   type ThreeLineMenuTab,
 } from './live/actual/ThreeLineMenuSheet';
-import {
-  getMicFrameRingClass,
-  getSeatBoxFrameClass,
-  type LiveAnimationToolItem,
-  type LiveStickerItem,
-  type MicFramePresetId,
-  type StageFlyingSticker,
+import type {
+  LiveAnimationToolItem,
+  LiveStickerItem,
+  MicFramePresetId,
+  StageFlyingSticker,
 } from './live/actual/liveOverlaysTypes';
-import {
-  AvatarFrameOrnament,
-  SeatBoxFrameCorners,
-} from './live/actual/AvatarFrameOrnament';
 import { LivePkBattleModal } from './live/actual/LivePkBattleModal';
 import { LiveRankingSheet } from './live/actual/LiveRankingSheet';
 import { LiveTasksShowdownSheet } from './live/actual/LiveTasksShowdownSheet';
@@ -221,10 +220,7 @@ import {
   type LiveGuestActionTarget,
 } from './live/actual/LiveGuestActionSheet';
 import { LiveSelfControlSheet } from './live/actual/LiveSelfControlSheet';
-import {
-  LiveStickersSheet,
-  type LiveStickerTarget,
-} from './live/actual/LiveStickersSheet';
+import { LiveStickersSheet } from './live/actual/LiveStickersSheet';
 import { StageStickerEffectsLayer } from './live/actual/StageStickerEffectsLayer';
 import {
   RoseBouquetOverlay,
@@ -631,7 +627,7 @@ const LiveSeatTile = memo(function LiveSeatTile({
   canTakeEmptySeat,
   isLocked = false,
   canToggleLock = false,
-  micFrameId,
+  micFrameId: _micFrameId,
   variant = 'borderless',
   onTakeSeat,
   onKickSeat,
@@ -651,47 +647,40 @@ const LiveSeatTile = memo(function LiveSeatTile({
       !videoTrack.isMuted &&
       (isMe ? isLocalCameraOn : seat.isCameraOn)
   );
-  const frameRingClass = getMicFrameRingClass(micFrameId);
-  const boxFrameClass = seat ? getSeatBoxFrameClass(micFrameId) : '';
 
   if (variant === 'voice_circle') {
     return (
       <div
         data-seat-slot-box="true"
-        data-stage-uid={seat?.uid}
         className="relative flex flex-col items-center select-none"
       >
         {seat ? (
           <div className="relative flex flex-col items-center">
             <SeatBeansPill count={beansCount} compact className="mb-1 relative z-20" />
-            <div className="relative">
-              <AvatarFrameOrnament frameId={micFrameId} compact>
-                <button
-                  type="button"
-                  onClick={() => onTapUser?.(seat.uid)}
-                  aria-label={`View ${seat.displayName} controls`}
-                  className={`relative w-13 h-13 sm:w-15 sm:h-15 rounded-full overflow-hidden flex items-center justify-center cursor-pointer ${
-                    frameRingClass
-                      ? frameRingClass
-                      : isSpeaking
-                        ? 'ring-2 ring-[#34D399]'
-                        : isMe
-                          ? 'ring-1 ring-[#F4D06F]/80'
-                          : ''
-                  } bg-[#240B52]/85`}
-                >
-                  <img
-                    src={seat.avatarUrl || '/hiraya-emblem.svg'}
-                    alt={`Seat ${seatDisplayNumber}`}
-                    className="w-full h-full object-cover"
-                  />
-                  {isSeatConnecting && (
-                    <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
-                      <Loader2 size={14} className="text-[#FBBF24] animate-spin" />
-                    </div>
-                  )}
-                </button>
-              </AvatarFrameOrnament>
+            <div className="relative" data-stage-uid={seat.uid}>
+              <button
+                type="button"
+                onClick={() => onTapUser?.(seat.uid)}
+                aria-label={`View ${seat.displayName} controls`}
+                className={`relative w-13 h-13 sm:w-15 sm:h-15 rounded-full overflow-hidden flex items-center justify-center cursor-pointer touch-manipulation ${
+                  isSpeaking
+                    ? 'ring-2 ring-[#34D399]'
+                    : isMe
+                      ? 'ring-1 ring-[#F4D06F]/80'
+                      : 'ring-1 ring-white/25'
+                } bg-[#240B52]/85`}
+              >
+                <img
+                  src={seat.avatarUrl || '/hiraya-emblem.svg'}
+                  alt={`Seat ${seatDisplayNumber}`}
+                  className="w-full h-full object-cover"
+                />
+                {isSeatConnecting && (
+                  <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
+                    <Loader2 size={14} className="text-[#FBBF24] animate-spin" />
+                  </div>
+                )}
+              </button>
 
               {canKick && (
                 <button
@@ -764,19 +753,19 @@ const LiveSeatTile = memo(function LiveSeatTile({
 
   const containerClasses =
     variant === 'mini'
-      ? `relative rounded-lg overflow-hidden w-[58px] h-[68px] shrink-0 flex flex-col justify-between select-none transition-colors duration-100 ${
+      ? `relative rounded-lg overflow-hidden w-[58px] h-[68px] shrink-0 flex flex-col justify-between select-none transition-colors duration-100 touch-manipulation ${
           isSpeaking
             ? 'ring-1 ring-inset ring-[#34D399]/85 bg-[#121C22]/85'
             : seat
-            ? `bg-[#1D0844]/75 ${boxFrameClass}`
-            : 'bg-[#140530]/65 hover:bg-[#250954]/80'
+            ? 'bg-[#1D0844]/75 border border-white/14'
+            : 'bg-[#140530]/65 hover:bg-[#250954]/80 border border-white/10'
         }`
-      : `relative rounded-lg overflow-hidden h-full min-h-[112px] flex flex-col justify-between select-none transition-colors duration-100 ${
+      : `relative rounded-lg overflow-hidden h-full min-h-[112px] flex flex-col justify-between select-none transition-colors duration-100 touch-manipulation ${
           isSpeaking
             ? 'ring-1 ring-inset ring-[#34D399]/85 bg-[#121C22]/80'
             : seat
-            ? `bg-[#1D0844]/70 ${boxFrameClass}`
-            : 'bg-[#140530]/65 hover:bg-[#250954]/75'
+            ? 'bg-[#1D0844]/70 border border-white/14'
+            : 'bg-[#140530]/65 hover:bg-[#250954]/75 border border-white/10'
         }`;
 
   return (
@@ -798,7 +787,6 @@ const LiveSeatTile = memo(function LiveSeatTile({
       }
       className={`${containerClasses} ${seat && onTapUser ? 'cursor-pointer' : ''}`}
     >
-      {seat && <SeatBoxFrameCorners frameId={micFrameId} compact={variant === 'mini'} />}
 
       {/* Live Camera Video Surface — when off, falls back to faded self-avatar + centered circular avatar */}
       {isCamActive && videoTrack ? (
@@ -869,23 +857,19 @@ const LiveSeatTile = memo(function LiveSeatTile({
       {seat ? (
         !isCamActive ? (
           <div className="relative z-10 flex items-center justify-center flex-1 px-1">
-            <AvatarFrameOrnament frameId={micFrameId} compact={variant === 'mini'}>
-              <img
-                src={seat.avatarUrl || '/hiraya-emblem.svg'}
-                alt={`Seat ${seatDisplayNumber}`}
-                className={`relative z-10 ${
-                  variant === 'mini' ? 'w-8 h-8' : 'w-12 h-12 sm:w-14 sm:h-14'
-                } rounded-full object-cover transition-shadow duration-150 ${
-                  frameRingClass
-                    ? frameRingClass
-                    : isSpeaking
-                      ? 'ring-2 ring-[#34D399] tno-voice-ring'
-                      : isMe
-                        ? 'ring-1 ring-[#F4D06F]'
-                        : 'ring-1 ring-[#C084FC]/70'
-                }`}
-              />
-            </AvatarFrameOrnament>
+            <img
+              src={seat.avatarUrl || '/hiraya-emblem.svg'}
+              alt={`Seat ${seatDisplayNumber}`}
+              className={`relative z-10 ${
+                variant === 'mini' ? 'w-8 h-8' : 'w-12 h-12 sm:w-14 sm:h-14'
+              } rounded-full object-cover transition-shadow duration-150 ${
+                isSpeaking
+                  ? 'ring-2 ring-[#34D399] tno-voice-ring'
+                  : isMe
+                    ? 'ring-1 ring-[#F4D06F]'
+                    : 'ring-1 ring-white/30'
+              }`}
+            />
           </div>
         ) : (
           <div className="flex-1" />
@@ -1139,7 +1123,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
   const [participantCount, setParticipantCount] = useState(0);
   const [participantAvatars, setParticipantAvatars] = useState<string[]>([]);
-  const [sessionSeconds, setSessionSeconds] = useState(0);
+  const [sessionStartedAtMs, setSessionStartedAtMs] = useState(0);
+  const sessionStartedAtMsRef = useRef(0);
 
   const [isMicEnabled, setIsMicEnabled] = useState(false);
   const [isCameraEnabled, setIsCameraEnabled] = useState(false);
@@ -1265,6 +1250,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const [guestActionTargetUid, setGuestActionTargetUid] = useState<string | null>(null);
   const [selfControlOpen, setSelfControlOpen] = useState(false);
   const [stickersSheetOpen, setStickersSheetOpen] = useState(false);
+  const [activeEventInfo, setActiveEventInfo] = useState<{
+    event: HirayaEvent;
+    slideIdx: number;
+  } | null>(null);
   const [composerTriggerNonce, setComposerTriggerNonce] = useState(0);
   const [flyingStickers, setFlyingStickers] = useState<StageFlyingSticker[]>([]);
   const flyingStickerTimersRef = useRef<Record<string, number>>({});
@@ -1649,6 +1638,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setGuestActionTargetUid(null);
     setSelfControlOpen(false);
     setStickersSheetOpen(false);
+    setActiveEventInfo(null);
     Object.values(flyingStickerTimersRef.current).forEach((tid) =>
       window.clearTimeout(tid)
     );
@@ -1762,7 +1752,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     };
   }, [activeRoom?.id, isApproved]);
 
-  // Sync live Beauty Filter, Effects, Stickers & Before/After mode into active WebGL/Canvas broadcast processor
+  // Sync live Beauty Filter, Color Tone, Camera Background, Effects, Stickers & Before/After mode into active WebGL/Canvas broadcast processor
   useEffect(() => {
     const proc = mediaProcessorRef.current;
     if (!proc) return;
@@ -1784,10 +1774,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       filterCss: studioSettings.filterCss,
       beforeAfterMode,
       splitPosition: 0.5,
+      cameraBackground: studioSettings.cameraBackground,
+      colorFilter: studioSettings.colorFilter,
+      legacyFilterId: studioSettings.filterId,
     };
     proc.updateSettings(nextSettings);
 
-    // Upgrade or rebuild pipeline seamlessly if user toggles beauty/effects/stickers mid-stream
+    // Upgrade or rebuild pipeline seamlessly if user toggles beauty/effects/stickers/background/color mid-stream
     const room = livekitRoomRef.current;
     if (
       room &&
@@ -2280,22 +2273,19 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
   useEffect(() => {
     if (!activeRoom) {
-      setSessionSeconds(0);
+      sessionStartedAtMsRef.current = 0;
+      setSessionStartedAtMs(0);
       seenActiveRoomInFeedRef.current = false;
       return;
     }
-    setSessionSeconds(0);
-    let watchTick = 0;
+    const startMs = Date.now();
+    sessionStartedAtMsRef.current = startMs;
+    setSessionStartedAtMs(startMs);
     const id = window.setInterval(() => {
-      setSessionSeconds((s) => s + 1);
-      watchTick += 1;
-      if (watchTick % 5 === 0 && myAccountRef.current?.uid) {
+      if (myAccountRef.current?.uid) {
         addLiveWatchSeconds(myAccountRef.current.uid, 5);
       }
-      if (hasActivePkRef.current) {
-        setNowMs(Date.now());
-      }
-    }, 1000);
+    }, 5000);
     return () => window.clearInterval(id);
   }, [activeRoom?.id]);
 
@@ -2705,7 +2695,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         prevLevelsRef.current = next;
         setSpeakingLevels(next);
       }
-    }, 85);
+    }, 140);
 
     return () => window.clearInterval(tick);
   }, [activeRoom, connState, isMicEnabled]);
@@ -2975,7 +2965,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         }
 
         const st = studioSettingsRef.current;
-        const proc = new LiveStreamMediaProcessor({
+        const processorSettings = {
           beautyFilter: st.beautyFilter ?? {
             enabled: false,
             activePreset: null,
@@ -2983,7 +2973,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           },
           effectConfig: st.effectConfig ?? {
             enabled: false,
-            id: 'none',
+            id: 'none' as const,
             intensity: 60,
           },
           stickerConfig: st.stickerConfig ?? {
@@ -2993,7 +2983,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           filterCss: st.filterCss,
           beforeAfterMode: beforeAfterModeRef.current,
           splitPosition: 0.5,
-        });
+          cameraBackground: st.cameraBackground,
+          colorFilter: st.colorFilter,
+          legacyFilterId: st.filterId,
+        };
+        const proc = new LiveStreamMediaProcessor(processorSettings);
         mediaProcessorRef.current = proc;
 
         const rawTrack =
@@ -3014,25 +3008,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         }
 
         const me = myAccountRef.current;
-        const needsPipeline = proc.needsPipelineFor({
-          beautyFilter: st.beautyFilter ?? {
-            enabled: false,
-            activePreset: null,
-            values: { ...NEUTRAL_BEAUTY_VALUES },
-          },
-          effectConfig: st.effectConfig ?? {
-            enabled: false,
-            id: 'none',
-            intensity: 60,
-          },
-          stickerConfig: st.stickerConfig ?? {
-            enabled: false,
-            id: null,
-          },
-          filterCss: st.filterCss,
-          beforeAfterMode: beforeAfterModeRef.current,
-          splitPosition: 0.5,
-        });
+        const needsPipeline = proc.needsPipelineFor(processorSettings);
 
         const publishCameraTrackSafely = async (
           sourceMediaTrack: MediaStreamTrack
@@ -3050,6 +3026,30 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             const existingCamPub = room.localParticipant.getTrackPublication(
               Track.Source.Camera
             );
+            const existingLocalVideo = existingCamPub?.videoTrack as
+              | LocalVideoTrack
+              | undefined;
+
+            // Seamless live track swap without SDP renegotiation or broadcast flicker
+            if (
+              existingLocalVideo &&
+              typeof existingLocalVideo.replaceTrack === 'function'
+            ) {
+              try {
+                await existingLocalVideo.replaceTrack(mst, true);
+                if (me) {
+                  setVideoTracksByUid((prev) =>
+                    prev[me.uid] === existingLocalVideo
+                      ? prev
+                      : { ...prev, [me.uid]: existingLocalVideo as VideoTrack }
+                  );
+                }
+                return existingLocalVideo as VideoTrack;
+              } catch {
+                // Fall back to unpublish + publish if replaceTrack is rejected
+              }
+            }
+
             if (existingCamPub?.track) {
               replacingCamTrackRef.current = true;
               try {
@@ -3370,9 +3370,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       const currentHostFollowers = follows.filter(
         (f) => f.targetUid === roomDoc.hostUid
       ).length;
+      const elapsedDurationSec = sessionStartedAtMsRef.current > 0
+        ? Math.max(0, Math.floor((Date.now() - sessionStartedAtMsRef.current) / 1000))
+        : 0;
       return {
         roomTitle: roomDoc.title,
-        durationSec: sessionSeconds,
+        durationSec: elapsedDurationSec,
         peakViewers: Math.max(peakViewersRef.current, effectiveViewerCount),
         totalViewers: Math.max(
           seenViewerUidsRef.current.size,
@@ -3389,7 +3392,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         ),
       };
     },
-    [follows, sessionSeconds, effectiveViewerCount, unflushedHearts, heartTapCount]
+    [follows, effectiveViewerCount, unflushedHearts, heartTapCount]
   );
 
   // Immediately exit room if host ended the room
@@ -4709,9 +4712,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       void auth.currentUser?.getIdToken().catch(() => null);
       void connectToLiveKitRoom(found, isMine);
 
+      // Only Open / Public rooms auto-prompt after 3 seconds; Invitation (private) rooms stay as viewers until request & host approval
       if (
         !isMine &&
         supportsStagePopup &&
+        found.accessMode !== 'private' &&
         found.maxSeats > 0 &&
         !(me?.isMuted && !isAdmin)
       ) {
@@ -4720,6 +4725,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           if (autoJoinTargetRef.current !== found.id) return;
           const liveRoomNow = activeRoomRef.current;
           if (!liveRoomNow || liveRoomNow.id !== found.id) return;
+          if (liveRoomNow.accessMode === 'private') return;
           const meNow = myAccountRef.current;
           if (!meNow || meNow.uid === liveRoomNow.hostUid || mySeatRef.current) return;
           if (meNow.isMuted && !isAdmin) return;
@@ -4735,14 +4741,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           }
           if (openCount <= 0) return;
 
-          const promptMode: 'public_prompt' | 'private_request' =
-            liveRoomNow.accessMode === 'private' ? 'private_request' : 'public_prompt';
           setJoinPromptState({
             room: liveRoomNow,
             openCount,
-            mode: promptMode,
+            mode: 'public_prompt',
           });
-        }, 6500);
+        }, 3000);
       }
     },
     [isAdmin, connectToLiveKitRoom, clearJoinPromptTimer]
@@ -5601,7 +5605,19 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           camPub?.videoTrack &&
           flippedTrack !== camPub.videoTrack.mediaStreamTrack
         ) {
-          await enableProcessedCamera(room, nextMode);
+          const localVideo = camPub.videoTrack as LocalVideoTrack;
+          let replaced = false;
+          if (typeof localVideo.replaceTrack === 'function') {
+            try {
+              await localVideo.replaceTrack(flippedTrack, true);
+              replaced = true;
+            } catch {
+              replaced = false;
+            }
+          }
+          if (!replaced) {
+            await enableProcessedCamera(room, nextMode, flippedTrack);
+          }
         }
       } else {
         const camPub = room.localParticipant.getTrackPublication(
@@ -5776,6 +5792,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handleSendHeartTap = useCallback(() => {
+    const currentRoom = activeRoomRef.current;
+    const me = myAccountRef.current;
+    if (currentRoom && me && currentRoom.hostUid === me.uid) {
+      return;
+    }
     setHeartTapCount((c) => c + 1);
     setUnflushedHearts((c) => c + 1);
     pendingHeartBatchRef.current += 1;
@@ -7066,6 +7087,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       guestActionTargetUid ||
       selfControlOpen ||
       stickersSheetOpen ||
+      Boolean(activeEventInfo) ||
       pkModalOpen ||
       inviteModalOpen ||
       joinPromptState ||
@@ -7116,6 +7138,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         | 'guestAction'
         | 'selfControl'
         | 'stickers'
+        | 'eventInfo'
     ) => {
       if (except !== 'threeLine') setThreeLineMenuOpen(false);
       if (except !== 'viewer') setViewerModalOpen(false);
@@ -7129,6 +7152,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       if (except !== 'guestAction') setGuestActionTargetUid(null);
       if (except !== 'selfControl') setSelfControlOpen(false);
       if (except !== 'stickers') setStickersSheetOpen(false);
+      if (except !== 'eventInfo') setActiveEventInfo(null);
     },
     []
   );
@@ -7580,6 +7604,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     }
   }, [publishRoomPacket]);
 
+  const handleHostYouTubePlaybackSync = useCallback(
+    (next: { isPlaying: boolean; positionSec: number }) => {
+      void handleHostYouTubePlaybackChange(next);
+    },
+    [handleHostYouTubePlaybackChange]
+  );
+
+  const handleCloseYouTubeSync = useCallback(() => {
+    void handleStopYouTubeVideo();
+  }, [handleStopYouTubeVideo]);
+
   const handleOpenYouTubeSearch = useCallback(() => {
     closeLiveOverlays('threeLine');
     setThreeLineMenuTab('youtube');
@@ -7720,6 +7755,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     activePkBattle && activePkBattle.status === 'active'
   );
 
+  useEffect(() => {
+    if (!activePkBattle || activePkBattle.status !== 'active') return;
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [activePkBattle?.id, activePkBattle?.status]);
+
   const giftRecipientCandidates = useMemo(() => {
     if (!activeRoom || !myAccount) return [];
     const list: Array<{ uid: string; name: string; label: string }> = [];
@@ -7739,8 +7782,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         });
       }
     }
+    for (const v of roomViewers) {
+      if (v.uid !== myAccount.uid && !list.some((item) => item.uid === v.uid)) {
+        list.push({
+          uid: v.uid,
+          name: v.displayName,
+          label: `${v.displayName} (Viewer)`,
+        });
+      }
+    }
     return list;
-  }, [activeRoom, myAccount, seats]);
+  }, [activeRoom, myAccount, seats, roomViewers]);
 
   const roomBeansByUid = useMemo(() => {
     if (!activeRoom) return {} as Record<string, number>;
@@ -7809,36 +7861,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     return `${cappedPoints}/50`;
   }, [activeRoom, giftTransactions, seats.length, displayedHeartCount]);
 
-  const stickerTargets = useMemo<LiveStickerTarget[]>(() => {
-    if (!activeRoom) return [];
-    const list: LiveStickerTarget[] = [
-      {
-        uid: activeRoom.hostUid,
-        displayName: activeRoom.hostName,
-        avatarUrl: activeRoom.hostAvatar,
-        isHost: true,
-      },
-    ];
-    for (const s of [...seats].sort((a, b) => a.seatIndex - b.seatIndex)) {
-      if (s.uid !== activeRoom.hostUid) {
-        list.push({
-          uid: s.uid,
-          displayName: s.displayName,
-          avatarUrl: s.avatarUrl,
-          seatNumber: s.seatIndex + 1,
-        });
-      }
-    }
-    return list;
-  }, [activeRoom, seats]);
-
   const handleSendGift = async (
     gift: VirtualGiftItem,
     targetUidOverride?: string,
     qty = 1
   ) => {
     if (!myAccount || !activeRoom || sendingGift) return;
-    const chosenUid = targetUidOverride || giftReceiverUid;
+    const rawChosenUid = targetUidOverride || giftReceiverUid;
+    const chosenUid =
+      rawChosenUid && rawChosenUid !== myAccount.uid ? rawChosenUid : '';
     const target =
       giftRecipientCandidates.find((c) => c.uid === chosenUid) ||
       (targetUidOverride && targetUidOverride !== myAccount.uid
@@ -7854,7 +7885,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         : undefined) ||
       giftRecipientCandidates[0];
     if (!target) {
-      setPermissionError('No other creator on stage to receive a gift yet.');
+      setPermissionError('No guest or viewer in the room to receive a gift yet.');
       return;
     }
 
@@ -8092,6 +8123,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       setGuestActionTargetUid(null);
       setSelfControlOpen(false);
       setStickersSheetOpen(false);
+      setActiveEventInfo(null);
     }
   }, [isStageVisible]);
 
@@ -8653,22 +8685,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       aria-label={`Open actions for ${activeRoom.hostName}`}
                       className="relative z-10 flex flex-col items-center cursor-pointer active:scale-95 transition-transform"
                     >
-                      <AvatarFrameOrnament
-                        frameId={micFrameByUid[activeRoom.hostUid] ?? 'hiraya_wings'}
-                      >
-                        <img
-                          src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                          alt={activeRoom.hostName}
-                          className={`w-24 h-24 rounded-full object-cover border-2 ${
-                            getMicFrameRingClass(
-                              micFrameByUid[activeRoom.hostUid] ?? 'hiraya_wings'
-                            ) ||
-                            (isHostSpeaking
-                              ? 'border-[#34D399]'
-                              : 'border-[#E879F9]')
-                          }`}
-                        />
-                      </AvatarFrameOrnament>
+                      <img
+                        src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                        alt={activeRoom.hostName}
+                        className={`w-24 h-24 rounded-full object-cover border-2 ${
+                          isHostSpeaking ? 'border-[#34D399]' : 'border-white/35'
+                        }`}
+                      />
                       <span className="mt-2 px-3 py-0.5 rounded-full bg-black/45 text-[11px] font-bold text-[#F5D0FE]">
                         {activeRoom.hostName}
                       </span>
@@ -8814,7 +8837,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 isHostVerified={isHostVerified}
                 isFollowingHost={isFollowingHost}
                 followingBusy={followingBusy}
-                sessionSeconds={sessionSeconds}
+                sessionStartedAtMs={sessionStartedAtMs}
                 viewerCount={effectiveViewerCount}
                 heartCount={displayedHeartCount}
                 occupiedSeatsCount={seats.length}
@@ -9044,12 +9067,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     micFrameByUid={micFrameByUid}
                     activeYouTubeVideo={activeYouTubeVideo}
                     canControlYouTube={canControlYouTube}
-                    onHostYouTubePlaybackChange={(next) =>
-                      void handleHostYouTubePlaybackChange(next)
-                    }
+                    onHostYouTubePlaybackChange={handleHostYouTubePlaybackSync}
                     onYouTubePlaybackProgress={handleYouTubePlaybackProgress}
                     onOpenYouTubeSearch={handleOpenYouTubeSearch}
-                    onCloseYouTube={() => void handleStopYouTubeVideo()}
+                    onCloseYouTube={handleCloseYouTubeSync}
                   />
                 </div>
               )}
@@ -9069,12 +9090,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         syncedPositionSec={activeYouTubeVideo.positionSec}
                         syncedUpdatedAtMs={activeYouTubeVideo.updatedAtMs}
                         syncedStartedAtMs={activeYouTubeVideo.startedAtMs}
-                        onHostPlaybackChange={(next) =>
-                          void handleHostYouTubePlaybackChange(next)
-                        }
+                        onHostPlaybackChange={handleHostYouTubePlaybackSync}
                         onPlaybackProgress={handleYouTubePlaybackProgress}
                         onOpenSearch={handleOpenYouTubeSearch}
-                        onClose={() => void handleStopYouTubeVideo()}
+                        onClose={handleCloseYouTubeSync}
                       />
                     </div>
                   )}
@@ -9149,12 +9168,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         syncedPositionSec={activeYouTubeVideo.positionSec}
                         syncedUpdatedAtMs={activeYouTubeVideo.updatedAtMs}
                         syncedStartedAtMs={activeYouTubeVideo.startedAtMs}
-                        onHostPlaybackChange={(next) =>
-                          void handleHostYouTubePlaybackChange(next)
-                        }
+                        onHostPlaybackChange={handleHostYouTubePlaybackSync}
                         onPlaybackProgress={handleYouTubePlaybackProgress}
                         onOpenSearch={handleOpenYouTubeSearch}
-                        onClose={() => void handleStopYouTubeVideo()}
+                        onClose={handleCloseYouTubeSync}
                       />
                     </div>
                   )}
@@ -9163,40 +9180,33 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       count={roomBeansByUid[activeRoom.hostUid] ?? 0}
                       className="mb-1 relative z-20"
                     />
-                    <AvatarFrameOrnament
-                      frameId={micFrameByUid[activeRoom.hostUid] ?? 'hiraya_wings'}
+                    <button
+                      type="button"
+                      data-stage-uid={activeRoom.hostUid}
+                      onClick={() => handleOpenUserActionSheet(activeRoom.hostUid)}
+                      aria-label={`Open actions for ${activeRoom.hostName}`}
+                      className={`relative p-0.5 rounded-full transition-colors duration-75 cursor-pointer touch-manipulation ${
+                        isHostSpeaking
+                          ? 'ring-2 ring-[#34D399]'
+                          : 'ring-1 ring-white/35'
+                      }`}
                     >
-                      <button
-                        type="button"
-                        data-stage-uid={activeRoom.hostUid}
-                        onClick={() => handleOpenUserActionSheet(activeRoom.hostUid)}
-                        aria-label={`Open actions for ${activeRoom.hostName}`}
-                        className={`relative p-1 rounded-full transition-colors duration-75 cursor-pointer ${
-                          getMicFrameRingClass(
-                            micFrameByUid[activeRoom.hostUid] ?? 'hiraya_wings'
-                          ) ||
-                          (isHostSpeaking
-                            ? 'bg-gradient-to-b from-[#6EE7B7] via-[#34D399] to-[#059669] shadow-[0_0_32px_rgba(52,211,153,0.8)]'
-                            : 'bg-gradient-to-b from-[#F5D0FE] via-[#C084FC] to-[#7C3AED] shadow-[0_0_30px_rgba(217,70,239,0.8)]')
-                        }`}
-                      >
-                        <div className="relative rounded-full overflow-hidden">
-                          <img
-                            src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                            alt={activeRoom.hostName}
-                            className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover border-2 border-[#160535] bg-[#12042B]"
-                          />
-                          {(networkStatusByUid[activeRoom.hostUid] === 'weak' ||
-                            networkStatusByUid[activeRoom.hostUid] === 'connecting' ||
-                            activeRoom.hostNetworkStatus === 'connecting' ||
-                            activeRoom.hostNetworkStatus === 'weak') && (
-                            <div className="absolute inset-0 bg-black/65 flex items-center justify-center">
-                              <Loader2 size={16} className="text-[#FBBF24] animate-spin" />
-                            </div>
-                          )}
-                        </div>
-                      </button>
-                    </AvatarFrameOrnament>
+                      <div className="relative rounded-full overflow-hidden">
+                        <img
+                          src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                          alt={activeRoom.hostName}
+                          className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover bg-[#12042B]"
+                        />
+                        {(networkStatusByUid[activeRoom.hostUid] === 'weak' ||
+                          networkStatusByUid[activeRoom.hostUid] === 'connecting' ||
+                          activeRoom.hostNetworkStatus === 'connecting' ||
+                          activeRoom.hostNetworkStatus === 'weak') && (
+                          <div className="absolute inset-0 bg-black/65 flex items-center justify-center">
+                            <Loader2 size={16} className="text-[#FBBF24] animate-spin" />
+                          </div>
+                        )}
+                      </div>
+                    </button>
                     <span className="-mt-3 relative z-20 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] shadow-[0_0_14px_rgba(168,85,247,0.75)] text-[10px] font-extrabold text-white">
                       {isHostMicOn && <Mic size={10} className="text-[#34D399]" />}
                       <Crown size={10} className="text-[#F4D06F]" />
@@ -9340,9 +9350,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                                 }
                               }}
                               title={`${seat.displayName}${isMe ? ' (You)' : ''}`}
-                              className={`relative inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/65 text-[9.5px] font-bold text-white tabular-nums cursor-pointer ${
-                                getMicFrameRingClass(micFrameByUid[seat.uid]) ||
-                                (isSpeaking ? 'ring-1 ring-[#34D399]' : '')
+                              className={`relative inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/65 text-[9.5px] font-bold text-white tabular-nums cursor-pointer border ${
+                                isSpeaking
+                                  ? 'border-[#34D399]'
+                                  : 'border-white/20'
                               }`}
                             >
                               <img
@@ -9415,25 +9426,22 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         }
                       }}
                       aria-label={`Open actions for ${activeRoom.hostName}`}
-                      className={`absolute bottom-2 left-2 z-20 w-24 h-20 sm:w-28 sm:h-24 rounded-xl overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.88)] bg-[#14072C] cursor-pointer ${
-                        getSeatBoxFrameClass(
-                          micFrameByUid[activeRoom.hostUid] ?? 'hiraya_wings'
-                        ) ||
-                        getMicFrameRingClass(
-                          micFrameByUid[activeRoom.hostUid] ?? 'hiraya_wings'
-                        ) ||
-                        (isHostSpeaking ? 'ring-2 ring-[#34D399]' : '')
+                      className={`absolute bottom-2 left-2 z-20 w-24 h-20 sm:w-28 sm:h-24 rounded-xl overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.88)] bg-[#14072C] cursor-pointer border ${
+                        isHostSpeaking
+                          ? 'border-[#34D399] ring-1 ring-[#34D399]/70'
+                          : 'border-white/20'
                       }`}
                     >
-                      <SeatBoxFrameCorners
-                        frameId={micFrameByUid[activeRoom.hostUid] ?? 'hiraya_wings'}
-                      />
                       {hostVideoTrack ? (
                         <LiveSeatVideo
                           track={hostVideoTrack}
                           isLocal={isHost}
                           mirror={isHost && cameraFacingMode === 'user'}
-                          filterCss={studioSettings.filterCss}
+                          filterCss={
+                            isHost && !usingMediaPipeline
+                              ? studioSettings.filterCss
+                              : undefined
+                          }
                         />
                       ) : (
                         <div className="relative w-full h-full flex items-center justify-center bg-[#150633] overflow-hidden">
@@ -9447,20 +9455,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             aria-hidden="true"
                             className="pointer-events-none absolute inset-0 bg-[#0D0322]/45"
                           />
-                          <AvatarFrameOrnament
-                            frameId={micFrameByUid[activeRoom.hostUid] ?? 'hiraya_wings'}
-                            compact
-                          >
-                            <img
-                              src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                              alt={activeRoom.hostName}
-                              className={`relative z-10 w-12 h-12 rounded-full object-cover ${
-                                isHostSpeaking
-                                  ? 'ring-2 ring-[#34D399]'
-                                  : 'ring-1 ring-[#C084FC]/70'
-                              }`}
-                            />
-                          </AvatarFrameOrnament>
+                          <img
+                            src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                            alt={activeRoom.hostName}
+                            className={`relative z-10 w-12 h-12 rounded-full object-cover ${
+                              isHostSpeaking
+                                ? 'ring-2 ring-[#34D399]'
+                                : 'ring-1 ring-white/30'
+                            }`}
+                          />
                         </div>
                       )}
                       {(networkStatusByUid[activeRoom.hostUid] === 'weak' ||
@@ -9628,35 +9631,62 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {VIDEO_FILTERS.map((flt) => (
-                    <button
-                      key={flt.id}
-                      type="button"
-                      onClick={() =>
-                        setStudioSettings((prev) => ({
-                          ...prev,
-                          filterId: flt.id,
-                          filterCss: flt.css,
-                        }))
-                      }
-                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
-                        studioSettings.filterId === flt.id
-                          ? 'bg-[#7C3AED] border-[#7C3AED] text-white'
-                          : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600'
-                      }`}
-                    >
-                      {flt.label}
-                    </button>
-                  ))}
+                  {COLOR_FILTER_PRESETS.map((flt) => {
+                    const active =
+                      (studioSettings.colorFilter?.id ?? studioSettings.filterId) ===
+                      flt.id;
+                    return (
+                      <button
+                        key={flt.id}
+                        type="button"
+                        onClick={() => {
+                          const intensity = flt.id === 'none' ? 0 : 75;
+                          const resolved = resolveColorFilterPreset({
+                            id: flt.id,
+                            intensity,
+                          });
+                          setStudioSettings((prev) => ({
+                            ...prev,
+                            filterId: resolved.preset.id,
+                            filterCss: resolved.preset.cssPreview,
+                            colorFilter: { id: flt.id, intensity },
+                          }));
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                          active
+                            ? 'bg-[#7C3AED] border-[#7C3AED] text-white'
+                            : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600'
+                        }`}
+                      >
+                        {flt.label}
+                      </button>
+                    );
+                  })}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {STAGE_EFFECTS.map((ef) => (
                     <button
                       key={ef.id}
                       type="button"
-                      onClick={() =>
-                        setStudioSettings((prev) => ({ ...prev, effectId: ef.id }))
-                      }
+                      onClick={() => {
+                        const mappedId =
+                          ef.id === 'hearts'
+                            ? 'floating_hearts'
+                            : ef.id === 'sparkle'
+                              ? 'sparkles'
+                              : ef.id === 'crown'
+                                ? 'magical_particles'
+                                : 'none';
+                        setStudioSettings((prev) => ({
+                          ...prev,
+                          effectId: ef.id,
+                          effectConfig: {
+                            enabled: ef.id !== 'none',
+                            id: mappedId,
+                            intensity: prev.effectConfig?.intensity ?? 60,
+                          },
+                        }));
+                      }}
                       className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
                         studioSettings.effectId === ef.id
                           ? 'bg-[#7C3AED] border-[#7C3AED] text-white'
@@ -9668,22 +9698,42 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {STAGE_STICKERS.map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() =>
-                        setStudioSettings((prev) => ({ ...prev, stickerBadge: st.badge }))
-                      }
-                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
-                        studioSettings.stickerBadge === st.badge
-                          ? 'bg-[#F3EEFF] border-[#7C3AED] text-[#6D28D9]'
-                          : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600'
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
+                  {STAGE_STICKERS.map((st) => {
+                    const stickerMapId =
+                      st.id === 'crown'
+                        ? 'royal_crown'
+                        : st.id === 'star'
+                          ? 'halo_ring'
+                          : st.id === 'love'
+                            ? 'bunny_ears'
+                            : st.id === 'fire'
+                              ? 'fox_ears'
+                              : null;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() =>
+                          setStudioSettings((prev) => ({
+                            ...prev,
+                            stickerBadge: st.badge,
+                            stickerConfig: {
+                              enabled: Boolean(stickerMapId),
+                              id: stickerMapId,
+                              intensity: prev.stickerConfig?.intensity ?? 85,
+                            },
+                          }))
+                        }
+                        className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                          studioSettings.stickerBadge === st.badge
+                            ? 'bg-[#F3EEFF] border-[#7C3AED] text-[#6D28D9]'
+                            : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -10040,7 +10090,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     <div className="flex items-center gap-2 text-[11px]">
                       <span className="font-semibold text-slate-500">Send to:</span>
                       <select
-                        value={giftReceiverUid || giftRecipientCandidates[0]?.uid}
+                        value={
+                          giftRecipientCandidates.some((c) => c.uid === giftReceiverUid)
+                            ? giftReceiverUid
+                            : giftRecipientCandidates[0]?.uid
+                        }
                         onChange={(e) => setGiftReceiverUid(e.target.value)}
                         className="px-2.5 py-1 rounded-xl bg-[#FAF8FE] border border-[#DDD6FE] text-xs font-bold text-[#1E103C]"
                       >
@@ -10059,7 +10113,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                           type="button"
                           disabled={sendingGift}
                           onClick={() => void handleSendGift(gift)}
-                          className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] hover:border-[#7C3AED] hover:bg-[#F3EEFF] flex flex-col items-center gap-1 text-center cursor-pointer disabled:opacity-50 transition-colors"
+                          className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] hover:border-[#7C3AED] hover:bg-[#F3EEFF] flex flex-col items-center gap-1 text-center cursor-pointer disabled:opacity-50 transition-colors touch-manipulation"
                         >
                           <span className="text-xl">{gift.icon}</span>
                           <span className="text-[10.5px] font-bold text-[#1E103C] truncate w-full">
@@ -10077,7 +10131,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   </>
                 ) : (
                   <p className="text-[11px] text-slate-500">
-                    Invite a guest onto a stage slot to send gifts when you are the Host.
+                    Invite a guest or wait for viewers to join to send gifts.
                   </p>
                 )}
               </div>
@@ -10111,6 +10165,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               isMicEnabled={isMicEnabled}
               emojiPickerOpen={emojiPickerOpen}
               quickReactions={QUICK_REACTIONS}
+              events={events}
+              onTapEventBanner={(event, slideIdx) => {
+                closeLiveOverlays('eventInfo');
+                setActiveEventInfo({ event, slideIdx });
+              }}
               onChangeChatInput={setRoomChatInput}
               onChatInputFocus={handleChatInputFocus}
               onChatInputBlur={handleChatInputBlur}
@@ -10363,7 +10422,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               isCameraEnabled={isCameraEnabled}
               occupiedCount={seats.length}
               maxSeats={activeRoom.maxSeats}
-              sessionSeconds={sessionSeconds}
+              sessionStartedAtMs={sessionStartedAtMs}
               selectedFrameId={micFrameByUid[myAccount.uid] ?? (isHost ? 'hiraya_wings' : 'none')}
               onClose={() => setSelfControlOpen(false)}
               onToggleMic={() => void handleToggleMic()}
@@ -10388,21 +10447,187 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
             <LiveStickersSheet
               open={stickersSheetOpen}
-              targets={stickerTargets}
-              defaultTargetUid={
-                activeRoom.hostUid !== myAccount.uid
-                  ? activeRoom.hostUid
-                  : seats[0]?.uid ?? activeRoom.hostUid
-              }
               onClose={() => setStickersSheetOpen(false)}
-              onPickSticker={(sticker, pickedUid, pickedName) => {
-                handleSendSeatSticker(
-                  pickedUid || activeRoom.hostUid,
-                  pickedName || activeRoom.hostName,
-                  sticker
-                );
+              onPickSticker={(sticker) => {
+                const targetUid =
+                  isHost || mySeat ? myAccount.uid : activeRoom.hostUid;
+                const targetName =
+                  isHost || mySeat ? myAccount.displayName : activeRoom.hostName;
+                handleSendSeatSticker(targetUid, targetName, sticker);
               }}
             />
+
+            {activeEventInfo && (() => {
+              const ev = activeEventInfo.event;
+              const imgs = Array.from(
+                new Set(
+                  [...(ev.bannerUrls ?? []), ...(ev.bannerUrl ? [ev.bannerUrl] : [])]
+                    .map((u) => u.trim())
+                    .filter(Boolean)
+                )
+              );
+              const safeSlide =
+                imgs.length > 0
+                  ? ((activeEventInfo.slideIdx % imgs.length) + imgs.length) % imgs.length
+                  : 0;
+              const activeEventsList = events.filter((item) => item.active !== false);
+
+              return (
+                <div
+                  className="fixed inset-0 z-[72] bg-black/68 flex items-end sm:items-center justify-center p-0 sm:p-4"
+                  onClick={() => setActiveEventInfo(null)}
+                >
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`${ev.title} event info`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#140730] text-[#F7F2FF] border border-[#6D28D9]/55 overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.65)]"
+                  >
+                    {imgs.length > 0 && (
+                      <div className="relative w-full aspect-[16/9] bg-[#0B021C] overflow-hidden">
+                        <img
+                          src={imgs[safeSlide]}
+                          alt={ev.title}
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#140730] to-transparent" />
+                        {imgs.length > 1 && (
+                          <>
+                            <button
+                              type="button"
+                              aria-label="Previous banner"
+                              onClick={() =>
+                                setActiveEventInfo({
+                                  event: ev,
+                                  slideIdx:
+                                    (safeSlide - 1 + imgs.length) % imgs.length,
+                                })
+                              }
+                              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+                            >
+                              <ChevronLeft size={16} />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Next banner"
+                              onClick={() =>
+                                setActiveEventInfo({
+                                  event: ev,
+                                  slideIdx: (safeSlide + 1) % imgs.length,
+                                })
+                              }
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+                            >
+                              <ChevronRight size={16} />
+                            </button>
+                            <div className="absolute bottom-2.5 inset-x-0 flex items-center justify-center gap-1.5">
+                              {imgs.map((_, dotIdx) => (
+                                <button
+                                  key={dotIdx}
+                                  type="button"
+                                  aria-label={`Banner slide ${dotIdx + 1}`}
+                                  onClick={() =>
+                                    setActiveEventInfo({
+                                      event: ev,
+                                      slideIdx: dotIdx,
+                                    })
+                                  }
+                                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                                    dotIdx === safeSlide
+                                      ? 'w-5 bg-[#F4D06F]'
+                                      : 'w-1.5 bg-white/45'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          aria-label="Close event info"
+                          onClick={() => setActiveEventInfo(null)}
+                          className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-black/60 hover:bg-black/85 text-white flex items-center justify-center cursor-pointer"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="p-4 sm:p-5 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="px-2 py-0.5 rounded-full bg-[#3A1772] text-[10px] font-extrabold uppercase tracking-wider text-[#F4D06F]">
+                              {ev.badge || 'Event'}
+                            </span>
+                            {ev.endsAtLabel && (
+                              <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-[#E9D5FF]">
+                                Ends in {ev.endsAtLabel}
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="text-base font-extrabold text-white leading-snug">
+                            {ev.title}
+                          </h3>
+                        </div>
+                        {imgs.length === 0 && (
+                          <button
+                            type="button"
+                            aria-label="Close event info"
+                            onClick={() => setActiveEventInfo(null)}
+                            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
+                          >
+                            <X size={15} />
+                          </button>
+                        )}
+                      </div>
+
+                      {ev.subtitle && (
+                        <p className="text-xs text-[#DDD4F0] leading-relaxed">
+                          {ev.subtitle}
+                        </p>
+                      )}
+
+                      {ev.rewardHighlight && (
+                        <div className="rounded-2xl bg-[#1E0C45] border border-[#F4D06F]/30 px-3 py-2.5 flex items-center gap-2">
+                          <Sparkles size={15} className="text-[#F4D06F] shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#F4D06F]">
+                              Event Reward
+                            </p>
+                            <p className="text-xs font-bold text-[#6EE7B7]">
+                              {ev.rewardHighlight}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {activeEventsList.length > 1 && (
+                        <div className="pt-1 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                          {activeEventsList.map((other) => (
+                            <button
+                              key={other.id}
+                              type="button"
+                              onClick={() =>
+                                setActiveEventInfo({ event: other, slideIdx: 0 })
+                              }
+                              className={`shrink-0 px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer transition-colors ${
+                                other.id === ev.id
+                                  ? 'bg-[#F4D06F] text-[#1A0836]'
+                                  : 'bg-white/10 text-[#E9D5FF] hover:bg-white/20'
+                              }`}
+                            >
+                              {other.title}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
           </div>
         </section>
@@ -10411,7 +10636,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       {/* Setup / Connecting Screen when no activeRoom is open */}
       {isStageVisible && !activeRoom && (
         (joiningRoomId || initialJoinRoomId) ? (
-          <section className="fixed inset-0 z-50 bg-[#080217]/80 backdrop-blur-sm flex items-center justify-center px-6">
+          <section className="fixed inset-0 z-50 bg-[#080217]/88 flex items-center justify-center px-6">
             <div className="rounded-3xl bg-white border border-[#EDE9FE] px-6 py-5 flex items-center gap-3 text-sm font-extrabold text-[#1E103C] shadow-[0_18px_40px_rgba(30,16,60,0.22)]">
               <Loader2 size={18} className="animate-spin text-[#7C3AED]" />
               <span>Connecting to Live Stage...</span>

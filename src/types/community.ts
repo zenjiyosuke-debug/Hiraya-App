@@ -531,6 +531,8 @@ export interface HirayaEvent {
   endsAtLabel: string;
   rewardHighlight: string;
   active: boolean;
+  bannerUrl?: string;
+  bannerUrls?: string[];
 }
 
 export interface ModerationQueueItem {

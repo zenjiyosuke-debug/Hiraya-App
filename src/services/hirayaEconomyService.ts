@@ -107,12 +107,17 @@ export const DEFAULT_MISSIONS: MissionItem[] = [
 export const DEFAULT_EVENTS: HirayaEvent[] = [
   {
     id: 'evt_lucky_star',
-    title: 'Lucky Star',
+    title: 'Lucky Star Festival',
     subtitle: 'Special Event · Win Big Rewards & Top Creator Spotlights',
     badge: 'Special Event',
     endsAtLabel: '2d 12h 30m',
-    rewardHighlight: 'Lucky Star Frame + Diamond Bonus',
+    rewardHighlight: 'Lucky Star Badge + Diamond Bonus',
     active: true,
+    bannerUrl: '/assets/optimized/hiraya-hero-banner-v2.webp',
+    bannerUrls: [
+      '/assets/optimized/hiraya-hero-banner-v2.webp',
+      '/assets/optimized/hiraya-hero-banner-slide2.webp',
+    ],
   },
   {
     id: 'evt_manila_voices',
@@ -122,6 +127,11 @@ export const DEFAULT_EVENTS: HirayaEvent[] = [
     endsAtLabel: '5d 08h',
     rewardHighlight: 'VIP 30-Day Crest + Homepage Pin',
     active: true,
+    bannerUrl: '/assets/optimized/hiraya-hero-banner-slide3.webp',
+    bannerUrls: [
+      '/assets/optimized/hiraya-hero-banner-slide3.webp',
+      '/assets/optimized/hiraya-hero-banner-slide4.webp',
+    ],
   },
 ];
 
@@ -1042,6 +1052,21 @@ export function subscribeEvents(onData: (events: HirayaEvent[]) => void): () => 
       onData(
         snap.docs.map((d) => {
           const data = d.data();
+          const rawBannerUrls = Array.isArray(data.bannerUrls)
+            ? data.bannerUrls
+                .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+                .map((u) => u.trim())
+            : [];
+          const singleBanner =
+            typeof data.bannerUrl === 'string' && data.bannerUrl.trim()
+              ? data.bannerUrl.trim()
+              : rawBannerUrls[0] || '';
+          const bannerUrls =
+            rawBannerUrls.length > 0
+              ? rawBannerUrls
+              : singleBanner
+                ? [singleBanner]
+                : [];
           return {
             id: d.id,
             title: String(data.title || 'HIRAYA Event'),
@@ -1050,6 +1075,8 @@ export function subscribeEvents(onData: (events: HirayaEvent[]) => void): () => 
             endsAtLabel: String(data.endsAtLabel || 'Limited Time'),
             rewardHighlight: String(data.rewardHighlight || ''),
             active: data.active !== false,
+            bannerUrl: singleBanner || undefined,
+            bannerUrls: bannerUrls.length > 0 ? bannerUrls : undefined,
           };
         })
       );
@@ -1060,9 +1087,23 @@ export function subscribeEvents(onData: (events: HirayaEvent[]) => void): () => 
 
 export async function adminSaveEvent(event: HirayaEvent): Promise<void> {
   const id = event.id || `evt_${Date.now().toString(36)}`;
+  const cleanedUrls = Array.from(
+    new Set(
+      [...(event.bannerUrls ?? []), ...(event.bannerUrl ? [event.bannerUrl] : [])]
+        .map((u) => u.trim())
+        .filter(Boolean)
+    )
+  ).slice(0, 8);
   await setDoc(doc(db, 'events', id), {
-    ...event,
     id,
+    title: event.title,
+    subtitle: event.subtitle,
+    badge: event.badge,
+    endsAtLabel: event.endsAtLabel,
+    rewardHighlight: event.rewardHighlight,
+    active: event.active,
+    bannerUrl: cleanedUrls[0] ?? '',
+    bannerUrls: cleanedUrls,
   });
 }
 

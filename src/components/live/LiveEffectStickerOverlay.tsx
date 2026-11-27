@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react';
 import type { FaceAnchors, Vec2 } from './beautyEngine';
 import {
+  getThreeDStickerPreset,
+  getThreeDStickerPresetForEffect,
+} from './camera/presetRegistry';
+import { ThreeStickerRenderer } from './camera/threeStickerRenderer';
+import {
   LIVE_STICKERS_CATALOG,
   type LiveEffectConfig,
   type LiveStickerConfig,
@@ -122,13 +127,11 @@ function drawBunnyFaceRig(
   ctx.translate(forehead.x, forehead.y - faceWidthPx * 0.1);
   ctx.rotate(roll);
 
-  // Left & Right Bunny Ears
   for (const side of [-1, 1]) {
     ctx.save();
     ctx.translate(side * faceWidthPx * 0.23, 0);
     ctx.rotate(side * (0.18 + wiggle));
 
-    // Outer ear
     const grad = ctx.createLinearGradient(0, 0, 0, -earH);
     grad.addColorStop(0, '#F5D0FE');
     grad.addColorStop(1, '#FFFFFF');
@@ -140,7 +143,6 @@ function drawBunnyFaceRig(
     ctx.fill();
     ctx.stroke();
 
-    // Inner pink ear
     ctx.fillStyle = '#F472B6';
     ctx.beginPath();
     ctx.ellipse(0, -earH * 0.48, earW * 0.28, earH * 0.36, 0, 0, Math.PI * 2);
@@ -149,7 +151,6 @@ function drawBunnyFaceRig(
   }
   ctx.restore();
 
-  // Cute pink nose & whiskers
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(nose.x, nose.y);
@@ -171,7 +172,6 @@ function drawBunnyFaceRig(
   }
   ctx.restore();
 
-  // Rosy bunny cheek sparkles
   drawHeart(ctx, leftCheek.x, leftCheek.y, Math.max(8, faceWidthPx * 0.08), '#F9A8D4', alpha * 0.7);
   drawHeart(ctx, rightCheek.x, rightCheek.y, Math.max(8, faceWidthPx * 0.08), '#F9A8D4', alpha * 0.7);
 }
@@ -221,7 +221,6 @@ function drawCatFaceRig(
   }
   ctx.restore();
 
-  // Cat nose & whiskers
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(nose.x, nose.y);
@@ -285,7 +284,6 @@ function drawFantasyCrownRig(
   ctx.fill();
   ctx.stroke();
 
-  // Orbiting gems
   for (let i = 0; i < 4; i += 1) {
     const a = t * 2 + (i * Math.PI) / 2;
     drawStar(
@@ -435,6 +433,22 @@ export function createEffectParticles(count = 16): EffectParticle[] {
   return list;
 }
 
+export function needs2DEffectCanvas(
+  effectConfig: LiveEffectConfig,
+  stickerConfig: LiveStickerConfig,
+  threeReady: boolean
+): boolean {
+  if (effectConfig.enabled && effectConfig.id !== 'none') {
+    const has3dEffect = Boolean(getThreeDStickerPresetForEffect(effectConfig.id));
+    if (!has3dEffect || !threeReady) return true;
+  }
+  if (stickerConfig.enabled && stickerConfig.id) {
+    const has3dSticker = Boolean(getThreeDStickerPreset(stickerConfig.id));
+    if (!has3dSticker || !threeReady) return true;
+  }
+  return false;
+}
+
 export function drawEffectsAndStickerFrame(params: {
   ctx: CanvasRenderingContext2D;
   width: number;
@@ -448,6 +462,7 @@ export function drawEffectsAndStickerFrame(params: {
   mirror: boolean;
   particles: EffectParticle[];
   reduceMotion?: boolean;
+  skipThreeDRigs?: boolean;
 }): void {
   const {
     ctx,
@@ -462,12 +477,12 @@ export function drawEffectsAndStickerFrame(params: {
     mirror,
     particles,
     reduceMotion = false,
+    skipThreeDRigs = false,
   } = params;
 
   const intensity = Math.max(0, Math.min(1, eff.intensity / 100));
 
   if (eff.enabled && eff.id !== 'none' && intensity > 0.01 && w > 8 && h > 8) {
-    // Lighting / Glow effects (cached gradient avoids per-frame allocations)
     if (
       eff.id === 'soft_lighting' ||
       eff.id === 'golden_glow' ||
@@ -505,7 +520,6 @@ export function drawEffectsAndStickerFrame(params: {
       ctx.fillRect(0, 0, w, h);
     }
 
-    // Particle effects
     if (
       eff.id === 'sparkles' ||
       eff.id === 'floating_hearts' ||
@@ -580,11 +594,13 @@ export function drawEffectsAndStickerFrame(params: {
       ctx.globalAlpha = 1;
     }
 
-    // Face-tracked AR Rigs
+    const has3DEffect = Boolean(getThreeDStickerPresetForEffect(eff.id));
     if (
-      eff.id === 'bunny_effects' ||
-      eff.id === 'cat_effects' ||
-      eff.id === 'fantasy_effects'
+      !skipThreeDRigs &&
+      has3DEffect &&
+      (eff.id === 'bunny_effects' ||
+        eff.id === 'cat_effects' ||
+        eff.id === 'fantasy_effects')
     ) {
       const faceW = Math.max(58, anchors.faceWidth * Math.min(w, h) * 0.95);
       const forehead = anchors.detected
@@ -625,8 +641,11 @@ export function drawEffectsAndStickerFrame(params: {
     }
   }
 
-  // Live Stickers (separate from Virtual Gifts)
   if (stk.enabled && stk.id && w > 8 && h > 8) {
+    const is3d = Boolean(getThreeDStickerPreset(stk.id));
+    if (skipThreeDRigs && is3d) {
+      return;
+    }
     const stickerItem = LIVE_STICKERS_CATALOG.find((s) => s.id === stk.id);
     if (stickerItem) {
       drawStickerOnCanvas(
@@ -651,7 +670,9 @@ export function LiveEffectStickerOverlay({
   videoAspect,
   className = '',
 }: LiveEffectStickerOverlayProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const canvas2dRef = useRef<HTMLCanvasElement | null>(null);
+  const canvas3dRef = useRef<HTMLCanvasElement | null>(null);
+  const threeRendererRef = useRef<ThreeStickerRenderer | null>(null);
   const particlesRef = useRef<Particle[]>([]);
   const effectRef = useRef(effectConfig);
   const stickerRef = useRef(stickerConfig);
@@ -667,15 +688,32 @@ export function LiveEffectStickerOverlay({
     (effectConfig.enabled && effectConfig.id !== 'none') ||
     (stickerConfig.enabled && Boolean(stickerConfig.id));
 
+  const wantsThreeD =
+    (stickerConfig.enabled && Boolean(getThreeDStickerPreset(stickerConfig.id))) ||
+    (effectConfig.enabled && Boolean(getThreeDStickerPresetForEffect(effectConfig.id)));
+
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const canvas2d = canvas2dRef.current;
+    const canvas3d = canvas3dRef.current;
+    if (!canvas2d) return;
+    const ctx = canvas2d.getContext('2d');
     if (!ctx) return;
 
     if (!isOverlayActive) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.clearRect(0, 0, canvas2d.width, canvas2d.height);
+      if (threeRendererRef.current) {
+        threeRendererRef.current.render({
+          width: canvas2d.width || 10,
+          height: canvas2d.height || 10,
+          anchors: anchorsRef.current,
+          stickerId: null,
+          effectId: null,
+          mirror: mirrorRef.current,
+          videoAspect: aspectRef.current,
+          timeSec: 0,
+        });
+      }
       return;
     }
 
@@ -687,8 +725,14 @@ export function LiveEffectStickerOverlay({
       particlesRef.current = createEffectParticles(16);
     }
 
-    let cachedW = canvas.clientWidth;
-    let cachedH = canvas.clientHeight;
+    if (wantsThreeD && canvas3d && !threeRendererRef.current) {
+      const r = new ThreeStickerRenderer(canvas3d);
+      threeRendererRef.current = r;
+      void r.ensureInitialized();
+    }
+
+    let cachedW = canvas2d.clientWidth;
+    let cachedH = canvas2d.clientHeight;
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver((entries) => {
@@ -697,7 +741,7 @@ export function LiveEffectStickerOverlay({
         cachedW = entry.contentRect.width;
         cachedH = entry.contentRect.height;
       });
-      resizeObserver.observe(canvas);
+      resizeObserver.observe(canvas2d);
     }
 
     let rafId = 0;
@@ -713,7 +757,7 @@ export function LiveEffectStickerOverlay({
         return;
       }
 
-      if (!reduceMotion && lastDrawTs > 0 && now - lastDrawTs < 40) {
+      if (!reduceMotion && lastDrawTs > 0 && now - lastDrawTs < 34) {
         rafId = window.requestAnimationFrame(loop);
         return;
       }
@@ -724,28 +768,40 @@ export function LiveEffectStickerOverlay({
       const t = now / 1000;
 
       if (cachedW <= 0 || cachedH <= 0) {
-        const rect = canvas.getBoundingClientRect();
+        const rect = canvas2d.getBoundingClientRect();
         cachedW = rect.width;
         cachedH = rect.height;
       }
 
-      const dpr = 1;
-      const targetW = Math.max(1, Math.round(cachedW * dpr));
-      const targetH = Math.max(1, Math.round(cachedH * dpr));
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
+      const targetW = Math.max(1, Math.round(cachedW));
+      const targetH = Math.max(1, Math.round(cachedH));
+      if (canvas2d.width !== targetW || canvas2d.height !== targetH) {
+        canvas2d.width = targetW;
+        canvas2d.height = targetH;
       }
 
-      const w = cachedW;
-      const h = cachedH;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
+      let threeRendered = false;
+      if (threeRendererRef.current?.isReady()) {
+        threeRendered = threeRendererRef.current.render({
+          width: targetW,
+          height: targetH,
+          anchors: anchorsRef.current,
+          stickerId: stickerRef.current.enabled ? stickerRef.current.id : null,
+          effectId: effectRef.current.enabled ? effectRef.current.id : null,
+          stickerIntensity: (stickerRef.current.intensity ?? 85) / 100,
+          mirror: mirrorRef.current,
+          videoAspect: aspectRef.current,
+          timeSec: t,
+        });
+      }
+
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, targetW, targetH);
 
       drawEffectsAndStickerFrame({
         ctx,
-        width: w,
-        height: h,
+        width: targetW,
+        height: targetH,
         dt,
         timeSec: t,
         effectConfig: effectRef.current,
@@ -755,6 +811,7 @@ export function LiveEffectStickerOverlay({
         mirror: mirrorRef.current,
         particles: particlesRef.current,
         reduceMotion: Boolean(reduceMotion),
+        skipThreeDRigs: threeRendered,
       });
 
       if (!reduceMotion) {
@@ -767,13 +824,30 @@ export function LiveEffectStickerOverlay({
       if (rafId) window.cancelAnimationFrame(rafId);
       if (resizeObserver) resizeObserver.disconnect();
     };
-  }, [anchorsRef, isOverlayActive]);
+  }, [anchorsRef, isOverlayActive, wantsThreeD]);
+
+  useEffect(() => {
+    return () => {
+      if (threeRendererRef.current) {
+        threeRendererRef.current.dispose();
+        threeRendererRef.current = null;
+      }
+    };
+  }, []);
 
   return (
-    <canvas
-      ref={canvasRef}
+    <div
       aria-hidden="true"
       className={`pointer-events-none absolute inset-0 w-full h-full ${className}`}
-    />
+    >
+      <canvas
+        ref={canvas3dRef}
+        className="pointer-events-none absolute inset-0 w-full h-full"
+      />
+      <canvas
+        ref={canvas2dRef}
+        className="pointer-events-none absolute inset-0 w-full h-full"
+      />
+    </div>
   );
 }

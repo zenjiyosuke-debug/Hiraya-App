@@ -632,7 +632,7 @@ function ViewerListAndProfileModalContent({
       role="dialog"
       aria-modal="true"
       aria-label={selectedEntry ? 'HIRAYA Viewer Profile' : 'Active Live Viewers'}
-      className="fixed inset-0 z-[75] bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[75] bg-black/62 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -760,7 +760,7 @@ function ViewerListAndProfileModalContent({
               <div className="relative h-20 bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#EC4899]">
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.28),transparent_55%)]" />
                 {selectedEntry.isHost && (
-                  <span className="absolute top-3 left-4 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/35 backdrop-blur-sm text-[10px] font-extrabold text-amber-200">
+                  <span className="absolute top-3 left-4 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/50 text-[10px] font-extrabold text-amber-200">
                     <Crown size={10} className="text-amber-300" />
                     Room Host
                   </span>

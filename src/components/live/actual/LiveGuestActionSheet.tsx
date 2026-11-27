@@ -26,7 +26,6 @@ import { AvatarFrameOrnament } from './AvatarFrameOrnament';
 import {
   LIVE_ANIMATION_TOOLS,
   LIVE_STICKER_ITEMS,
-  getMicFrameRingClass,
   type LiveAnimationToolItem,
   type LiveStickerItem,
 } from './liveOverlaysTypes';
@@ -126,7 +125,6 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
     LIVE_ANIMATION_TOOLS[0];
   const effectiveFrameId =
     target.micFrameId ?? (target.isHost ? 'hiraya_wings' : 'none');
-  const frameRing = getMicFrameRingClass(effectiveFrameId);
 
   const flashNotice = (msg: string) => {
     setSentFeedback(msg);
@@ -138,7 +136,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
       role="dialog"
       aria-modal="true"
       aria-label={`${target.displayName} quick actions`}
-      className="fixed inset-0 z-[80] bg-black/50 backdrop-blur-[2px] flex items-end justify-center"
+      className="fixed inset-0 z-[80] bg-black/58 flex items-end justify-center"
       onClick={onClose}
     >
       <div
@@ -159,9 +157,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
               <img
                 src={target.avatarUrl || '/hiraya-emblem.svg'}
                 alt={target.displayName}
-                className={`w-11 h-11 rounded-full object-cover shrink-0 bg-[#F5F2FA] ${
-                  frameRing || 'border-2 border-[#C4B5FD]'
-                }`}
+                className="w-11 h-11 rounded-full object-cover shrink-0 bg-[#F5F2FA] border border-[#DDD6FE]"
               />
             </AvatarFrameOrnament>
             <div className="min-w-0">
@@ -280,17 +276,19 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
 
           <button
             type="button"
+            disabled={isHostViewer}
             onClick={() => {
+              if (isHostViewer) return;
               onSendLikeBurst(target.displayName);
               flashNotice(`Liked ${target.displayName}! 💜`);
             }}
-            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-[#F3EEFF] cursor-pointer active:scale-95 transition-transform"
+            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-[#F3EEFF] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-transform"
           >
             <span className="w-9 h-9 rounded-full bg-white border border-rose-200 text-rose-500 flex items-center justify-center shadow-2xs">
               <Heart size={16} />
             </span>
             <span className="text-[10.5px] font-semibold text-slate-700">
-              Like
+              {isHostViewer ? 'Viewers' : 'Like'}
             </span>
           </button>
         </div>
@@ -487,7 +485,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       label: 'Hi there!',
                       bgClass: 'bg-[#F6F3FC]',
                     });
-                    flashNotice(`Waved at ${target.displayName}!`);
+                    onClose();
                   },
                 },
                 {
@@ -502,7 +500,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       label: 'Bravo!',
                       bgClass: 'bg-[#F6F3FC]',
                     });
-                    flashNotice(`Cheered for ${target.displayName}!`);
+                    onClose();
                   },
                 },
                 {
@@ -517,7 +515,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       label: 'Royalty',
                       bgClass: 'bg-[#FAF5FF]',
                     });
-                    flashNotice(`Crowned ${target.displayName}!`);
+                    onClose();
                   },
                 },
                 {
@@ -525,7 +523,9 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                   desc: 'Send multi-heart burst',
                   emoji: '💖',
                   onClick: () => {
-                    onSendLikeBurst(target.displayName);
+                    if (!isHostViewer) {
+                      onSendLikeBurst(target.displayName);
+                    }
                     onSendSeatSticker(target.uid, target.displayName, {
                       id: 'priv_heart',
                       category: 'cute',
@@ -533,7 +533,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       label: 'Love!',
                       bgClass: 'bg-[#FDF4FF]',
                     });
-                    flashNotice(`Sent hearts to ${target.displayName}!`);
+                    onClose();
                   },
                 },
               ].map((item) => (
@@ -628,7 +628,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                         selectedAnim,
                         selectedQty
                       );
-                      flashNotice(`Sent ${selectedAnim.label} x${selectedQty}!`);
+                      onClose();
                     }}
                     className="ml-1 px-4 h-9 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-xs font-extrabold text-white shadow-[0_4px_14px_rgba(124,58,237,0.3)] cursor-pointer active:scale-95 transition-transform"
                   >
@@ -655,7 +655,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                     type="button"
                     onClick={() => {
                       onSendSeatSticker(target.uid, target.displayName, stk);
-                      flashNotice(`Sent ${stk.label} to ${target.displayName}!`);
+                      onClose();
                     }}
                     className="p-2 rounded-2xl border border-[#EDE9FE] bg-[#FAF8FE] hover:bg-[#F3EEFF] hover:border-[#C4B5FD] flex flex-col items-center gap-0.5 cursor-pointer active:scale-90 transition-transform"
                   >

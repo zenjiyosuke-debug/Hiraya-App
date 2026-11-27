@@ -73,7 +73,7 @@ export default defineConfig(() => {
             /^\/api\//,
             /^\/__/,
             /^\/mediapipe\//,
-            /\.(?:wasm|task)$/i,
+            /\.(?:wasm|task|tflite)$/i,
             /^\/offline\.html$/,
             /^\/version\.json$/,
           ],
@@ -156,8 +156,11 @@ export default defineConfig(() => {
         },
         configureServer(server) {
           server.middlewares.use((req, res, next) => {
-            if (req.url && req.url.split('?')[0].endsWith('.wasm')) {
+            const cleanUrl = req.url ? req.url.split('?')[0] : '';
+            if (cleanUrl.endsWith('.wasm')) {
               res.setHeader('Content-Type', 'application/wasm');
+            } else if (cleanUrl.endsWith('.tflite') || cleanUrl.endsWith('.task')) {
+              res.setHeader('Content-Type', 'application/octet-stream');
             }
             next();
           });
@@ -226,6 +229,9 @@ export default defineConfig(() => {
             }
             if (id.includes('node_modules/livekit-client')) {
               return 'vendor-livekit';
+            }
+            if (id.includes('node_modules/three')) {
+              return 'vendor-three';
             }
           },
         },

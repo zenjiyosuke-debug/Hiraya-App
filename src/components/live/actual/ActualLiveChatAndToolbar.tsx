@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  HirayaEvent,
   LiveRoom,
   LiveRoomViewer,
   MemberDirectoryProfile,
@@ -328,6 +329,8 @@ interface ActualLiveChatAndToolbarProps {
   isMicEnabled?: boolean;
   emojiPickerOpen: boolean;
   quickReactions: readonly string[];
+  events?: HirayaEvent[];
+  onTapEventBanner?: (event: HirayaEvent, activeImageIdx: number) => void;
   onChangeChatInput: (val: string) => void;
   onChatInputFocus?: () => void;
   onChatInputBlur?: () => void;
@@ -349,6 +352,101 @@ interface ActualLiveChatAndToolbarProps {
   onStepDownSeat: () => void;
   onTapChatUser: (uid: string) => void;
 }
+
+interface EventBannerSlide {
+  event: HirayaEvent;
+  imageUrl: string;
+  eventImageIdx: number;
+}
+
+const LiveEventMiniSlideshowBanner = memo(function LiveEventMiniSlideshowBanner({
+  events = [],
+  onTapBanner,
+}: {
+  events?: HirayaEvent[];
+  onTapBanner?: (event: HirayaEvent, activeImageIdx: number) => void;
+}) {
+  const slides = useMemo<EventBannerSlide[]>(() => {
+    const out: EventBannerSlide[] = [];
+    for (const ev of events) {
+      if (ev.active === false) continue;
+      const imgs = Array.from(
+        new Set(
+          [...(ev.bannerUrls ?? []), ...(ev.bannerUrl ? [ev.bannerUrl] : [])]
+            .map((u) => u.trim())
+            .filter(Boolean)
+        )
+      );
+      if (imgs.length > 0) {
+        imgs.forEach((imageUrl, idx) => {
+          out.push({ event: ev, imageUrl, eventImageIdx: idx });
+        });
+      }
+    }
+    return out;
+  }, [events]);
+
+  const [slideIdx, setSlideIdx] = useState(0);
+
+  useEffect(() => {
+    if (slides.length <= 1) return;
+    const id = window.setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % slides.length);
+    }, 3400);
+    return () => window.clearInterval(id);
+  }, [slides.length]);
+
+  if (slides.length === 0) return null;
+
+  const safeIdx = slideIdx % slides.length;
+  const current = slides[safeIdx];
+
+  return (
+    <button
+      type="button"
+      data-live-event-banner="true"
+      onClick={(e) => {
+        e.stopPropagation();
+        onTapBanner?.(current.event, current.eventImageIdx);
+      }}
+      aria-label={`Event: ${current.event.title}`}
+      className="pointer-events-auto relative w-[74px] h-[46px] sm:w-[82px] sm:h-[50px] rounded-xl overflow-hidden border-0 outline-none bg-[#160736]/75 shadow-[0_6px_16px_rgba(6,2,18,0.48)] cursor-pointer active:scale-95 transition-transform duration-100 shrink-0 group"
+    >
+      {slides.map((slide, idx) => (
+        <img
+          key={`${slide.event.id}-${idx}-${slide.imageUrl.slice(-18)}`}
+          src={slide.imageUrl}
+          alt={slide.event.title}
+          loading="lazy"
+          decoding="async"
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
+            idx === safeIdx ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      ))}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-1 bottom-0.5 flex flex-col items-start">
+        <span className="text-[8.5px] font-extrabold text-[#FFF7D6] truncate w-full text-left leading-tight drop-shadow">
+          {current.event.title}
+        </span>
+        {slides.length > 1 && (
+          <div className="flex items-center gap-0.5 mt-0.5">
+            {slides.slice(0, 6).map((_, idx) => (
+              <span
+                key={idx}
+                className={`h-1 rounded-full transition-all duration-200 ${
+                  idx === safeIdx % Math.min(6, slides.length)
+                    ? 'w-2.5 bg-[#F4D06F]'
+                    : 'w-1 bg-white/55'
+                }`}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </button>
+  );
+});
 
 function formatDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -377,6 +475,8 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   giftCountBadge,
   liveTimer = null,
   liveMusic = null,
+  events = [],
+  onTapEventBanner,
   chatInput,
   composerTriggerNonce = 0,
   onChangeChatInput,
@@ -688,10 +788,11 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
       {/* Compact 2-3 Line Scrollable Comments During Typing / Full-Height Feed Flush to Grid When Closed */}
       <div
         onClick={(e) => {
+          if (isHost) return;
           const target = e.target as HTMLElement | null;
           if (
             target?.closest(
-              'button, a, input, select, textarea, form, [data-live-timer-pill="true"], [data-live-music-pill="true"]'
+              'button, a, input, select, textarea, form, [data-live-timer-pill="true"], [data-live-music-pill="true"], [data-live-event-banner="true"]'
             )
           ) {
             return;
@@ -799,10 +900,16 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
                       <button
                         type="button"
                         onClick={() => msg.uid && onTapChatUser(msg.uid)}
-                        className={`inline-flex items-start gap-1 max-w-[295px] sm:max-w-[335px] text-left cursor-pointer transition-colors duration-75 ${
+                        style={{
+                          WebkitMaskImage:
+                            'linear-gradient(to right, #000 0%, #000 84%, transparent 100%)',
+                          maskImage:
+                            'linear-gradient(to right, #000 0%, #000 84%, transparent 100%)',
+                        }}
+                        className={`inline-flex items-start gap-1 max-w-[300px] sm:max-w-[340px] text-left cursor-pointer border-0 transition-colors duration-75 ${
                           msg.type === 'gift'
-                            ? 'px-2.5 py-1 rounded-xl bg-[#1A073B]/55 hover:bg-[#240B4F]/68'
-                            : 'px-1 py-0.5 rounded-lg hover:bg-white/5'
+                            ? 'pl-2.5 pr-5 py-1 rounded-xl bg-gradient-to-r from-[#1A073B]/60 via-[#1A073B]/34 to-transparent hover:from-[#240B4F]/72'
+                            : 'pl-2.5 pr-5 py-1 rounded-xl bg-gradient-to-r from-[#0B0420]/46 via-[#0E0528]/26 to-transparent hover:from-[#16083B]/58'
                         }`}
                       >
                         <div className="min-w-0 leading-[1.38] [text-shadow:0_1px_4px_rgba(6,2,18,0.94),0_0_10px_rgba(6,2,18,0.58)]">
@@ -900,7 +1007,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
           )}
         </div>
 
-        {/* Right-Side Column Below Grid: Live Timer + Rotating Music Disc Pill + Full-Height Heart Tap Zone */}
+        {/* Right-Side Column Below Grid: Live Timer + Rotating Music Disc Pill + Heart Tap Zone + Mini Event Slideshow Banner right above Gift icon */}
         <div
           className={`flex flex-col items-end shrink-0 self-stretch gap-1.5 overflow-visible ${
             liveTimer || liveMusic ? 'justify-between pt-0.5' : 'justify-end'
@@ -930,11 +1037,14 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
 
           <button
             type="button"
-            onClick={onTapHeart}
-            aria-label="Tap right side to send heart like"
-            className={`relative w-16 sm:w-20 flex-1 shrink-0 flex items-end justify-end cursor-pointer bg-transparent focus:outline-none overflow-visible ${
-              isKeyboardOpen ? 'min-h-[48px]' : 'min-h-[96px]'
-            }`}
+            disabled={isHost}
+            onClick={() => {
+              if (!isHost) onTapHeart();
+            }}
+            aria-label={isHost ? 'Viewer likes area' : 'Tap right side to send heart like'}
+            className={`relative w-16 sm:w-20 flex-1 shrink-0 flex items-end justify-end bg-transparent focus:outline-none overflow-visible ${
+              isHost ? 'cursor-default' : 'cursor-pointer'
+            } ${isKeyboardOpen ? 'min-h-[36px]' : 'min-h-[60px]'}`}
           >
             <div
               aria-hidden="true"
@@ -951,6 +1061,13 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               ))}
             </div>
           </button>
+
+          {!isKeyboardOpen && (
+            <LiveEventMiniSlideshowBanner
+              events={events}
+              onTapBanner={onTapEventBanner}
+            />
+          )}
         </div>
       </div>
 
@@ -1085,7 +1202,7 @@ export const PostLiveSummaryModal = memo(function PostLiveSummaryModal({
       role="dialog"
       aria-modal="true"
       aria-label="Live Session Summary"
-      className="fixed inset-0 z-[95] bg-[#1E103C]/45 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[95] bg-[#1E103C]/65 flex items-center justify-center p-4"
     >
       <div className="w-full max-w-sm rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-6 space-y-4 shadow-[0_24px_60px_rgba(30,16,60,0.25)]">
         <div className="text-center space-y-1">

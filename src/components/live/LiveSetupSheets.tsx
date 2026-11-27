@@ -29,6 +29,11 @@ import type {
 } from '../../types/community';
 import type { BeforeAfterMode, LandmarkerStatus } from './beautyEngine';
 import {
+  CAMERA_BACKGROUND_PRESETS,
+  COLOR_FILTER_PRESETS,
+  THREE_D_STICKER_ID_SET,
+} from './camera/presetRegistry';
+import {
   BACKGROUND_CATEGORIES,
   BEAUTY_CATEGORIES,
   BEAUTY_PRESETS,
@@ -47,6 +52,8 @@ import {
   type BeautyFilterConfig,
   type BeautyFilterValues,
   type BeautyPresetId,
+  type CameraBackgroundConfig,
+  type ColorFilterConfig,
   type EffectCategoryId,
   type LiveAccessMode,
   type LiveEffectConfig,
@@ -84,7 +91,7 @@ interface LiveSetupSheetsProps {
   normalizedTabType: LiveRoomType;
   activeSubtitle: string;
 
-  // Background
+  // Background & Camera Segmentation
   selectedBackgroundId: string;
   onSelectBackdrop: (backdropId: string) => void;
   onRestoreDefaultBackground: () => void;
@@ -92,13 +99,17 @@ interface LiveSetupSheetsProps {
   onRemoveCustomCover: () => void;
   coverInputRef: RefObject<HTMLInputElement | null>;
   uploadingCover: boolean;
+  cameraBackground: CameraBackgroundConfig;
+  onChangeCameraBackground: (next: CameraBackgroundConfig) => void;
 
-  // Beauty Filter
+  // Beauty & Color Filter
   beautyDraft: BeautyFilterConfig;
   onChangeBeautyDraft: (next: BeautyFilterConfig) => void;
   onApplyBeauty: () => void;
   onCancelBeauty: () => void;
   onResetBeauty: () => void;
+  colorFilter: ColorFilterConfig;
+  onChangeColorFilter: (next: ColorFilterConfig) => void;
   beforeAfterMode: BeforeAfterMode;
   onChangeBeforeAfterMode: (mode: BeforeAfterMode) => void;
   landmarkerStatus: LandmarkerStatus;
@@ -163,11 +174,15 @@ export function LiveSetupSheets({
   onRemoveCustomCover,
   coverInputRef,
   uploadingCover,
+  cameraBackground,
+  onChangeCameraBackground,
   beautyDraft,
   onChangeBeautyDraft,
   onApplyBeauty,
   onCancelBeauty,
   onResetBeauty,
+  colorFilter,
+  onChangeColorFilter,
   beforeAfterMode,
   onChangeBeforeAfterMode,
   landmarkerStatus,
@@ -285,9 +300,101 @@ export function LiveSetupSheets({
         </button>
       </div>
 
-      {/* 1. BACKGROUND SELECTOR */}
+      {/* 1. BACKGROUND SELECTOR (CAMERA SEGMENTATION + STAGE BACKDROP) */}
       {activeSheet === 'background' && (
         <div className="space-y-2.5">
+          {normalizedTabType !== 'voice' && (
+            <div className="rounded-xl bg-[#0B031D]/90 border border-[#5B21B6]/60 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-extrabold text-[#F4D06F] uppercase tracking-wider">
+                  Camera Background AI
+                </span>
+                <div className="inline-flex items-center gap-1 rounded-lg bg-[#160738] p-0.5 border border-white/10">
+                  {(['none', 'blur', 'image'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() =>
+                        onChangeCameraBackground({
+                          ...cameraBackground,
+                          mode: m,
+                          presetId:
+                            m === 'image'
+                              ? cameraBackground.presetId || CAMERA_BACKGROUND_PRESETS[0].id
+                              : cameraBackground.presetId,
+                        })
+                      }
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                        cameraBackground.mode === m
+                          ? 'bg-[#7C3AED] text-white'
+                          : 'text-[#C4B5FD]'
+                      }`}
+                    >
+                      {m === 'none' ? 'Off' : m === 'blur' ? 'Blur' : 'Scene'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {cameraBackground.mode === 'blur' && (
+                <div className="flex items-center gap-2 pt-0.5">
+                  <span className="text-[10px] font-semibold text-[#DDD6FE] shrink-0">
+                    Bokeh Blur
+                  </span>
+                  <input
+                    type="range"
+                    min={15}
+                    max={100}
+                    value={cameraBackground.blurIntensity}
+                    aria-label="Camera Background Blur Intensity"
+                    onChange={(e) =>
+                      onChangeCameraBackground({
+                        ...cameraBackground,
+                        blurIntensity: Number(e.target.value),
+                      })
+                    }
+                    className="flex-1 h-1.5 accent-[#E879F9] cursor-pointer"
+                  />
+                  <span className="text-[10px] font-bold text-[#F4D06F] tabular-nums w-8 text-right">
+                    {cameraBackground.blurIntensity}%
+                  </span>
+                </div>
+              )}
+
+              {cameraBackground.mode === 'image' && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                  {CAMERA_BACKGROUND_PRESETS.map((scene) => {
+                    const selected =
+                      !cameraBackground.customImageUrl &&
+                      (cameraBackground.presetId || CAMERA_BACKGROUND_PRESETS[0].id) === scene.id;
+                    return (
+                      <button
+                        key={scene.id}
+                        type="button"
+                        onClick={() =>
+                          onChangeCameraBackground({
+                            ...cameraBackground,
+                            mode: 'image',
+                            presetId: scene.id,
+                            customImageUrl: '',
+                          })
+                        }
+                        className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                          selected
+                            ? 'border-[#F4D06F] text-white shadow-[0_0_10px_rgba(244,208,111,0.3)]'
+                            : 'border-[#4C1D95]/60 text-[#EDE9FE]'
+                        }`}
+                        style={{ background: scene.swatch }}
+                      >
+                        {scene.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
             {BACKGROUND_CATEGORIES.map((cat) => (
               <button
@@ -429,10 +536,68 @@ export function LiveSetupSheets({
         </div>
       )}
 
-      {/* 2. ADVANCED BEAUTY FILTER SYSTEM */}
+      {/* 2. ADVANCED BEAUTY & COLOR FILTER STUDIO */}
       {activeSheet === 'filter' && (
         <div className="space-y-2.5">
-          {/* Category Tabs */}
+          {/* GPU Color Filter Presets + Intensity Slider */}
+          <div className="rounded-xl bg-[#0B031D]/90 border border-[#5B21B6]/55 p-2 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-extrabold text-[#F4D06F] uppercase tracking-wider">
+                Color Tone Filter
+              </span>
+              {colorFilter.id !== 'none' && (
+                <span className="text-[10px] font-bold text-[#DDD6FE] tabular-nums">
+                  {colorFilter.intensity}%
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+              {COLOR_FILTER_PRESETS.map((cf) => {
+                const active = colorFilter.id === cf.id;
+                return (
+                  <button
+                    key={cf.id}
+                    type="button"
+                    onClick={() =>
+                      onChangeColorFilter({
+                        id: cf.id,
+                        intensity: cf.id === 'none' ? 0 : colorFilter.intensity || 75,
+                      })
+                    }
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 border cursor-pointer ${
+                      active
+                        ? 'bg-[#4C1D95] border-[#F4D06F] text-white'
+                        : 'bg-[#14062F] border-[#4C1D95]/60 text-[#DDD6FE]'
+                    }`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ background: cf.swatch }}
+                    />
+                    <span>{cf.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {colorFilter.id !== 'none' && (
+              <input
+                type="range"
+                min={10}
+                max={100}
+                value={colorFilter.intensity}
+                aria-label="Color Filter Intensity"
+                onChange={(e) =>
+                  onChangeColorFilter({
+                    ...colorFilter,
+                    intensity: Number(e.target.value),
+                  })
+                }
+                className="w-full h-1.5 accent-[#F4D06F] cursor-pointer"
+              />
+            )}
+          </div>
+
+          {/* Beauty Category Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
             {BEAUTY_CATEGORIES.map((cat) => (
               <button
@@ -700,6 +865,7 @@ export function LiveSetupSheets({
             ).map((st) => {
               const selected =
                 stickerConfig.enabled && stickerConfig.id === st.id;
+              const is3D = THREE_D_STICKER_ID_SET.has(st.id);
               return (
                 <button
                   key={st.id}
@@ -708,6 +874,7 @@ export function LiveSetupSheets({
                     onChangeStickerConfig({
                       enabled: true,
                       id: st.id,
+                      intensity: stickerConfig.intensity ?? 85,
                     })
                   }
                   className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left cursor-pointer ${
@@ -722,7 +889,7 @@ export function LiveSetupSheets({
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold truncate">{st.label}</p>
                     <p className="text-[9px] text-[#C4B5FD] truncate">
-                      {st.faceTracked ? 'Face Tracked' : 'Animated'}
+                      {is3D ? '3D Face AR' : st.faceTracked ? 'Face Tracked' : 'Animated'}
                     </p>
                   </div>
                 </button>
@@ -730,15 +897,40 @@ export function LiveSetupSheets({
             })}
           </div>
 
+          {stickerConfig.enabled && stickerConfig.id && (
+            <div className="flex items-center gap-2 rounded-xl bg-[#0B031D] border border-[#4C1D95]/60 px-2.5 py-1.5">
+              <span className="text-[10px] font-semibold text-[#DDD6FE] shrink-0">
+                3D Scale
+              </span>
+              <input
+                type="range"
+                min={35}
+                max={125}
+                value={stickerConfig.intensity ?? 85}
+                aria-label="Sticker Scale"
+                onChange={(e) =>
+                  onChangeStickerConfig({
+                    ...stickerConfig,
+                    intensity: Number(e.target.value),
+                  })
+                }
+                className="flex-1 h-1.5 accent-[#E879F9] cursor-pointer"
+              />
+              <span className="text-[10px] font-bold text-[#F4D06F] tabular-nums w-8 text-right">
+                {stickerConfig.intensity ?? 85}%
+              </span>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-2 pt-0.5">
             <span className="text-[10px] text-[#C4B5FD]">
-              Live camera stickers · separate from Gifts
+              Live 3D AR stickers · separate from Gifts
             </span>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() =>
-                  onChangeStickerConfig({ enabled: false, id: null })
+                  onChangeStickerConfig({ enabled: false, id: null, intensity: stickerConfig.intensity ?? 85 })
                 }
                 className="px-2.5 py-1 rounded-lg bg-[#1A073A] border border-white/15 text-[10px] font-semibold text-[#FDA4AF] cursor-pointer"
               >

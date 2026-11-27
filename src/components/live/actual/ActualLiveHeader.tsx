@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useState } from 'react';
 import {
   BadgeCheck,
   ChevronRight,
@@ -28,7 +28,8 @@ interface ActualLiveHeaderProps {
   isHostVerified: boolean;
   isFollowingHost: boolean;
   followingBusy: boolean;
-  sessionSeconds: number;
+  sessionSeconds?: number;
+  sessionStartedAtMs?: number;
   viewerCount: number;
   heartCount?: number;
   occupiedSeatsCount?: number;
@@ -64,6 +65,37 @@ function formatDuration(totalSeconds: number): string {
   return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
+const LiveSessionClock = memo(function LiveSessionClock({
+  startedAtMs,
+  fallbackSeconds = 0,
+  isConnecting = false,
+}: {
+  startedAtMs?: number;
+  fallbackSeconds?: number;
+  isConnecting?: boolean;
+}) {
+  const [elapsedSec, setElapsedSec] = useState(() =>
+    startedAtMs && startedAtMs > 0
+      ? Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000))
+      : fallbackSeconds
+  );
+
+  useEffect(() => {
+    if (!startedAtMs || startedAtMs <= 0) {
+      setElapsedSec(fallbackSeconds);
+      return;
+    }
+    const update = () => {
+      setElapsedSec(Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000)));
+    };
+    update();
+    const id = window.setInterval(update, 1000);
+    return () => window.clearInterval(id);
+  }, [startedAtMs, fallbackSeconds]);
+
+  return <span>{isConnecting ? 'Syncing' : formatDuration(elapsedSec)}</span>;
+});
+
 export const ActualLiveHeader = memo(function ActualLiveHeader({
   room,
   isHost,
@@ -71,7 +103,8 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
   isHostVerified,
   isFollowingHost,
   followingBusy,
-  sessionSeconds,
+  sessionSeconds = 0,
+  sessionStartedAtMs = 0,
   viewerCount,
   heartCount = 0,
   viewerAvatars,
@@ -136,7 +169,11 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
                       isConnecting ? 'bg-[#FACC15] animate-pulse' : 'bg-[#34D399]'
                     }`}
                   />
-                  <span>{isConnecting ? 'Syncing' : formatDuration(sessionSeconds)}</span>
+                  <LiveSessionClock
+                    startedAtMs={sessionStartedAtMs}
+                    fallbackSeconds={sessionSeconds}
+                    isConnecting={isConnecting}
+                  />
                 </span>
               </div>
             </div>

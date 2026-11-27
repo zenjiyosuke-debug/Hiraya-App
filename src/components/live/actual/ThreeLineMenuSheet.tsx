@@ -75,6 +75,12 @@ import {
 } from '../../../services/liveRoomService';
 import type { BeforeAfterMode } from '../beautyEngine';
 import {
+  CAMERA_BACKGROUND_PRESETS,
+  COLOR_FILTER_PRESETS,
+  THREE_D_STICKER_ID_SET,
+  resolveColorFilterPreset,
+} from '../camera/presetRegistry';
+import {
   BACKGROUND_CATEGORIES,
   BEAUTY_CATEGORIES,
   BEAUTY_PRESETS,
@@ -92,6 +98,8 @@ import {
   type BeautyFilterConfig,
   type BeautyFilterValues,
   type BeautyPresetId,
+  type CameraBackgroundConfig,
+  type ColorFilterConfig,
   type LiveAccessMode,
   type LiveEffectConfig,
   type LiveStickerConfig,
@@ -543,8 +551,29 @@ function ThreeLineMenuSheetContent({
       studioSettings.stickerConfig ?? {
         enabled: Boolean(studioSettings.stickerBadge),
         id: null,
+        intensity: 85,
       },
     [studioSettings.stickerConfig, studioSettings.stickerBadge]
+  );
+
+  const cameraBackground: CameraBackgroundConfig = useMemo(
+    () =>
+      studioSettings.cameraBackground ?? {
+        mode: 'none',
+        blurIntensity: 68,
+        presetId: null,
+      },
+    [studioSettings.cameraBackground]
+  );
+
+  const colorFilter: ColorFilterConfig = useMemo(
+    () =>
+      studioSettings.colorFilter ?? {
+        id: studioSettings.filterId || 'none',
+        intensity:
+          studioSettings.filterId && studioSettings.filterId !== 'none' ? 75 : 0,
+      },
+    [studioSettings.colorFilter, studioSettings.filterId]
   );
 
   const canBroadcastMedia = isHost || isSeatedGuest;
@@ -554,11 +583,21 @@ function ThreeLineMenuSheetContent({
   );
 
   const updateBeauty = (nextBeauty: BeautyFilterConfig) => {
+    const resolvedColor = resolveColorFilterPreset(
+      colorFilter,
+      studioSettings.filterId
+    );
     onChangeStudioSettings((prev) => ({
       ...prev,
       beautyFilter: nextBeauty,
-      filterCss: buildLegacyFilterCss(nextBeauty),
-      filterId: nextBeauty.enabled ? 'glow' : 'none',
+      filterCss: resolvedColor.active
+        ? resolvedColor.preset.cssPreview
+        : buildLegacyFilterCss(nextBeauty),
+      filterId: resolvedColor.active
+        ? resolvedColor.preset.id
+        : nextBeauty.enabled
+          ? 'glow'
+          : 'none',
     }));
   };
 
@@ -579,12 +618,37 @@ function ThreeLineMenuSheetContent({
   };
 
   const handleResetBeauty = () => {
-    updateBeauty({
-      enabled: false,
-      activePreset: null,
-      values: { ...NEUTRAL_BEAUTY_VALUES },
-    });
+    onChangeStudioSettings((prev) => ({
+      ...prev,
+      beautyFilter: {
+        enabled: false,
+        activePreset: null,
+        values: { ...NEUTRAL_BEAUTY_VALUES },
+      },
+      colorFilter: { id: 'none', intensity: 0 },
+      filterCss: 'none',
+      filterId: 'none',
+    }));
     onChangeBeforeAfterMode('off');
+  };
+
+  const handleChangeColorFilter = (next: ColorFilterConfig) => {
+    const resolved = resolveColorFilterPreset(next);
+    onChangeStudioSettings((prev) => ({
+      ...prev,
+      filterId: resolved.preset.id,
+      filterCss: resolved.active
+        ? resolved.preset.cssPreview
+        : buildLegacyFilterCss(beautyConfig),
+      colorFilter: next,
+    }));
+  };
+
+  const handleChangeCameraBackground = (next: CameraBackgroundConfig) => {
+    onChangeStudioSettings((prev) => ({
+      ...prev,
+      cameraBackground: next,
+    }));
   };
 
   const handleSelectBackdrop = (backdropId: string) => {
@@ -624,7 +688,11 @@ function ThreeLineMenuSheetContent({
       onChangeStudioSettings((prev) => ({
         ...prev,
         stickerBadge: '',
-        stickerConfig: { enabled: false, id: null },
+        stickerConfig: {
+          enabled: false,
+          id: null,
+          intensity: stickerConfig.intensity ?? 85,
+        },
       }));
       return;
     }
@@ -632,7 +700,11 @@ function ThreeLineMenuSheetContent({
     onChangeStudioSettings((prev) => ({
       ...prev,
       stickerBadge: found?.badge ?? '',
-      stickerConfig: { enabled: true, id: stickerId },
+      stickerConfig: {
+        enabled: true,
+        id: stickerId,
+        intensity: stickerConfig.intensity ?? 85,
+      },
     }));
   };
 
@@ -2163,9 +2235,120 @@ function ThreeLineMenuSheetContent({
             </div>
           )}
 
-          {/* SUB-PANEL: BACKGROUND */}
+          {/* SUB-PANEL: BACKGROUND (CAMERA SEGMENTATION + STAGE BACKDROP) */}
           {tab === 'background' && (
             <div className="space-y-3">
+              {room.roomType !== 'voice' && (
+                <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold text-[#1E103C]">
+                      Camera Background AI
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {(
+                        [
+                          { id: 'none', label: 'Off' },
+                          { id: 'blur', label: 'Blur' },
+                          { id: 'image', label: 'Scene' },
+                        ] as const
+                      ).map((m) => {
+                        const active = cameraBackground.mode === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() =>
+                              handleChangeCameraBackground({
+                                mode: m.id,
+                                blurIntensity:
+                                  cameraBackground.blurIntensity ?? 65,
+                                presetId:
+                                  m.id === 'image'
+                                    ? cameraBackground.presetId ??
+                                      CAMERA_BACKGROUND_PRESETS[0].id
+                                    : cameraBackground.presetId ?? null,
+                                customImageUrl: cameraBackground.customImageUrl,
+                              })
+                            }
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
+                              active
+                                ? 'bg-[#7C3AED] text-white'
+                                : 'bg-white border border-[#EDE9FE] text-slate-600'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {cameraBackground.mode === 'blur' && (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="font-semibold text-slate-600">
+                          Bokeh Blur Strength
+                        </span>
+                        <span className="font-extrabold text-[#6D28D9] tabular-nums">
+                          {cameraBackground.blurIntensity ?? 65}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={15}
+                        max={100}
+                        value={cameraBackground.blurIntensity ?? 65}
+                        onChange={(e) =>
+                          handleChangeCameraBackground({
+                            ...cameraBackground,
+                            mode: 'blur',
+                            blurIntensity: Number(e.target.value),
+                          })
+                        }
+                        className="w-full accent-[#7C3AED] cursor-pointer"
+                      />
+                    </div>
+                  )}
+
+                  {cameraBackground.mode === 'image' && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                      {CAMERA_BACKGROUND_PRESETS.map((scene) => {
+                        const active =
+                          (cameraBackground.presetId ??
+                            CAMERA_BACKGROUND_PRESETS[0].id) === scene.id;
+                        return (
+                          <button
+                            key={scene.id}
+                            type="button"
+                            onClick={() =>
+                              handleChangeCameraBackground({
+                                ...cameraBackground,
+                                mode: 'image',
+                                presetId: scene.id,
+                                customImageUrl: undefined,
+                              })
+                            }
+                            className={`shrink-0 px-2.5 py-1.5 rounded-xl border text-left cursor-pointer ${
+                              active
+                                ? 'border-[#7C3AED] bg-[#F3EEFF] text-[#6D28D9]'
+                                : 'border-[#EDE9FE] bg-white text-slate-600'
+                            }`}
+                          >
+                            <div
+                              className="w-11 h-4 rounded mb-1 border border-black/10"
+                              style={{ background: scene.swatch }}
+                            />
+                            <p className="text-[9.5px] font-bold whitespace-nowrap">
+                              {scene.label}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
                 {BACKGROUND_CATEGORIES.map((cat) => (
                   <button
@@ -2327,6 +2510,70 @@ function ThreeLineMenuSheetContent({
                   <RotateCcw size={11} />
                   <span>Reset</span>
                 </button>
+              </div>
+
+              {/* Color Tone Filter Strip */}
+              <div className="space-y-2 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-2.5">
+                <div className="flex items-center justify-between text-[10.5px]">
+                  <span className="font-bold text-[#1E103C]">
+                    Color Tone Filter
+                  </span>
+                  {colorFilter.id !== 'none' && (
+                    <span className="font-extrabold text-[#6D28D9] tabular-nums">
+                      {colorFilter.intensity}%
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {COLOR_FILTER_PRESETS.map((tone) => {
+                    const active = colorFilter.id === tone.id;
+                    return (
+                      <button
+                        key={tone.id}
+                        type="button"
+                        onClick={() =>
+                          handleChangeColorFilter({
+                            id: tone.id,
+                            intensity:
+                              tone.id === 'none'
+                                ? 0
+                                : colorFilter.id === tone.id
+                                  ? colorFilter.intensity
+                                  : Math.max(55, colorFilter.intensity || 75),
+                          })
+                        }
+                        className={`shrink-0 px-2 py-1 rounded-xl border text-center cursor-pointer ${
+                          active
+                            ? 'bg-[#F3EEFF] border-[#7C3AED] text-[#6D28D9]'
+                            : 'bg-white border-[#EDE9FE] text-slate-600'
+                        }`}
+                      >
+                        <div
+                          className="w-9 h-3.5 rounded mb-0.5 mx-auto border border-black/10"
+                          style={{ background: tone.swatch }}
+                        />
+                        <span className="text-[9px] font-bold block whitespace-nowrap">
+                          {tone.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {colorFilter.id !== 'none' && (
+                  <input
+                    type="range"
+                    min={10}
+                    max={100}
+                    value={colorFilter.intensity}
+                    onChange={(e) =>
+                      handleChangeColorFilter({
+                        id: colorFilter.id,
+                        intensity: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-[#7C3AED] cursor-pointer"
+                  />
+                )}
               </div>
 
               {/* Beauty Categories */}
@@ -2491,7 +2738,7 @@ function ThreeLineMenuSheetContent({
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] text-slate-500">
-                  Face &amp; overlay stickers (separate from Gifts)
+                  3D Face AR &amp; overlay stickers (separate from Gifts)
                 </p>
                 {stickerConfig.enabled && stickerConfig.id && (
                   <button
@@ -2503,6 +2750,37 @@ function ThreeLineMenuSheetContent({
                   </button>
                 )}
               </div>
+
+              {stickerConfig.enabled &&
+                stickerConfig.id &&
+                THREE_D_STICKER_ID_SET.has(stickerConfig.id) && (
+                  <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] px-3 py-2 space-y-1">
+                    <div className="flex items-center justify-between text-[10.5px]">
+                      <span className="font-bold text-[#1E103C]">
+                        3D Sticker Scale
+                      </span>
+                      <span className="font-extrabold text-[#6D28D9] tabular-nums">
+                        {stickerConfig.intensity ?? 85}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={35}
+                      max={125}
+                      value={stickerConfig.intensity ?? 85}
+                      onChange={(e) =>
+                        onChangeStudioSettings((prev) => ({
+                          ...prev,
+                          stickerConfig: {
+                            ...stickerConfig,
+                            intensity: Number(e.target.value),
+                          },
+                        }))
+                      }
+                      className="w-full accent-[#7C3AED] cursor-pointer"
+                    />
+                  </div>
+                )}
 
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
                 {STICKER_CATEGORIES.map((cat) => (
@@ -2527,6 +2805,7 @@ function ThreeLineMenuSheetContent({
                 ).map((st) => {
                   const active =
                     stickerConfig.enabled && stickerConfig.id === st.id;
+                  const is3D = THREE_D_STICKER_ID_SET.has(st.id);
                   return (
                     <button
                       key={st.id}
@@ -2534,12 +2813,17 @@ function ThreeLineMenuSheetContent({
                       onClick={() =>
                         handleSelectSticker(active ? null : st.id)
                       }
-                      className={`p-2.5 rounded-2xl border text-center cursor-pointer transition-colors duration-75 ${
+                      className={`relative p-2.5 rounded-2xl border text-center cursor-pointer transition-colors duration-75 ${
                         active
                           ? 'bg-[#F3EEFF] border-[#7C3AED] text-[#1E103C]'
                           : 'bg-[#FAF8FE] border-[#EDE9FE] text-[#1E103C]'
                       }`}
                     >
+                      {is3D && (
+                        <span className="absolute top-1.5 right-1.5 text-[8px] font-extrabold text-[#6D28D9]">
+                          3D
+                        </span>
+                      )}
                       <span className="text-xl block mb-1">{st.emoji}</span>
                       <p className="text-[10.5px] font-bold truncate">
                         {st.label}

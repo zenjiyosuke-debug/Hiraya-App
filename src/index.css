@@ -630,121 +630,137 @@
 
 @keyframes hiraya-sticker-flight-y {
   0% {
-    opacity: 0.72;
-    transform: translate3d(0, var(--stk-dy, 80px), 0) scale(0.42);
+    opacity: 0.78;
+    transform: translate3d(0, var(--stk-dy, 80px), 0) scale(0.42) rotate(-14deg);
+  }
+  38% {
+    opacity: 1;
+    transform: translate3d(0, calc(var(--stk-dy, 80px) * 0.42 - 22px), 0) scale(1.06) rotate(8deg);
+  }
+  75% {
+    opacity: 1;
+    transform: translate3d(0, calc(var(--stk-dy, 80px) * 0.08 - 8px), 0) scale(1.12) rotate(-4deg);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
   }
 }
 
 .hiraya-sticker-flight-x {
-  animation: hiraya-sticker-flight-x 540ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+  animation: hiraya-sticker-flight-x 950ms cubic-bezier(0.28, 0.46, 0.45, 0.94) forwards;
   will-change: transform;
 }
 
 .hiraya-sticker-flight-y {
-  animation: hiraya-sticker-flight-y 540ms cubic-bezier(0.18, 0.92, 0.32, 1) forwards;
+  animation: hiraya-sticker-flight-y 950ms cubic-bezier(0.24, 0.72, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 @keyframes hiraya-sticker-land-life {
   0% {
     opacity: 1;
-    transform: scale(0.92);
+    transform: perspective(260px) scale(0.86, 1.16) rotateY(-12deg);
   }
-  8% {
+  12% {
     opacity: 1;
-    transform: scale(1.14);
+    transform: perspective(260px) scale(1.24, 0.84) rotateY(10deg) translate3d(0, 4px, 0);
   }
-  18% {
+  24% {
     opacity: 1;
-    transform: scale(1);
+    transform: perspective(260px) scale(0.95, 1.07) rotateY(-4deg) translate3d(0, -4px, 0);
   }
-  86% {
+  36% {
     opacity: 1;
-    transform: scale(1);
+    transform: perspective(260px) scale(1.02, 0.99) rotateY(0deg);
+  }
+  84% {
+    opacity: 1;
+    transform: perspective(260px) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, -6px, 0) scale(0.84);
+    transform: perspective(260px) translate3d(0, -10px, 0) scale(0.8);
   }
 }
 
 .hiraya-sticker-land-life {
-  animation: hiraya-sticker-land-life 2.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: hiraya-sticker-land-life 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 @keyframes hiraya-sticker-self-life {
   0% {
     opacity: 0;
-    transform: scale(0.36);
+    transform: perspective(260px) scale(0.32, 0.5) rotateX(18deg);
   }
-  12% {
+  14% {
     opacity: 1;
-    transform: scale(1.14);
+    transform: perspective(260px) scale(1.2, 0.86) rotateY(-10deg);
   }
-  22% {
+  26% {
     opacity: 1;
-    transform: scale(1);
+    transform: perspective(260px) scale(0.96, 1.05) rotateY(4deg);
+  }
+  36% {
+    opacity: 1;
+    transform: perspective(260px) scale(1) rotateY(0deg);
   }
   86% {
     opacity: 1;
-    transform: scale(1);
+    transform: perspective(260px) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, -6px, 0) scale(0.84);
+    transform: perspective(260px) translate3d(0, -10px, 0) scale(0.8);
   }
 }
 
 .hiraya-sticker-self-life {
-  animation: hiraya-sticker-self-life 2.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: hiraya-sticker-self-life 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 @keyframes hiraya-sticker-sender-pop {
   0% {
     opacity: 0;
-    transform: translate3d(-50%, -50%, 0) scale(0.5);
+    transform: translate3d(-50%, -50%, 0) scale(0.45);
   }
   18% {
     opacity: 1;
-    transform: translate3d(-50%, -50%, 0) scale(1);
+    transform: translate3d(-50%, -50%, 0) scale(1.08);
   }
-  68% {
+  70% {
     opacity: 0.95;
     transform: translate3d(-50%, -50%, 0) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(-50%, -50%, 0) scale(0.72);
+    transform: translate3d(-50%, -50%, 0) scale(0.7);
   }
 }
 
 .hiraya-sticker-sender-pop {
-  animation: hiraya-sticker-sender-pop 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: hiraya-sticker-sender-pop 920ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 @keyframes hiraya-sticker-aura {
   0% {
     opacity: 0;
-    transform: translate3d(-50%, -50%, 0) scale(0.6);
+    transform: translate3d(-50%, -50%, 0) scale(0.55);
   }
   18% {
-    opacity: 0.72;
-    transform: translate3d(-50%, -50%, 0) scale(1.06);
+    opacity: 0.85;
+    transform: translate3d(-50%, -50%, 0) scale(1.1);
   }
   78% {
-    opacity: 0.35;
-    transform: translate3d(-50%, -50%, 0) scale(1.08);
+    opacity: 0.36;
+    transform: translate3d(-50%, -50%, 0) scale(1.06);
   }
   100% {
     opacity: 0;
-    transform: translate3d(-50%, -50%, 0) scale(0.88);
+    transform: translate3d(-50%, -50%, 0) scale(0.85);
   }
 }
 
@@ -757,125 +773,193 @@
 @keyframes hiraya-sticker-ring {
   0% {
     opacity: 0;
-    transform: translate3d(-50%, -50%, 0) scale(0.45);
+    transform: translate3d(-50%, -50%, 0) scale(0.42);
   }
   20% {
-    opacity: 0.68;
-    transform: translate3d(-50%, -50%, 0) scale(0.95);
+    opacity: 0.82;
+    transform: translate3d(-50%, -50%, 0) scale(1);
   }
-  65% {
+  68% {
     opacity: 0;
-    transform: translate3d(-50%, -50%, 0) scale(1.52);
+    transform: translate3d(-50%, -50%, 0) scale(1.62);
   }
   100% {
     opacity: 0;
-    transform: translate3d(-50%, -50%, 0) scale(1.52);
+    transform: translate3d(-50%, -50%, 0) scale(1.62);
   }
 }
 
 .hiraya-sticker-ring {
   opacity: 0;
-  animation: hiraya-sticker-ring 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: hiraya-sticker-ring 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
-/* Expressive Multi-Part Animated SVG Sticker Keyframes */
+@keyframes hiraya-sticker-spark-burst {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.3);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(calc(-50% + var(--sp-x, 18px) * 0.5), calc(-50% + var(--sp-y, -18px) * 0.5), 0) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(-50% + var(--sp-x, 18px)), calc(-50% + var(--sp-y, -18px)), 0) scale(0.35);
+  }
+}
+
+.hiraya-sticker-spark-burst {
+  opacity: 0;
+  animation: hiraya-sticker-spark-burst 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Expressive Character & Scene Animated SVG Sticker Keyframes */
 @keyframes hiraya-stk-sad-wobble {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  25% { transform: translate3d(-1.5px, 1px, 0) rotate(-3deg); }
-  50% { transform: translate3d(0, 2px, 0) rotate(0deg); }
-  75% { transform: translate3d(1.5px, 1px, 0) rotate(3deg); }
+  0%, 100% { transform: perspective(220px) translate3d(0, 0, 0) rotateY(0deg) rotate(-2deg); }
+  25% { transform: perspective(220px) translate3d(-1.5px, 2px, 0) rotateY(-10deg) rotate(-4deg); }
+  50% { transform: perspective(220px) translate3d(0, 3px, 0) rotateY(0deg) rotate(0deg); }
+  75% { transform: perspective(220px) translate3d(1.5px, 2px, 0) rotateY(10deg) rotate(4deg); }
 }
 .hiraya-stk-sad-wobble {
-  transform-origin: 40px 42px;
-  animation: hiraya-stk-sad-wobble 1.2s ease-in-out infinite;
+  transform-origin: 40px 48px;
+  animation: hiraya-stk-sad-wobble 1.25s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-brow-sad-l {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(0.8px, -1.8px, 0) rotate(-10deg); }
+}
+@keyframes hiraya-stk-brow-sad-r {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(-0.8px, -1.8px, 0) rotate(10deg); }
+}
+.hiraya-stk-brow-sad-l {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-brow-sad-l 1s ease-in-out infinite;
+}
+.hiraya-stk-brow-sad-r {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-brow-sad-r 1s ease-in-out infinite;
 }
 
 @keyframes hiraya-stk-tear-drop {
-  0% { opacity: 0; transform: translate3d(0, -2px, 0) scale(0.75); }
-  25% { opacity: 1; transform: translate3d(0, 3px, 0) scale(1.08); }
+  0% { opacity: 0; transform: translate3d(0, -2px, 0) scale(0.7); }
+  25% { opacity: 1; transform: translate3d(0, 3px, 0) scale(1.1); }
   80% { opacity: 0.95; transform: translate3d(0, 14px, 0) scale(1); }
   100% { opacity: 0; transform: translate3d(0, 19px, 0) scale(0.75); }
 }
 .hiraya-stk-tear-left {
-  transform-origin: 27.5px 46px;
-  animation: hiraya-stk-tear-drop 0.95s ease-in infinite;
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: hiraya-stk-tear-drop 0.88s ease-in infinite;
 }
 .hiraya-stk-tear-right {
-  transform-origin: 52.5px 46px;
-  animation: hiraya-stk-tear-drop 0.95s ease-in 0.42s infinite;
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: hiraya-stk-tear-drop 0.88s ease-in 0.36s infinite;
 }
 
 @keyframes hiraya-stk-blink {
-  0%, 40%, 48%, 100% { transform: scaleY(1); }
-  44% { transform: scaleY(0.2); }
+  0%, 36%, 48%, 100% { transform: scaleY(1); }
+  42% { transform: scaleY(0.14); }
 }
 .hiraya-stk-blink {
-  transform-origin: 40px 36px;
+  transform-box: fill-box;
+  transform-origin: center;
   animation: hiraya-stk-blink 1.5s ease-in-out infinite;
 }
 
 @keyframes hiraya-stk-quiver {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  25% { transform: translate3d(-1px, 0.5px, 0); }
-  75% { transform: translate3d(1px, -0.5px, 0); }
+  0%, 100% { transform: translate3d(0, 0, 0) scaleY(1); }
+  25% { transform: translate3d(-1px, 0.6px, 0) scaleY(1.1); }
+  50% { transform: translate3d(0, 1px, 0) scaleY(0.92); }
+  75% { transform: translate3d(1px, -0.5px, 0) scaleY(1.06); }
 }
 .hiraya-stk-quiver {
-  animation: hiraya-stk-quiver 0.35s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-quiver 0.36s ease-in-out infinite;
 }
 
 @keyframes hiraya-stk-happy-bob {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  35% { transform: translate3d(0, -3px, 0) scale(1.04); }
-  70% { transform: translate3d(0, 1px, 0) scale(0.98); }
+  0%, 100% { transform: perspective(220px) translate3d(0, 0, 0) rotateY(-8deg) scale(1); }
+  25% { transform: perspective(220px) translate3d(0, -4.5px, 0) rotateY(8deg) scale(1.06, 0.96); }
+  50% { transform: perspective(220px) translate3d(0, 1px, 0) rotateY(10deg) scale(0.97, 1.03); }
+  75% { transform: perspective(220px) translate3d(0, -3px, 0) rotateY(-6deg) scale(1.04); }
 }
 .hiraya-stk-happy-bob {
-  transform-origin: 40px 42px;
-  animation: hiraya-stk-happy-bob 0.95s ease-in-out infinite;
+  transform-origin: 40px 46px;
+  animation: hiraya-stk-happy-bob 1.05s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-jaw-open {
+  0%, 100% { transform: scaleY(0.84) scaleX(1); }
+  35% { transform: scaleY(1.16) scaleX(0.96); }
+  65% { transform: scaleY(0.94) scaleX(1.04); }
+}
+.hiraya-stk-jaw-open {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: hiraya-stk-jaw-open 0.46s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-cheek-pulse {
+  0%, 100% { opacity: 0.5; transform: scale(1); }
+  50% { opacity: 0.88; transform: scale(1.16); }
+}
+.hiraya-stk-cheek-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-cheek-pulse 0.95s ease-in-out infinite;
 }
 
 @keyframes hiraya-stk-heartbeat {
-  0%, 100% { transform: scale(1); }
-  22% { transform: scale(1.22); }
-  42% { transform: scale(0.95); }
-  62% { transform: scale(1.16); }
+  0%, 100% { transform: perspective(180px) scale(1) rotateY(0deg); }
+  22% { transform: perspective(180px) scale(1.24) rotateY(-10deg); }
+  42% { transform: perspective(180px) scale(0.94) rotateY(6deg); }
+  62% { transform: perspective(180px) scale(1.18) rotateY(-6deg); }
 }
 .hiraya-stk-heartbeat {
   transform-box: fill-box;
   transform-origin: center;
-  animation: hiraya-stk-heartbeat 0.9s ease-in-out infinite;
+  animation: hiraya-stk-heartbeat 0.85s ease-in-out infinite;
 }
 .hiraya-stk-heartbeat-delayed {
   transform-box: fill-box;
   transform-origin: center;
-  animation: hiraya-stk-heartbeat 0.9s ease-in-out 0.14s infinite;
+  animation: hiraya-stk-heartbeat 0.85s ease-in-out 0.14s infinite;
 }
 
 @keyframes hiraya-stk-float-up {
   0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.65); }
-  30% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.08); }
+  30% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.1); }
   100% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.85); }
 }
 .hiraya-stk-float-up {
   transform-box: fill-box;
   transform-origin: center;
-  animation: hiraya-stk-float-up 1.15s ease-out infinite;
+  animation: hiraya-stk-float-up 1.05s ease-out infinite;
 }
 .hiraya-stk-float-up-delayed {
   transform-box: fill-box;
   transform-origin: center;
-  animation: hiraya-stk-float-up 1.15s ease-out 0.45s infinite;
+  animation: hiraya-stk-float-up 1.05s ease-out 0.42s infinite;
 }
 
 @keyframes hiraya-stk-laugh-tilt {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(-4deg); }
-  25% { transform: translate3d(0, -3px, 0) rotate(5deg); }
-  50% { transform: translate3d(0, 1px, 0) rotate(-5deg); }
-  75% { transform: translate3d(0, -2.5px, 0) rotate(4deg); }
+  0%, 100% { transform: perspective(220px) translate3d(0, 0, 0) rotateY(-10deg) rotate(-6deg); }
+  25% { transform: perspective(220px) translate3d(0, -4.5px, 0) rotateY(10deg) rotate(6deg); }
+  50% { transform: perspective(220px) translate3d(0, 1px, 0) rotateY(-8deg) rotate(-6deg); }
+  75% { transform: perspective(220px) translate3d(0, -3.5px, 0) rotateY(8deg) rotate(5deg); }
 }
 .hiraya-stk-laugh-tilt {
-  transform-origin: 40px 42px;
-  animation: hiraya-stk-laugh-tilt 0.62s ease-in-out infinite;
+  transform-origin: 40px 48px;
+  animation: hiraya-stk-laugh-tilt 0.56s ease-in-out infinite;
 }
 
 @keyframes hiraya-stk-joy-tear-l {
@@ -889,93 +973,103 @@
   100% { opacity: 0; transform: translate3d(8px, 6px, 0) scale(0.8); }
 }
 .hiraya-stk-joy-tear-l {
-  animation: hiraya-stk-joy-tear-l 0.72s ease-out infinite;
+  animation: hiraya-stk-joy-tear-l 0.68s ease-out infinite;
 }
 .hiraya-stk-joy-tear-r {
-  animation: hiraya-stk-joy-tear-r 0.72s ease-out 0.16s infinite;
+  animation: hiraya-stk-joy-tear-r 0.68s ease-out 0.14s infinite;
+}
+
+@keyframes hiraya-stk-kiss-lips {
+  0%, 100% { transform: scale(1) translate3d(0, 0, 0); }
+  45% { transform: scale(1.2, 0.88) translate3d(2px, -1px, 0); }
+}
+.hiraya-stk-kiss-lips {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-kiss-lips 0.85s ease-in-out infinite;
 }
 
 @keyframes hiraya-stk-kiss-float {
-  0% { opacity: 0; transform: translate3d(-10px, 4px, 0) scale(0.45); }
-  30% { opacity: 1; transform: translate3d(0, -2px, 0) scale(1.12); }
-  100% { opacity: 0; transform: translate3d(10px, -14px, 0) scale(0.92); }
+  0% { opacity: 0; transform: translate3d(-10px, 4px, 0) scale(0.45) rotate(-8deg); }
+  30% { opacity: 1; transform: translate3d(0, -2px, 0) scale(1.16) rotate(4deg); }
+  100% { opacity: 0; transform: translate3d(12px, -16px, 0) scale(0.92) rotate(14deg); }
 }
 .hiraya-stk-kiss-float {
   transform-box: fill-box;
   transform-origin: center;
-  animation: hiraya-stk-kiss-float 1.05s ease-out infinite;
+  animation: hiraya-stk-kiss-float 0.98s ease-out infinite;
 }
 
 @keyframes hiraya-stk-flame-sway {
-  0%, 100% { transform: scaleY(1) skewX(0deg); }
-  33% { transform: scaleY(1.06) skewX(-3deg); }
-  66% { transform: scaleY(0.96) skewX(3deg); }
+  0%, 100% { transform: perspective(200px) scaleY(1) rotateY(-8deg) skewX(0deg); }
+  33% { transform: perspective(200px) scaleY(1.09) rotateY(8deg) skewX(-4deg); }
+  66% { transform: perspective(200px) scaleY(0.95) rotateY(-4deg) skewX(4deg); }
 }
 .hiraya-stk-flame-sway {
   transform-origin: 40px 66px;
-  animation: hiraya-stk-flame-sway 0.52s ease-in-out infinite;
+  animation: hiraya-stk-flame-sway 0.48s ease-in-out infinite;
 }
 .hiraya-stk-flame-core {
   transform-origin: 40px 64px;
-  animation: hiraya-stk-flame-sway 0.38s ease-in-out reverse infinite;
+  animation: hiraya-stk-flame-sway 0.36s ease-in-out reverse infinite;
 }
 
 @keyframes hiraya-stk-clap-left {
-  0%, 100% { transform: translate3d(-4px, 0, 0) rotate(-6deg); }
-  45% { transform: translate3d(3px, 0, 0) rotate(3deg); }
+  0%, 100% { transform: translate3d(-4px, 0, 0) rotate(-9deg); }
+  45% { transform: translate3d(3px, 0, 0) rotate(5deg); }
 }
 @keyframes hiraya-stk-clap-right {
-  0%, 100% { transform: translate3d(4px, 0, 0) rotate(6deg); }
-  45% { transform: translate3d(-3px, 0, 0) rotate(-3deg); }
+  0%, 100% { transform: translate3d(4px, 0, 0) rotate(9deg); }
+  45% { transform: translate3d(-3px, 0, 0) rotate(-5deg); }
 }
 @keyframes hiraya-stk-clap-rays {
   0%, 35% { opacity: 0; transform: scale(0.6); }
-  48% { opacity: 1; transform: scale(1.15); }
-  85%, 100% { opacity: 0; transform: scale(1.3); }
+  48% { opacity: 1; transform: scale(1.18); }
+  85%, 100% { opacity: 0; transform: scale(1.34); }
 }
 .hiraya-stk-clap-left {
   transform-box: fill-box;
   transform-origin: bottom left;
-  animation: hiraya-stk-clap-left 0.48s ease-in-out infinite;
+  animation: hiraya-stk-clap-left 0.42s ease-in-out infinite;
 }
 .hiraya-stk-clap-right {
   transform-box: fill-box;
   transform-origin: bottom right;
-  animation: hiraya-stk-clap-right 0.48s ease-in-out infinite;
+  animation: hiraya-stk-clap-right 0.42s ease-in-out infinite;
 }
 .hiraya-stk-clap-rays {
   transform-origin: 40px 22px;
-  animation: hiraya-stk-clap-rays 0.48s ease-out infinite;
+  animation: hiraya-stk-clap-rays 0.42s ease-out infinite;
 }
 
 @keyframes hiraya-stk-spin-star {
   0%, 100% { transform: scale(1) rotate(0deg); }
-  50% { transform: scale(1.18) rotate(24deg); }
+  50% { transform: scale(1.24) rotate(28deg); }
 }
 .hiraya-stk-spin-star-l {
   transform-box: fill-box;
   transform-origin: center;
-  animation: hiraya-stk-spin-star 0.8s ease-in-out infinite;
+  animation: hiraya-stk-spin-star 0.72s ease-in-out infinite;
 }
 .hiraya-stk-spin-star-r {
   transform-box: fill-box;
   transform-origin: center;
-  animation: hiraya-stk-spin-star 0.8s ease-in-out 0.15s infinite;
+  animation: hiraya-stk-spin-star 0.72s ease-in-out 0.14s infinite;
 }
 
 @keyframes hiraya-stk-twinkle {
   0%, 100% { opacity: 0.35; transform: scale(0.72) rotate(0deg); }
-  50% { opacity: 1; transform: scale(1.18) rotate(20deg); }
+  50% { opacity: 1; transform: scale(1.2) rotate(22deg); }
 }
 .hiraya-stk-twinkle {
   transform-box: fill-box;
   transform-origin: center;
-  animation: hiraya-stk-twinkle 0.85s ease-in-out infinite;
+  animation: hiraya-stk-twinkle 0.78s ease-in-out infinite;
 }
 .hiraya-stk-twinkle-delayed {
   transform-box: fill-box;
   transform-origin: center;
-  animation: hiraya-stk-twinkle 0.85s ease-in-out 0.42s infinite;
+  animation: hiraya-stk-twinkle 0.78s ease-in-out 0.38s infinite;
 }
 
 @keyframes hiraya-stk-shades-drop {
@@ -984,66 +1078,105 @@
   36%, 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 .hiraya-stk-shades-drop {
-  animation: hiraya-stk-shades-drop 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: hiraya-stk-shades-drop 2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes hiraya-stk-sleep-breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.05, 0.97); }
+  0%, 100% { transform: perspective(220px) scale(1) rotateX(0deg); }
+  50% { transform: perspective(220px) scale(1.06, 0.94) rotateX(6deg); }
 }
 .hiraya-stk-sleep-breathe {
-  transform-origin: 40px 44px;
-  animation: hiraya-stk-sleep-breathe 1.6s ease-in-out infinite;
+  transform-origin: 40px 48px;
+  animation: hiraya-stk-sleep-breathe 1.35s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-bubble-pop {
+  0%, 100% { transform: scale(0.72); opacity: 0.85; }
+  55% { transform: scale(1.24); opacity: 0.98; }
+}
+.hiraya-stk-bubble-pop {
+  transform-box: fill-box;
+  transform-origin: bottom left;
+  animation: hiraya-stk-bubble-pop 1.35s ease-in-out infinite;
 }
 
 @keyframes hiraya-stk-wink-eye {
-  0%, 60%, 100% { transform: scaleY(1); }
-  75% { transform: scaleY(0.35); }
+  0%, 50%, 100% { transform: scaleY(1); }
+  75% { transform: scaleY(0.24); }
 }
 .hiraya-stk-wink-eye {
   transform-box: fill-box;
   transform-origin: center;
-  animation: hiraya-stk-wink-eye 1.1s ease-in-out infinite;
+  animation: hiraya-stk-wink-eye 0.92s ease-in-out infinite;
 }
 
 @keyframes hiraya-stk-halo-bob {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -3px, 0); }
+  0%, 100% { transform: translate3d(0, 0, 0) rotateX(0deg); }
+  50% { transform: translate3d(0, -3.5px, 0) rotateX(14deg); }
 }
 .hiraya-stk-halo-bob {
-  animation: hiraya-stk-halo-bob 1s ease-in-out infinite;
+  animation: hiraya-stk-halo-bob 0.92s ease-in-out infinite;
 }
 
 @keyframes hiraya-stk-wing-flap {
-  0%, 100% { transform: scaleX(1); }
-  50% { transform: scaleX(0.38); }
+  0%, 100% { transform: perspective(180px) rotateY(0deg) scaleX(1); }
+  50% { transform: perspective(180px) rotateY(50deg) scaleX(0.45); }
 }
 .hiraya-stk-wing-left {
   transform-origin: 39px 42px;
-  animation: hiraya-stk-wing-flap 0.38s ease-in-out infinite;
+  animation: hiraya-stk-wing-flap 0.36s ease-in-out infinite;
 }
 .hiraya-stk-wing-right {
   transform-origin: 41px 42px;
-  animation: hiraya-stk-wing-flap 0.38s ease-in-out infinite;
+  animation: hiraya-stk-wing-flap 0.36s ease-in-out infinite;
 }
 
 @keyframes hiraya-stk-rocket-shake {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  25% { transform: translate3d(-1.5px, -2px, 0); }
-  50% { transform: translate3d(1.5px, -4px, 0); }
-  75% { transform: translate3d(-1px, -1px, 0); }
+  0%, 100% { transform: perspective(200px) translate3d(0, 0, 0) rotateY(-6deg); }
+  25% { transform: perspective(200px) translate3d(-1.5px, -2.5px, 0) rotateY(6deg); }
+  50% { transform: perspective(200px) translate3d(1.5px, -5px, 0) rotateY(-6deg); }
+  75% { transform: perspective(200px) translate3d(-1px, -1.5px, 0) rotateY(6deg); }
 }
 .hiraya-stk-rocket-shake {
-  animation: hiraya-stk-rocket-shake 0.42s ease-in-out infinite;
+  animation: hiraya-stk-rocket-shake 0.4s ease-in-out infinite;
 }
 
 @keyframes hiraya-stk-wave-hand {
-  0%, 100% { transform: rotate(-12deg); }
-  50% { transform: rotate(15deg); }
+  0%, 100% { transform: perspective(200px) rotate(-16deg) rotateY(-10deg); }
+  50% { transform: perspective(200px) rotate(18deg) rotateY(10deg); }
 }
 .hiraya-stk-wave-hand {
-  transform-origin: 38px 58px;
-  animation: hiraya-stk-wave-hand 0.52s ease-in-out infinite;
+  transform-origin: 40px 60px;
+  animation: hiraya-stk-wave-hand 0.46s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-ear-l {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(9deg); }
+}
+@keyframes hiraya-stk-ear-r {
+  0%, 100% { transform: rotate(5deg); }
+  50% { transform: rotate(-9deg); }
+}
+.hiraya-stk-ear-l {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: hiraya-stk-ear-l 0.65s ease-in-out infinite;
+}
+.hiraya-stk-ear-r {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: hiraya-stk-ear-r 0.65s ease-in-out infinite;
+}
+
+@keyframes hiraya-stk-paw-kick {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(0, -4px, 0) rotate(-14deg); }
+}
+.hiraya-stk-paw-kick {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hiraya-stk-paw-kick 0.4s ease-in-out infinite;
 }
 
 @keyframes hiraya-seat-sticker-pop {
@@ -1121,11 +1254,15 @@
   .hiraya-sticker-aura,
   .hiraya-sticker-ring,
   .hiraya-stk-sad-wobble,
+  .hiraya-stk-brow-sad-l,
+  .hiraya-stk-brow-sad-r,
   .hiraya-stk-tear-left,
   .hiraya-stk-tear-right,
   .hiraya-stk-blink,
   .hiraya-stk-quiver,
   .hiraya-stk-happy-bob,
+  .hiraya-stk-jaw-open,
+  .hiraya-stk-cheek-pulse,
   .hiraya-stk-heartbeat,
   .hiraya-stk-heartbeat-delayed,
   .hiraya-stk-float-up,
@@ -1133,6 +1270,7 @@
   .hiraya-stk-laugh-tilt,
   .hiraya-stk-joy-tear-l,
   .hiraya-stk-joy-tear-r,
+  .hiraya-stk-kiss-lips,
   .hiraya-stk-kiss-float,
   .hiraya-stk-flame-sway,
   .hiraya-stk-flame-core,
