@@ -3,13 +3,10 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
-  increment,
   limit,
   onSnapshot,
   orderBy,
   query,
-  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -20,10 +17,7 @@ import {
   db,
   isFirebaseClientConfigured,
 } from '../firebase';
-import {
-  buildMissionEntryId,
-  computeLevelFromXp,
-} from '../utils/missionTracking';
+import { getManilaDateKey } from '../utils/missionTracking';
 import type {
   AdminAuditLog,
   DiamondPackage,
@@ -35,6 +29,8 @@ import type {
   PlatformSettings,
   RechargeOrder,
   ReportAppeal,
+  RoomDailyTaskDoc,
+  RoomHeatListEntry,
   UserAccount,
   UserMissionProgress,
   UserWarning,
@@ -402,217 +398,245 @@ export async function sendVirtualGift(params: {
   receiverUid: string;
   receiverName: string;
   gift: VirtualGiftItem;
+  quantity?: number;
   roomId?: string;
   pkBattleId?: string;
 }): Promise<GiftTransaction> {
   if (params.sender.uid === params.receiverUid) {
     throw new Error('You cannot send a gift to yourself.');
   }
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Please sign in to send virtual gifts.');
+  }
 
-  const txId = `gift_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const nowIso = new Date().toISOString();
-  const giftDiamonds = Math.max(1, Math.round(Number(params.gift.diamonds)));
-  const giftCreatorShare = Math.max(
-    1,
-    Math.min(giftDiamonds, Math.round(Number(params.gift.creatorShare)))
+  const baseGift =
+    DEFAULT_VIRTUAL_GIFTS.find((g) => g.id === params.gift.id) ?? params.gift;
+  const inferredQty =
+    params.quantity && params.quantity >= 1
+      ? Math.round(params.quantity)
+      : baseGift.diamonds > 0 && params.gift.diamonds >= baseGift.diamonds
+        ? Math.max(1, Math.round(params.gift.diamonds / baseGift.diamonds))
+        : 1;
+  const quantity = Math.min(999, Math.max(1, inferredQty));
+
+  const token = await user.getIdToken();
+  const res = await fetch('/api/economy/send-gift', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      receiverUid: params.receiverUid,
+      giftId: baseGift.id,
+      quantity,
+      roomId: params.roomId || '',
+      pkBattleId: params.pkBattleId || '',
+    }),
+  });
+
+  const body = (await res.json().catch(() => ({}))) as {
+    transaction?: GiftTransaction;
+    error?: string;
+  };
+  if (!res.ok || !body.transaction) {
+    throw new Error(body.error || 'Failed to send virtual gift.');
+  }
+
+  return body.transaction;
+}
+
+// -----------------------------------------------------------------------------
+// Live Room Daily Task, Hearts & Real-Time Heat Score APIs
+// -----------------------------------------------------------------------------
+export function subscribeRoomDailyTask(
+  roomId: string,
+  onData: (task: RoomDailyTaskDoc | null) => void,
+  dateKey = getManilaDateKey()
+): () => void {
+  if (!isFirebaseClientConfigured() || !roomId) {
+    onData(null);
+    return () => {};
+  }
+  return onSnapshot(
+    doc(db, 'liveRooms', roomId, 'daily_tasks', dateKey),
+    (snap) => {
+      if (!snap.exists()) {
+        onData({
+          dateKey,
+          roomId,
+          hostUid: '',
+          beansReceived: 0,
+          uniqueGiversCount: 0,
+          uniqueGuestsCount: 0,
+          heartCount: 0,
+          hostRewardClaimed: false,
+          participantClaimsCount: 0,
+        });
+        return;
+      }
+      const d = snap.data();
+      onData({
+        dateKey: String(d.dateKey || dateKey),
+        roomId: String(d.roomId || roomId),
+        hostUid: String(d.hostUid || ''),
+        beansReceived: Math.max(0, Number(d.beans_received ?? 0)),
+        uniqueGiversCount: Math.max(0, Number(d.unique_givers_count ?? 0)),
+        uniqueGuestsCount: Math.max(0, Number(d.unique_guests_count ?? 0)),
+        heartCount: Math.max(0, Number(d.heart_count ?? 0)),
+        hostRewardClaimed: Boolean(d.hostRewardClaimed),
+        hostRewardClaimedAtIso:
+          typeof d.hostRewardClaimedAtIso === 'string'
+            ? d.hostRewardClaimedAtIso
+            : undefined,
+        participantClaimsCount: Math.max(0, Number(d.participantClaimsCount ?? 0)),
+        updatedAtIso:
+          typeof d.updatedAtIso === 'string' ? d.updatedAtIso : undefined,
+      });
+    },
+    () => onData(null)
   );
+}
 
-  const executeGiftTx = async (receiverMode: 'update' | 'create') => {
-    await runTransaction(db, async (tx) => {
-      const senderWalletRef = doc(db, 'wallets', params.sender.uid);
-      const receiverWalletRef = doc(db, 'wallets', params.receiverUid);
-      // Only read sender's own wallet (always permitted by isOwner(uid)); never read receiverWalletRef
-      const senderSnap = await tx.get(senderWalletRef);
-
-      const senderData = senderSnap.exists()
-        ? senderSnap.data()
-        : {
-            uid: params.sender.uid,
-            diamondBalance: 0,
-            earningsDiamonds: 0,
-            totalRecharged: 0,
-            totalSpent: 0,
-          };
-
-      const currentBalance = Math.max(
-        0,
-        Math.round(Number(senderData.diamondBalance ?? 0))
-      );
-      if (currentBalance < giftDiamonds) {
-        throw new Error(
-          `Insufficient diamonds (${currentBalance} available, ${giftDiamonds} needed). Recharge via GCash in Wallet.`
-        );
-      }
-
-      tx.set(doc(db, 'giftTransactions', txId), {
-        id: txId,
-        senderUid: params.sender.uid,
-        senderName: params.sender.displayName.slice(0, 60),
-        receiverUid: params.receiverUid,
-        receiverName: params.receiverName.slice(0, 60),
-        roomId: params.roomId || '',
-        giftId: params.gift.id,
-        giftName: params.gift.name,
-        giftIcon: params.gift.icon,
-        diamondCost: giftDiamonds,
-        creatorShare: giftCreatorShare,
-        createdAtIso: nowIso,
-      });
-
-      tx.set(senderWalletRef, {
-        uid: params.sender.uid,
-        diamondBalance: currentBalance - giftDiamonds,
-        earningsDiamonds: Math.max(
-          0,
-          Math.round(Number(senderData.earningsDiamonds ?? 0))
-        ),
-        totalRecharged: Math.max(
-          0,
-          Math.round(Number(senderData.totalRecharged ?? 0))
-        ),
-        totalSpent:
-          Math.max(0, Math.round(Number(senderData.totalSpent ?? 0))) +
-          giftDiamonds,
-        lastTxId: txId,
-        updatedAtIso: nowIso,
-      });
-
-      if (receiverMode === 'update') {
-        tx.update(receiverWalletRef, {
-          earningsDiamonds: increment(giftCreatorShare),
-          lastTxId: txId,
-          updatedAtIso: nowIso,
-        });
-      } else {
-        tx.set(receiverWalletRef, {
-          uid: params.receiverUid,
-          diamondBalance: 0,
-          earningsDiamonds: giftCreatorShare,
-          totalRecharged: 0,
-          totalSpent: 0,
-          lastTxId: txId,
-          updatedAtIso: nowIso,
-        });
-      }
-
-      tx.set(doc(db, 'walletTransactions', `wt_out_${txId}`), {
-        id: `wt_out_${txId}`,
-        uid: params.sender.uid,
-        type: 'gift_sent',
-        amountDiamonds: -giftDiamonds,
-        title: `Sent ${params.gift.icon} ${params.gift.name} to ${params.receiverName}`.slice(
-          0,
-          160
-        ),
-        referenceId: txId,
-        createdAtIso: nowIso,
-      });
-
-      tx.set(doc(db, 'walletTransactions', `wt_in_${txId}`), {
-        id: `wt_in_${txId}`,
-        uid: params.receiverUid,
-        type: 'gift_received',
-        amountDiamonds: giftCreatorShare,
-        title: `Received ${params.gift.icon} ${params.gift.name} from ${params.sender.displayName} (+${giftCreatorShare} Beans)`.slice(
-          0,
-          160
-        ),
-        referenceId: txId,
-        createdAtIso: nowIso,
-      });
-    });
-  };
-
+export async function fetchRoomDailyTaskState(
+  roomId: string
+): Promise<RoomDailyTaskDoc | null> {
+  const user = auth.currentUser;
+  if (!user || !roomId) return null;
   try {
-    await executeGiftTx('update');
-  } catch (err) {
-    const code =
-      err && typeof err === 'object' && 'code' in err
-        ? String((err as { code?: unknown }).code)
-        : '';
-    const msg = err instanceof Error ? err.message.toLowerCase() : '';
-    if (
-      code === 'not-found' ||
-      code.endsWith('/not-found') ||
-      msg.includes('no document to update')
-    ) {
-      await executeGiftTx('create');
-    } else {
-      throw err;
+    const token = await user.getIdToken();
+    const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/daily-tasks`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as RoomDailyTaskDoc;
+  } catch {
+    return null;
+  }
+}
+
+export async function claimRoomDailyTaskReward(
+  roomId: string,
+  rewardType: 'room' | 'participant'
+): Promise<{
+  ok: boolean;
+  rewardType: 'room' | 'participant';
+  rewardDiamonds: number;
+  dateKey: string;
+}> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in to claim daily room rewards.');
+  const token = await user.getIdToken();
+  const res = await fetch(
+    `/api/rooms/${encodeURIComponent(roomId)}/daily-tasks/claim`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ rewardType }),
     }
-  }
-
-  // Update room score, chat toast, PK score & recipient alert cleanly outside wallet lock
-  if (params.roomId) {
-    updateDoc(doc(db, 'liveRooms', params.roomId), {
-      diamondScore: increment(giftDiamonds),
-      updatedAt: serverTimestamp(),
-    }).catch(() => {});
-
-    addDoc(collection(db, 'liveRooms', params.roomId, 'messages'), {
-      roomId: params.roomId,
-      senderUid: params.sender.uid,
-      senderName: params.sender.displayName.slice(0, 60),
-      senderRole: params.sender.familyRole,
-      text: `sent ${params.gift.icon} ${params.gift.name} (+${giftDiamonds}💎) to ${params.receiverName}!`.slice(
-        0,
-        400
-      ),
-      type: 'gift',
-      giftId: params.gift.id,
-      giftName: params.gift.name,
-      giftIcon: params.gift.icon,
-      giftDiamonds: giftDiamonds,
-      giftTxId: txId,
-      receiverName: params.receiverName.slice(0, 60),
-      createdAt: serverTimestamp(),
-    }).catch(() => {});
-  }
-
-  if (params.pkBattleId) {
-    const pkSnap = await getDoc(doc(db, 'pkBattles', params.pkBattleId)).catch(() => null);
-    if (pkSnap?.exists()) {
-      const pk = pkSnap.data();
-      if (pk.status === 'active') {
-        if (pk.challengerUid === params.receiverUid) {
-          updateDoc(pkSnap.ref, {
-            challengerScore: increment(params.gift.diamonds),
-          }).catch(() => {});
-        } else if (pk.opponentUid === params.receiverUid) {
-          updateDoc(pkSnap.ref, {
-            opponentScore: increment(params.gift.diamonds),
-          }).catch(() => {});
-        }
-      }
-    }
-  }
-
-  addDoc(collection(db, 'notifications'), {
-    recipientUid: params.receiverUid,
-    senderUid: params.sender.uid,
-    type: 'gift',
-    title: `Received ${params.gift.icon} ${params.gift.name}!`,
-    body: `${params.sender.displayName} sent you ${params.gift.name} (+${params.gift.creatorShare} Beans earned).`,
-    linkSection: 'wallet',
-    linkTargetId: txId,
-    read: false,
-    createdAt: serverTimestamp(),
-  }).catch(() => {});
-
-  return {
-    id: txId,
-    senderUid: params.sender.uid,
-    senderName: params.sender.displayName,
-    receiverUid: params.receiverUid,
-    receiverName: params.receiverName,
-    roomId: params.roomId || '',
-    giftId: params.gift.id,
-    giftName: params.gift.name,
-    giftIcon: params.gift.icon,
-    diamondCost: params.gift.diamonds,
-    creatorShare: params.gift.creatorShare,
-    createdAtIso: nowIso,
+  );
+  const body = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    rewardType?: 'room' | 'participant';
+    rewardDiamonds?: number;
+    dateKey?: string;
+    error?: string;
   };
+  if (!res.ok || !body.ok) {
+    throw new Error(body.error || 'Unable to claim daily room reward.');
+  }
+  return {
+    ok: true,
+    rewardType: body.rewardType ?? rewardType,
+    rewardDiamonds: Number(body.rewardDiamonds ?? 0),
+    dateKey: String(body.dateKey || getManilaDateKey()),
+  };
+}
+
+export async function recordRoomHeatEvent(
+  roomId: string,
+  eventType: 'chat' | 'guest_seat_join' | 'share',
+  guestUid?: string
+): Promise<{
+  ok: boolean;
+  addedHeat: number;
+  uniqueGuestIncremented: boolean;
+  deduplicated: boolean;
+}> {
+  const user = auth.currentUser;
+  if (!user || !roomId) {
+    return { ok: false, addedHeat: 0, uniqueGuestIncremented: false, deduplicated: false };
+  }
+  try {
+    const token = await user.getIdToken();
+    const res = await fetch(
+      `/api/rooms/${encodeURIComponent(roomId)}/heat-event`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ eventType, ...(guestUid ? { guestUid } : {}) }),
+      }
+    );
+    if (!res.ok) {
+      return { ok: false, addedHeat: 0, uniqueGuestIncremented: false, deduplicated: false };
+    }
+    return (await res.json()) as {
+      ok: boolean;
+      addedHeat: number;
+      uniqueGuestIncremented: boolean;
+      deduplicated: boolean;
+    };
+  } catch {
+    return { ok: false, addedHeat: 0, uniqueGuestIncremented: false, deduplicated: false };
+  }
+}
+
+export async function recordRoomHearts(
+  roomId: string,
+  count = 1
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !roomId) return;
+  try {
+    const token = await user.getIdToken();
+    await fetch(`/api/rooms/${encodeURIComponent(roomId)}/hearts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ count: Math.max(1, Math.min(250, Math.round(count))) }),
+    });
+  } catch {
+    // Non-fatal heart sync
+  }
+}
+
+export async function fetchLiveHeatList(
+  limitCount = 50
+): Promise<RoomHeatListEntry[]> {
+  const user = auth.currentUser;
+  if (!user) return [];
+  try {
+    const token = await user.getIdToken();
+    const res = await fetch(`/api/rooms/heat-list?limit=${Math.max(1, limitCount)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { rooms?: RoomHeatListEntry[] };
+    return Array.isArray(data.rooms) ? data.rooms : [];
+  } catch {
+    return [];
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -699,35 +723,23 @@ export async function adminProcessWithdrawalRequest(
   reqId: string,
   status: 'approved' | 'paid' | 'rejected',
   adminNote: string,
-  targetUid?: string,
-  deductDiamonds?: number
+  _targetUid?: string,
+  _deductDiamonds?: number
 ): Promise<void> {
-  const nowIso = new Date().toISOString();
-  await updateDoc(doc(db, 'withdrawalRequests', reqId), {
-    status,
-    adminNote: adminNote.trim().slice(0, 240),
-    updatedAtIso: nowIso,
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sign in required.');
+  const token = await user.getIdToken();
+  const res = await fetch('/api/economy/admin-process-withdrawal', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ reqId, status, adminNote }),
   });
-  if (status === 'paid' && targetUid && deductDiamonds && deductDiamonds > 0) {
-    const wRef = doc(db, 'wallets', targetUid);
-    const snap = await getDoc(wRef);
-    if (snap.exists()) {
-      const currentEarn = Number(snap.data().earningsDiamonds ?? 0);
-      await updateDoc(wRef, {
-        earningsDiamonds: Math.max(0, currentEarn - deductDiamonds),
-        updatedAtIso: nowIso,
-      });
-    }
-    const txId = `tx_wd_${reqId}`;
-    await setDoc(doc(db, 'walletTransactions', txId), {
-      id: txId,
-      uid: targetUid,
-      type: 'withdrawal',
-      amountDiamonds: -deductDiamonds,
-      title: 'Creator Earnings Cashout Paid (GCash)',
-      referenceId: reqId,
-      createdAtIso: nowIso,
-    });
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    throw new Error(body.error || 'Unable to process withdrawal request.');
   }
 }
 
@@ -736,39 +748,25 @@ export async function adminAdjustUserWallet(params: {
   deltaDiamonds: number;
   reason: string;
 }): Promise<void> {
-  const wRef = doc(db, 'wallets', params.targetUid);
-  const nowIso = new Date().toISOString();
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(wRef);
-    const data = snap.exists()
-      ? snap.data()
-      : {
-          uid: params.targetUid,
-          diamondBalance: 0,
-          earningsDiamonds: 0,
-          totalRecharged: 0,
-          totalSpent: 0,
-        };
-    const nextBalance = Math.max(0, Number(data.diamondBalance ?? 0) + Math.round(params.deltaDiamonds));
-    tx.set(wRef, {
-      uid: params.targetUid,
-      diamondBalance: nextBalance,
-      earningsDiamonds: Number(data.earningsDiamonds ?? 0),
-      totalRecharged: Number(data.totalRecharged ?? 0),
-      totalSpent: Number(data.totalSpent ?? 0),
-      updatedAtIso: nowIso,
-    });
-    const txId = `tx_adj_${Date.now().toString(36)}`;
-    tx.set(doc(db, 'walletTransactions', txId), {
-      id: txId,
-      uid: params.targetUid,
-      type: 'admin_adjust',
-      amountDiamonds: Math.round(params.deltaDiamonds),
-      title: params.reason.trim().slice(0, 120) || 'Admin Balance Adjustment',
-      referenceId: 'admin',
-      createdAtIso: nowIso,
-    });
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sign in required.');
+  const token = await user.getIdToken();
+  const res = await fetch('/api/economy/admin-adjust-wallet', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      targetUid: params.targetUid,
+      deltaDiamonds: params.deltaDiamonds,
+      reason: params.reason,
+    }),
   });
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    throw new Error(body.error || 'Unable to adjust user wallet.');
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -943,96 +941,23 @@ export function subscribeMyMissions(
 }
 
 export async function claimMissionReward(
-  uid: string,
+  _uid: string,
   mission: MissionItem
 ): Promise<void> {
-  const entryId = buildMissionEntryId(uid, mission);
-  const nowIso = new Date().toISOString();
-  const rewardDiamonds = Math.max(1, Math.min(100, Math.round(mission.rewardDiamonds)));
-  const rewardXp = Math.max(0, Math.min(500, Math.round(mission.rewardXp)));
-
-  await runTransaction(db, async (tx) => {
-    const mRef = doc(db, 'userMissions', entryId);
-    const wRef = doc(db, 'wallets', uid);
-    const mSnap = await tx.get(mRef);
-    const wSnap = await tx.get(wRef);
-
-    if (mSnap.exists() && mSnap.data().claimed === true) {
-      throw new Error('You have already claimed this mission reward for this period.');
-    }
-
-    const wData = wSnap.exists()
-      ? wSnap.data()
-      : {
-          uid,
-          diamondBalance: 0,
-          earningsDiamonds: 0,
-          totalRecharged: 0,
-          totalSpent: 0,
-        };
-
-    tx.set(mRef, {
-      id: entryId,
-      uid,
-      missionId: mission.id,
-      progress: mission.targetCount,
-      rewardXp,
-      claimed: true,
-      claimedAtIso: nowIso,
-    });
-
-    tx.set(wRef, {
-      uid,
-      diamondBalance: Number(wData.diamondBalance ?? 0) + rewardDiamonds,
-      earningsDiamonds: Number(wData.earningsDiamonds ?? 0),
-      totalRecharged: Number(wData.totalRecharged ?? 0),
-      totalSpent: Number(wData.totalSpent ?? 0),
-      lastTxId: entryId,
-      updatedAtIso: nowIso,
-    });
-
-    const txId = `tx_mis_${entryId}`;
-    tx.set(doc(db, 'walletTransactions', txId), {
-      id: txId,
-      uid,
-      type: 'mission_reward',
-      amountDiamonds: rewardDiamonds,
-      title: `Mission Reward: ${mission.title}`,
-      referenceId: mission.id,
-      createdAtIso: nowIso,
-    });
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in to claim mission rewards.');
+  const token = await user.getIdToken();
+  const res = await fetch('/api/economy/claim-mission', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ missionId: mission.id }),
   });
-
-  // Best-effort atomic XP + Level sync on user & member directory (guarded against older deployed rules)
-  if (rewardXp > 0) {
-    try {
-      await runTransaction(db, async (tx) => {
-        const uRef = doc(db, 'users', uid);
-        const dirRef = doc(db, 'memberDirectory', uid);
-        const [uSnap, dirSnap] = await Promise.all([tx.get(uRef), tx.get(dirRef)]);
-        if (!uSnap.exists() || !dirSnap.exists()) return;
-        const currXp = Math.max(0, Math.round(Number(uSnap.data().xp ?? 0)));
-        const nextXp = currXp + rewardXp;
-        const nextLevel = Math.max(
-          Math.max(1, Math.round(Number(uSnap.data().userLevel ?? 1))),
-          computeLevelFromXp(nextXp)
-        );
-        tx.update(uRef, {
-          xp: nextXp,
-          userLevel: nextLevel,
-          updatedAt: serverTimestamp(),
-          lastActive: serverTimestamp(),
-        });
-        tx.update(dirRef, {
-          xp: nextXp,
-          userLevel: nextLevel,
-          updatedAt: serverTimestamp(),
-          lastActive: serverTimestamp(),
-        });
-      });
-    } catch {
-      // Ignore if Firestore rules update hasn't been deployed yet; diamond & mission claim succeeded
-    }
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    throw new Error(body.error || 'Unable to claim mission reward.');
   }
 }
 

@@ -812,7 +812,7 @@ export const MemberProfileModal = memo(function MemberProfileModal({
         receiverName: member.displayName,
         gift,
       });
-      void reportVerifiedGiftToRankings(tx.id);
+      void tx;
       setGiftStatus(`Sent ${gift.icon} ${gift.name} to ${member.displayName}!`);
       setGiftPickerOpen(false);
     } catch (err) {

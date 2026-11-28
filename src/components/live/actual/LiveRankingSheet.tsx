@@ -12,11 +12,9 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
-  Flame,
   Gem,
   Gift,
   Globe,
-  Heart,
   HelpCircle,
   History,
   Info,
@@ -395,15 +393,13 @@ const VirtualRankList = memo(function VirtualRankList({
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0 tabular-nums">
-                  {isRoomEntry ? (
+                  {isRoomEntry || category === 'popularity' ? (
                     <BeanIcon size={12} />
-                  ) : category === 'rich' ? (
-                    <Gem size={12} className="text-[#F59E0B] fill-[#FDE68A]" />
                   ) : (
-                    <Flame size={12} className="text-[#F59E0B] fill-[#FDE68A]" />
+                    <Gem size={12} className="text-[#F59E0B] fill-[#FDE68A]" />
                   )}
                   <span className="text-[13px] font-semibold text-[#EAB308]">
-                    {isRoomEntry
+                    {isRoomEntry || category === 'popularity'
                       ? formatBeanCount(item.beansEarned ?? item.score)
                       : formatCompactScore(item.score)}
                   </span>
@@ -847,11 +843,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
   const latestHistWinners = historySnapshots[0]?.winners ?? [];
 
   const scoreUnitLabel =
-    category === 'rich'
-      ? 'Diamonds'
-      : category === 'popularity'
-        ? 'Popularity Pts'
-        : 'Beans';
+    category === 'rich' ? 'Diamonds' : 'Beans';
 
   return (
     <div
@@ -999,7 +991,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
             onExpired={handlePeriodExpired}
           />
           <div className="flex items-center gap-2">
-            {isRegionRoomCategory && viewMode === 'live' && (
+            {viewMode === 'live' && (
               <button
                 type="button"
                 onClick={handleToggleHistory}
@@ -1050,13 +1042,9 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
             )}
             {category === 'popularity' && (
               <p>
-                Combines <strong>{rules.popularityWeights.giftDiamondWeight}x</strong>{' '}
-                verified gift diamonds, unique active viewers (
-                <strong>{rules.popularityWeights.uniqueViewerPoints ?? 5} pts</strong> each,
-                deduplicated per period), heart taps (
-                <strong>{rules.popularityWeights.heartTapPoints} pt</strong>), and chat
-                engagement (capped at{' '}
-                {rules.popularityWeights.maxEngagementPointsPerPeriod}/period).
+                Ranks hosts strictly by verified <strong>Beans received</strong> from
+                completed gifts in the active Manila period. Room engagement (chat,
+                shares, and guest joins) boosts the separate Real-Time Heat List.
               </p>
             )}
             {category === 'rich' && (
@@ -1213,56 +1201,60 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                 </div>
               )}
 
-              {/* Historical Ranking Horizontal Preview Card (matching Popularity Rank & Rich Rank screenshots) */}
-              {!isRegionRoomCategory && (
-                <button
-                  type="button"
-                  onClick={handleToggleHistory}
-                  className="w-[calc(100%-2rem)] mx-4 mt-1 mb-2.5 px-3.5 py-2.5 rounded-xl bg-[#F7F8FA] hover:bg-[#F1F3F6] flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
-                >
-                  <span className="text-[13.5px] font-medium text-[#111827]">
-                    Historical Ranking
-                  </span>
+              {/* Historical Ranking Horizontal Preview Card (available on all 3 ranking tabs) */}
+              <button
+                type="button"
+                onClick={handleToggleHistory}
+                className="w-[calc(100%-2rem)] mx-4 mt-1 mb-2.5 px-3.5 py-2.5 rounded-xl bg-[#F7F8FA] hover:bg-[#F1F3F6] flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+              >
+                <span className="text-[13.5px] font-medium text-[#111827]">
+                  Historical Ranking
+                </span>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    {latestHistWinners.length > 0 ? (
-                      latestHistWinners.slice(0, 3).map((w) => {
-                        const medalTone =
-                          w.rank === 1
-                            ? 'bg-gradient-to-b from-[#FCD34D] to-[#D97706]'
-                            : w.rank === 2
-                              ? 'bg-gradient-to-b from-[#7DD3FC] to-[#2563EB]'
-                              : 'bg-gradient-to-b from-[#FDBA74] to-[#C2410C]';
-                        return (
-                          <div key={`hist_prev_${w.rank}_${w.uid}`} className="relative">
-                            <img
-                              src={w.avatarUrl || '/hiraya-emblem.svg'}
-                              alt={w.displayName}
-                              loading="lazy"
-                              referrerPolicy="no-referrer"
-                              className="w-10 h-10 rounded-full object-cover border border-white bg-slate-200"
-                            />
-                            <span
-                              className={`absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full text-white text-[9px] font-black flex items-center justify-center border border-white ${medalTone}`}
-                            >
-                              {w.rank}
+                <div className="flex items-center gap-2 shrink-0">
+                  {latestHistWinners.length > 0 ? (
+                    latestHistWinners.slice(0, 3).map((w) => {
+                      const medalTone =
+                        w.rank === 1
+                          ? 'bg-gradient-to-b from-[#FCD34D] to-[#D97706]'
+                          : w.rank === 2
+                            ? 'bg-gradient-to-b from-[#7DD3FC] to-[#2563EB]'
+                            : 'bg-gradient-to-b from-[#FDBA74] to-[#C2410C]';
+                      return (
+                        <div key={`hist_prev_${w.rank}_${w.uid}`} className="relative">
+                          <img
+                            src={
+                              (isRegionRoomCategory ? w.roomThumbnail : undefined) ||
+                              w.avatarUrl ||
+                              '/hiraya-emblem.svg'
+                            }
+                            alt={w.roomName || w.displayName}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className={`w-10 h-10 object-cover border border-white bg-slate-200 ${
+                              isRegionRoomCategory ? 'rounded-xl' : 'rounded-full'
+                            }`}
+                          />
+                          <span
+                            className={`absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full text-white text-[9px] font-black flex items-center justify-center border border-white ${medalTone}`}
+                          >
+                            {w.rank}
+                          </span>
+                          {w.isLiveNow && (
+                            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-[0.5px] rounded-full bg-gradient-to-r from-[#2CE5D0] to-[#14C9B8] text-[7px] font-bold text-white whitespace-nowrap">
+                              LIVE
                             </span>
-                            {w.isLiveNow && (
-                              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-[0.5px] rounded-full bg-gradient-to-r from-[#2CE5D0] to-[#14C9B8] text-[7px] font-bold text-white whitespace-nowrap">
-                                LIVE
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })
-                    ) : (
-                      <span className="text-[11px] font-medium text-[#6B7280]">
-                        View Archive →
-                      </span>
-                    )}
-                  </div>
-                </button>
-              )}
+                          )}
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <span className="text-[11px] font-medium text-[#6B7280]">
+                      View Archive →
+                    </span>
+                  )}
+                </div>
+              </button>
 
               {/* TOP 3 PODIUM SECTION (Rank 2 Left | Rank 1 Center | Rank 3 Right) WITH BOTTOM FADE */}
               {topThree.length > 0 ? (
@@ -1381,15 +1373,13 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
 
                           {/* Bottom Score with Amber Bean / Unit */}
                           <div className="mt-1 inline-flex items-center justify-center gap-1 tabular-nums">
-                            {isRoomEntry ? (
+                            {isRoomEntry || category === 'popularity' ? (
                               <BeanIcon size={11} />
-                            ) : category === 'rich' ? (
-                              <Gem size={11} className="text-[#F59E0B] fill-[#FDE68A]" />
                             ) : (
-                              <Flame size={11} className="text-[#F59E0B] fill-[#FDE68A]" />
+                              <Gem size={11} className="text-[#F59E0B] fill-[#FDE68A]" />
                             )}
                             <span className="text-[12.5px] font-semibold text-[#EAB308]">
-                              {isRoomEntry
+                              {isRoomEntry || category === 'popularity'
                                 ? formatBeanCount(item.beansEarned ?? item.score)
                                 : formatCompactScore(item.score)}
                             </span>
@@ -1419,7 +1409,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                     {category === 'rich'
                       ? 'Verified gifts sent during this period appear here automatically.'
                       : category === 'popularity'
-                        ? 'Send gifts, join live rooms, tap hearts, or chat to earn Popularity points.'
+                        ? 'Send verified gifts to hosts during this period to rank them by Beans received.'
                         : 'Support rooms with verified gifts to earn Beans and claim Top 1!'}
                   </p>
                 </div>
@@ -1488,20 +1478,6 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                 <Gift size={12} />
                 Open Gift Panel
               </button>
-              {category === 'popularity' && onSendHeartReaction && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSendHeartReaction();
-                    setShowGetRankedModal(false);
-                    setRefreshNonce((n) => n + 1);
-                  }}
-                  className="h-9 px-4 rounded-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Heart size={12} className="text-rose-500" />
-                  Tap Room Heart
-                </button>
-              )}
             </div>
           </div>
         )}
@@ -1574,11 +1550,17 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                     }}
                     className="h-[40px] px-3 rounded-full bg-gradient-to-r from-[#2CE5D0] to-[#14C9B8] hover:brightness-98 text-white flex flex-col items-center justify-center leading-tight cursor-pointer active:scale-[0.98] transition-transform"
                   >
-                    <span className="text-[12px] font-semibold tabular-nums">
-                      🌹 x{formatCompactScore(currentUser.pointsToTopOne ?? currentUser.minQualifyingScore)}
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums">
+                      <BeanIcon size={10} />
+                      <span>
+                        {formatBeanCount(
+                          currentUser.pointsToTopOne ?? currentUser.minQualifyingScore
+                        )}{' '}
+                        Beans
+                      </span>
                     </span>
                     <span className="text-[10px] font-medium opacity-95">
-                      To Get Top1
+                      To Get Top 1
                     </span>
                   </button>
 
@@ -1590,14 +1572,19 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                     }}
                     className="h-[40px] px-3 rounded-full bg-gradient-to-r from-[#2CE5D0] to-[#14C9B8] hover:brightness-98 text-white flex flex-col items-center justify-center leading-tight cursor-pointer active:scale-[0.98] transition-transform"
                   >
-                    <span className="text-[12px] font-semibold tabular-nums">
-                      🌹 x
-                      {formatCompactScore(
-                        currentUser.pointsToNextRank ?? currentUser.minQualifyingScore
-                      )}
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums">
+                      <BeanIcon size={10} />
+                      <span>
+                        {formatBeanCount(
+                          currentUser.pointsToTopHundred && currentUser.pointsToTopHundred > 0
+                            ? currentUser.pointsToTopHundred
+                            : currentUser.pointsToNextRank ?? currentUser.minQualifyingScore
+                        )}{' '}
+                        Beans
+                      </span>
                     </span>
                     <span className="text-[10px] font-medium opacity-95">
-                      {currentUser.rank === null
+                      {currentUser.rank === null || currentUser.rank > 100
                         ? 'To Get On The List'
                         : `To Get #${currentUser.nextRankNumber}`}
                     </span>
@@ -1606,7 +1593,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
               )}
             </div>
           ) : (
-            /* Single Row Sticky Footer (Popularity Rank & Rich Rank — Screenshots 1 & 3) */
+            /* Single Row Sticky Footer (Popularity Rank & Rich Rank) */
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <span className="w-8 text-center text-[13px] font-medium text-[#4B5563] tabular-nums shrink-0">
@@ -1631,9 +1618,13 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                       {category === 'rich' ? (
                         <Gem size={11} className="text-[#F59E0B] fill-[#FDE68A]" />
                       ) : (
-                        <Flame size={11} className="text-[#F59E0B] fill-[#FDE68A]" />
+                        <BeanIcon size={11} />
                       )}
-                      <span>{formatCompactScore(currentUser.score)}</span>
+                      <span>
+                        {category === 'popularity'
+                          ? formatBeanCount(currentUser.score)
+                          : formatCompactScore(currentUser.score)}
+                      </span>
                     </span>
                   </div>
                 </div>

@@ -677,7 +677,9 @@ export function buildClientFallbackLeaderboard(params: {
 
   const myFullIdx = sorted.findIndex((a) =>
     params.category === 'region_room'
-      ? a.hostUid === params.viewerUid || a.key === params.viewerUid
+      ? a.key === params.activeRoom.id ||
+        a.hostUid === params.viewerUid ||
+        a.key === params.viewerUid
       : a.key === params.viewerUid
   );
   const myRank = myFullIdx >= 0 ? myFullIdx + 1 : null;

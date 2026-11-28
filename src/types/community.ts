@@ -335,6 +335,7 @@ export interface LiveRoom {
   heartCount?: number;
   peakViewers?: number;
   adminIds?: string[];
+  kickedUids?: string[];
   hostNetworkStatus?: 'stable' | 'weak' | 'connecting';
   youtubeVideo?: LiveRoomYouTubeState | null;
   createdAt: TnoTimestamp | null;

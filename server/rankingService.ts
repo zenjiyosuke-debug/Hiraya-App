@@ -510,7 +510,9 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
             regionLabel,
             beansEarned: acc.beansEarned,
           }
-        : {}),
+        : bucket.category === 'popularity'
+          ? { beansEarned: acc.beansEarned }
+          : {}),
       ...(acc.uniqueViewers > 0 ? { uniqueViewers: acc.uniqueViewers } : {}),
       userLevel,
       vipLevel,
@@ -574,7 +576,7 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
     const totalScore = sorted.reduce((sum, item) => sum + item.score, 0);
     const isRoomBucket = bucket.category === 'region_room';
 
-    const winners: RankingSnapshotWinner[] = sorted.slice(0, 10).map((item) => {
+    const winners: RankingSnapshotWinner[] = sorted.slice(0, 3).map((item) => {
       const roomMeta = isRoomBucket ? roomById.get(item.roomId || item.uid) : undefined;
       const hostUid = isRoomBucket ? roomMeta?.hostUid || item.hostUid : item.uid;
       const profile = memberByUid.get(hostUid || item.uid);
@@ -739,7 +741,7 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
     const snapshot = buildSnapshotFromBucket(bucket, finalizedIso, true);
     if (snapshot.winners.length > 0) {
       snapshotsById.set(snapshotId, snapshot);
-      void persistBucketSnapshotToFirestore(snapshot, bucket).catch(() => {});
+      await persistBucketSnapshotToFirestore(snapshot, bucket).catch(() => {});
     }
 
     return snapshot;
@@ -1244,7 +1246,7 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
 
     lastHydratedMs = currentNow;
 
-    const [memberDocs, roomDocs, giftDocs, eventDocs, snapshotDocs] =
+    const [memberDocs, roomDocs, giftDocs, eventDocs, snapshotDocs, persistedEntryDocs] =
       await Promise.all([
         deps.queryCollection('memberDirectory', token, { limit: 300 }).catch(() => []),
         deps.queryCollection('liveRooms', token, { limit: 100 }).catch(() => []),
@@ -1252,7 +1254,7 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
           .queryCollection('giftTransactions', token, {
             orderByField: 'createdAtIso',
             direction: 'DESCENDING',
-            limit: 400,
+            limit: 800,
           })
           .catch(() => []),
         deps.queryCollection('events', token, { limit: 50 }).catch(() => []),
@@ -1261,6 +1263,13 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
             orderByField: 'endsAtMs',
             direction: 'DESCENDING',
             limit: 120,
+          })
+          .catch(() => []),
+        deps
+          .queryCollection('rankingEntries', token, {
+            orderByField: 'score',
+            direction: 'DESCENDING',
+            limit: 400,
           })
           .catch(() => []),
       ]);
@@ -1358,6 +1367,80 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
       applyVerifiedGiftToBuckets(gift, currentNow);
     }
 
+    // Backfill active bucket entries from persisted rankingEntries if gift log window truncated older bucket gifts
+    for (const row of persistedEntryDocs) {
+      const d = row.data;
+      const cat = parseCategory(d.category);
+      const per = parsePeriod(d.period);
+      const scopeId = String(d.scopeId || '');
+      const periodKey = String(d.periodKey || '');
+      const uid = String(d.uid || '');
+      const score = Math.max(0, Math.round(Number(d.score ?? 0)));
+      if (!scopeId || !periodKey || !uid || score <= 0) continue;
+      const win = getAuthoritativeManilaWindow(per, currentNow);
+      if (periodKey !== win.periodKey) continue;
+
+      const bucket = getOrCreateBucketForTimestamp(
+        cat,
+        per,
+        scopeId,
+        String(d.regionId || (cat === 'region_room' ? 'ph_all' : 'global')),
+        String(d.roomId || ''),
+        currentNow,
+        currentNow
+      );
+      const existing = bucket.entries.get(uid);
+      if (!existing) {
+        bucket.entries.set(uid, {
+          entryType: d.entryType === 'room' ? 'room' : 'user',
+          uid,
+          username: String(d.username || 'member'),
+          displayName: String(d.displayName || 'HIRAYA Member'),
+          avatarUrl: String(d.avatarUrl || '/hiraya-emblem.svg'),
+          roomId: String(d.roomId || ''),
+          roomName: String(d.roomName || ''),
+          roomThumbnail: String(d.roomThumbnail || ''),
+          hostUid: String(d.hostUid || ''),
+          hostName: String(d.hostName || ''),
+          regionId: String(d.regionId || ''),
+          regionLabel: String(d.regionLabel || ''),
+          userLevel: Math.max(1, Number(d.userLevel ?? 1) || 1),
+          vipLevel: Math.max(0, Number(d.vipLevel ?? 0) || 0),
+          score,
+          beansEarned: Math.max(0, Math.round(Number(d.beansEarned ?? 0))),
+          uniqueViewers: 0,
+          giftContributionDiamonds: Math.max(
+            0,
+            Math.round(Number(d.giftContributionDiamonds ?? 0))
+          ),
+          giftCount: Math.max(0, Math.round(Number(d.giftCount ?? 0))),
+          engagementScore: 0,
+          eventBonusScore: 0,
+          previousRank: null,
+          rank: Math.max(1, Number(d.rank ?? 1) || 1),
+          movement: 'same',
+          rankDelta: 0,
+          updatedAtIso: String(d.updatedAtIso || new Date(currentNow).toISOString()),
+        });
+        recomputeRanksAndMovement(bucket, false);
+      } else if (score > existing.score) {
+        existing.score = score;
+        existing.beansEarned = Math.max(
+          existing.beansEarned,
+          Math.round(Number(d.beansEarned ?? 0))
+        );
+        existing.giftContributionDiamonds = Math.max(
+          existing.giftContributionDiamonds,
+          Math.round(Number(d.giftContributionDiamonds ?? 0))
+        );
+        existing.giftCount = Math.max(
+          existing.giftCount,
+          Math.round(Number(d.giftCount ?? 0))
+        );
+        recomputeRanksAndMovement(bucket, true);
+      }
+    }
+
     await finalizeExpiredPeriodsInternal(currentNow);
   }
 
@@ -1395,10 +1478,12 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
 
     const topThree = entries.slice(0, 3);
 
-    // For region_room, match either the room the viewer hosts or exact room id match
+    // For region_room, prioritize the active room being viewed (so viewers & host both see that room's live rank and gaps)
     const viewerAccIdx = sortedAccumulators.findIndex((a) =>
       params.category === 'region_room'
-        ? a.hostUid === params.viewerUid || a.uid === params.viewerUid
+        ? params.roomId
+          ? a.roomId === params.roomId || a.uid === params.roomId
+          : a.hostUid === params.viewerUid || a.uid === params.viewerUid
         : a.uid === params.viewerUid
     );
     const viewerAcc = viewerAccIdx >= 0 ? sortedAccumulators[viewerAccIdx] : null;

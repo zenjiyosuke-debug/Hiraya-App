@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { createRankingEngine } from '../server/rankingService.ts';
-import type { AuthorizedMemberProfile, VerifiedMemberIdentity } from '../server/authAndConfig.ts';
+import {
+  createEconomyEngine,
+  PARTICIPANT_REWARD_DIAMONDS,
+  ROOM_REWARD_DIAMONDS,
+} from '../server/economyService.ts';
+import type {
+  AuthorizedMemberProfile,
+  FirestoreRestWriteOp,
+  VerifiedMemberIdentity,
+} from '../server/authAndConfig.ts';
 import {
   formatAuthoritativeCountdown,
   getAuthoritativeManilaWindow,
@@ -106,6 +115,123 @@ function createHarness(initialNowMs = Date.UTC(2026, 10, 28, 10, 15, 0)) {
     hasPlatformEvent: false,
   });
 
+  const decodeField = (raw: unknown): unknown => {
+    if (!raw || typeof raw !== 'object') return null;
+    const obj = raw as Record<string, unknown>;
+    if ('stringValue' in obj) return String(obj.stringValue ?? '');
+    if ('booleanValue' in obj) return Boolean(obj.booleanValue);
+    if ('integerValue' in obj) return Number(obj.integerValue);
+    if ('doubleValue' in obj) return Number(obj.doubleValue);
+    if ('timestampValue' in obj) return String(obj.timestampValue ?? '');
+    if ('nullValue' in obj) return null;
+    if ('arrayValue' in obj) {
+      const arr = obj.arrayValue as { values?: unknown[] } | undefined;
+      return Array.isArray(arr?.values) ? arr.values.map(decodeField) : [];
+    }
+    if ('mapValue' in obj) {
+      const mapObj = obj.mapValue as { fields?: Record<string, unknown> } | undefined;
+      const out: Record<string, unknown> = {};
+      if (mapObj?.fields) {
+        for (const [k, v] of Object.entries(mapObj.fields)) {
+          out[k] = decodeField(v);
+        }
+      }
+      return out;
+    }
+    return null;
+  };
+
+  const extractRelPath = (fullName: string): string => {
+    const marker = '/documents/';
+    const idx = fullName.indexOf(marker);
+    return idx >= 0 ? fullName.slice(idx + marker.length) : fullName;
+  };
+
+  const applyAtomicWrites = (writes: FirestoreRestWriteOp[]) => {
+    // Check preconditions first
+    for (const op of writes) {
+      if (op.update && op.currentDocument?.exists !== undefined) {
+        const rel = extractRelPath(op.update.name);
+        const exists = env.docs.has(rel);
+        if (op.currentDocument.exists !== exists) {
+          throw new Error(
+            `ALREADY_EXISTS / FAILED_PRECONDITION on ${rel} (expected exists=${op.currentDocument.exists}, got ${exists})`
+          );
+        }
+      }
+    }
+    for (const op of writes) {
+      if (!op.update) continue;
+      const rel = extractRelPath(op.update.name);
+      const existing = env.docs.get(rel) ? { ...env.docs.get(rel)! } : {};
+      const incomingObj: Record<string, unknown> = {};
+      if (op.update.fields) {
+        for (const [k, v] of Object.entries(op.update.fields)) {
+          incomingObj[k] = decodeField(v);
+        }
+      }
+      let nextDoc: Record<string, unknown>;
+      if (op.updateMask?.fieldPaths) {
+        nextDoc = { ...existing };
+        for (const fp of op.updateMask.fieldPaths) {
+          if (fp in incomingObj) {
+            nextDoc[fp] = incomingObj[fp];
+          }
+        }
+      } else {
+        nextDoc = { ...incomingObj };
+      }
+      if (op.updateTransforms) {
+        for (const tr of op.updateTransforms) {
+          if (tr.increment) {
+            const delta = Number(decodeField(tr.increment) ?? 0);
+            nextDoc[tr.fieldPath] = Number(nextDoc[tr.fieldPath] ?? 0) + delta;
+          }
+          if (tr.setToServerValue === 'REQUEST_TIME') {
+            nextDoc[tr.fieldPath] = new Date(env.nowMs).toISOString();
+          }
+        }
+      }
+      env.docs.set(rel, nextDoc);
+    }
+  };
+
+  const economy = createEconomyEngine({
+    nowFn: () => env.nowMs,
+    getAuthToken: async (fallback) => fallback ?? 'test-token',
+    verifyMember: async (identity) => {
+      const m = membersByUid.get(identity.uid);
+      if (!m) throw new Error('Unauthorized member');
+      return m;
+    },
+    fetchDoc: async (docPath) => env.docs.get(docPath) ?? null,
+    queryCollection: async (collectionId) => {
+      const out: Array<{ id: string; data: Record<string, unknown> }> = [];
+      const prefix = `${collectionId}/`;
+      for (const [k, v] of env.docs.entries()) {
+        if (k.startsWith(prefix)) {
+          out.push({ id: k.slice(prefix.length), data: v });
+        }
+      }
+      return out;
+    },
+    runAtomicTransaction: async (fn) =>
+      fn({
+        batchGet: async (paths) => {
+          const map = new Map<string, Record<string, unknown> | null>();
+          for (const p of paths) {
+            map.set(p, env.docs.get(p) ?? null);
+          }
+          return map;
+        },
+        commit: async (writes) => {
+          applyAtomicWrites(writes);
+        },
+      }),
+    applyGiftToRankings: (tx, metadata) =>
+      engine.applyVerifiedGiftDirect(tx, metadata),
+  });
+
   const idFor = (uid: string): VerifiedMemberIdentity => ({
     uid,
     email: `${uid}@hiraya.test`,
@@ -142,7 +268,7 @@ function createHarness(initialNowMs = Date.UTC(2026, 10, 28, 10, 15, 0)) {
     });
   };
 
-  return { env, engine, idFor, seedGiftTx };
+  return { env, engine, economy, membersByUid, idFor, seedGiftTx };
 }
 
 async function runTests() {
@@ -239,40 +365,36 @@ async function runTests() {
     assert.equal(mindanao.entries.length, 0);
   });
 
-  // 3. Popularity Rank combines eligible gifts + rate-capped engagement + event bonus transparently
-  await run('Popularity Rank applies gift weights, event bonuses, and engagement point caps', async () => {
+  // 3. Popularity Rank ranks hosts strictly by total Beans received in the active bucket (no engagement inflation)
+  await run('Popularity Rank ranks hosts strictly by Beans received and excludes engagement taps', async () => {
     const { engine, idFor, seedGiftTx } = createHarness();
-    // roomB has activeEventTitle: 'Summer Gala' -> 1.5 * 1.25 = 1.875x
-    seedGiftTx({ id: 'tx_pop1', senderUid: 'u1', receiverUid: 'hostB', roomId: 'roomB', diamondCost: 100 });
+    seedGiftTx({
+      id: 'tx_pop1',
+      senderUid: 'u1',
+      receiverUid: 'hostB',
+      roomId: 'roomB',
+      diamondCost: 100,
+      creatorShare: 70,
+    });
     await engine.recordVerifiedGift(idFor('u1'), { txId: 'tx_pop1' });
 
-    // Send heart taps capped at maxEngagementPointsPerPeriod (150)
-    for (let i = 0; i < 8; i += 1) {
-      await engine.recordEngagement(idFor('u1'), {
-        roomId: 'roomB',
-        eventType: 'heart',
-        count: 25,
-        eventId: `eng_pop_${i}`,
-      });
-    }
-    const cappedRes = await engine.recordEngagement(idFor('u1'), {
+    const engRes = await engine.recordEngagement(idFor('u1'), {
       roomId: 'roomB',
       eventType: 'heart',
-      count: 10,
-      eventId: 'eng_pop_overcap',
+      count: 25,
+      eventId: 'eng_pop_isolated',
     });
-    assert.equal(cappedRes.capped, true);
-    assert.equal(cappedRes.awardedPopularityPoints, 0);
+    assert.equal(engRes.awardedPopularityPoints, 0);
 
     const popLb = await engine.getLeaderboard(idFor('u1'), {
       category: 'popularity',
       period: 'hourly',
     });
     assert.equal(popLb.entries.length, 1);
-    assert.equal(popLb.entries[0].engagementScore, 150);
-    // 100 * 1.5 * 1.25 = 188 + 150 engagement = 338
-    assert.equal(popLb.entries[0].score, 338);
-    assert.equal(popLb.entries[0].eventBonusScore, 38);
+    assert.equal(popLb.entries[0].uid, 'hostB');
+    assert.equal(popLb.entries[0].engagementScore, 0);
+    assert.equal(popLb.entries[0].beansEarned, 70);
+    assert.equal(popLb.entries[0].score, 70);
   });
 
   // 4. Popularity Rank never modifies or mixes wallet balances
@@ -344,7 +466,7 @@ async function runTests() {
     const weekly = getAuthoritativeManilaWindow('weekly', utcTs);
 
     assert.equal(hourly.timezone, 'Asia/Manila');
-    assert.equal(hourly.periodKey, '2026-11-29T07');
+    assert.equal(hourly.periodKey, '2026-11-29-07');
     assert.equal(hourly.endsAtMs - hourly.startsAtMs, 3_600_000);
 
     assert.equal(daily.periodKey, '2026-11-29');
@@ -586,39 +708,21 @@ async function runTests() {
     assert.equal(received.length, 1);
   });
 
-  // 19. Unique active viewer deduplication & host self-join exclusion
-  await run('Unique active viewer engagement credits host Popularity once per period and excludes host self-join', async () => {
+  // 19. Engagement events are isolated from Popularity Rank
+  await run('Unique viewer / engagement calls do not inflate Popularity Rank (Heat is tracked separately)', async () => {
     const { engine, idFor } = createHarness();
     const first = await engine.recordEngagement(idFor('u1'), {
       roomId: 'roomA',
       eventType: 'unique_viewer',
     });
-    assert.equal(first.awardedPopularityPoints, 5);
+    assert.equal(first.awardedPopularityPoints, 0);
     assert.equal(first.deduplicated, false);
-
-    // Repeat join in same hour period must be deduplicated cleanly
-    const repeat = await engine.recordEngagement(idFor('u1'), {
-      roomId: 'roomA',
-      eventType: 'unique_viewer',
-    });
-    assert.equal(repeat.awardedPopularityPoints, 0);
-    assert.equal(repeat.deduplicated, true);
-
-    // Host self-join must be excluded
-    const hostSelf = await engine.recordEngagement(idFor('hostA'), {
-      roomId: 'roomA',
-      eventType: 'unique_viewer',
-    });
-    assert.equal(hostSelf.awardedPopularityPoints, 0);
 
     const popLb = await engine.getLeaderboard(idFor('hostA'), {
       category: 'popularity',
       period: 'hourly',
     });
-    assert.equal(popLb.entries.length, 1);
-    assert.equal(popLb.entries[0].uid, 'hostA');
-    assert.equal(popLb.entries[0].uniqueViewers, 1);
-    assert.equal(popLb.entries[0].score, 5);
+    assert.equal(popLb.entries.length, 0);
   });
 
   // 20. Canceled, refunded, recharge, and wallet_transfer transactions are rejected
@@ -731,7 +835,334 @@ async function runTests() {
     assert.equal(popLb.entries.length, 0);
   });
 
-  console.log(`\nALL ${passed}/22 MULTI-CATEGORY RANKING TESTS PASSED`);
+  // 23. Atomic sendGiftAtomic updates wallets, Daily Task (with giver dedup), heat_score, and all 3 leaderboards
+  await run('sendGiftAtomic updates wallets, Daily Tasks (giver dedup), Room Heat, and all 3 leaderboards atomically', async () => {
+    const { env, economy, engine, idFor } = createHarness();
+    env.docs.set('wallets/u1', {
+      uid: 'u1',
+      diamondBalance: 500,
+      earningsDiamonds: 0,
+      totalRecharged: 500,
+      totalSpent: 0,
+    });
+    env.docs.set('wallets/hostA', {
+      uid: 'hostA',
+      diamondBalance: 0,
+      earningsDiamonds: 10,
+      totalRecharged: 0,
+      totalSpent: 0,
+    });
+    env.docs.set('liveRooms/roomA', {
+      id: 'roomA',
+      title: 'Manila Music Lounge',
+      hostUid: 'hostA',
+      hostName: 'Host Alpha',
+      hostAvatar: '/h1.png',
+      category: 'Music',
+      isActive: true,
+      diamondScore: 0,
+      heat_score: 0,
+      heartCount: 0,
+    });
+    env.docs.set('memberDirectory/u1', {
+      uid: 'u1',
+      username: 'kairo',
+      displayName: 'Kairo',
+      city: 'Manila',
+      country: 'Philippines',
+    });
+    env.docs.set('memberDirectory/hostA', {
+      uid: 'hostA',
+      username: 'host_a',
+      displayName: 'Host Alpha',
+      city: 'Makati',
+      country: 'Philippines',
+    });
+
+    // u1 sends gift_crown (700? No, gift_perfume: 300 diamonds -> 210 beans), then gift_rose (10 diamonds -> 7 beans)
+    const res1 = await economy.sendGiftAtomic(idFor('u1'), {
+      receiverUid: 'hostA',
+      giftId: 'gift_perfume',
+      quantity: 1,
+      roomId: 'roomA',
+    });
+    assert.equal(res1.transaction.diamondCost, 300);
+    assert.equal(res1.transaction.creatorShare, 210);
+    assert.equal(res1.isNewGiverToday, true);
+
+    const res2 = await economy.sendGiftAtomic(idFor('u1'), {
+      receiverUid: 'hostA',
+      giftId: 'gift_rose',
+      quantity: 1,
+      roomId: 'roomA',
+    });
+    assert.equal(res2.transaction.diamondCost, 10);
+    assert.equal(res2.transaction.creatorShare, 7);
+    assert.equal(res2.isNewGiverToday, false);
+
+    // Check wallets
+    const u1Wallet = env.docs.get('wallets/u1')!;
+    const hostWallet = env.docs.get('wallets/hostA')!;
+    assert.equal(u1Wallet.diamondBalance, 190);
+    assert.equal(u1Wallet.totalSpent, 310);
+    assert.equal(hostWallet.earningsDiamonds, 227); // 10 + 210 + 7
+
+    // Check room diamondScore and heat_score (+1 per diamond gifted)
+    const roomDoc = env.docs.get('liveRooms/roomA')!;
+    assert.equal(roomDoc.diamondScore, 310);
+    assert.equal(roomDoc.heat_score, 310);
+
+    // Check Manila daily_tasks/{YYYY-MM-DD} deduplicates unique gift-givers!
+    const dateKey = getAuthoritativeManilaWindow('daily', env.nowMs).periodKey;
+    const taskDoc = env.docs.get(`liveRooms/roomA/daily_tasks/${dateKey}`)!;
+    assert.equal(taskDoc.beans_received, 217);
+    assert.equal(taskDoc.unique_givers_count, 1);
+
+    // Check all 3 leaderboards updated atomically
+    const popLb = await engine.getLeaderboard(idFor('u1'), { category: 'popularity', period: 'daily' });
+    const richLb = await engine.getLeaderboard(idFor('u1'), { category: 'rich', period: 'daily' });
+    const roomLb = await engine.getLeaderboard(idFor('u1'), {
+      category: 'region_room',
+      period: 'daily',
+      roomId: 'roomA',
+      regionId: 'room',
+    });
+    assert.equal(popLb.entries[0].uid, 'hostA');
+    assert.equal(popLb.entries[0].score, 217);
+    assert.equal(richLb.entries[0].uid, 'u1');
+    assert.equal(richLb.entries[0].score, 310);
+    assert.equal(roomLb.entries[0].roomId, 'roomA');
+    assert.equal(roomLb.entries[0].score, 217);
+  });
+
+  // 24. Real-Time Heat Score engagement events & unique guest seat deduplication
+  await run('recordHeatEvent adds chat (+10 w/ cooldown), share (+20 w/ cooldown), and deduplicates guest_seat_join (+50)', async () => {
+    const { env, economy, idFor } = createHarness();
+    env.docs.set('liveRooms/roomA', {
+      id: 'roomA',
+      title: 'Manila Music Lounge',
+      hostUid: 'hostA',
+      hostName: 'Host Alpha',
+      isActive: true,
+      diamondScore: 0,
+      heat_score: 0,
+      heartCount: 0,
+    });
+
+    // Chat +10, immediate second chat blocked by 5s cooldown
+    const chat1 = await economy.recordHeatEvent(idFor('u1'), 'roomA', { eventType: 'chat' });
+    assert.equal(chat1.addedHeat, 10);
+    assert.equal(env.docs.get('liveRooms/roomA')!.heat_score, 10);
+    const chat2 = await economy.recordHeatEvent(idFor('u1'), 'roomA', { eventType: 'chat' });
+    assert.ok(chat2.cooldownRemainingMs > 0);
+    assert.equal(chat2.addedHeat, 0);
+
+    // Share +20, immediate repeat blocked by 10s cooldown
+    const share1 = await economy.recordHeatEvent(idFor('u1'), 'roomA', { eventType: 'share' });
+    assert.equal(share1.addedHeat, 20);
+    assert.equal(env.docs.get('liveRooms/roomA')!.heat_score, 30);
+    const share2 = await economy.recordHeatEvent(idFor('u1'), 'roomA', { eventType: 'share' });
+    assert.ok(share2.cooldownRemainingMs > 0);
+    assert.equal(share2.addedHeat, 0);
+
+    // Guest seat join (+50), repeat leave & rejoin in same Manila day deduplicated!
+    const guest1 = await economy.recordHeatEvent(idFor('u1'), 'roomA', { eventType: 'guest_seat_join' });
+    assert.equal(guest1.addedHeat, 50);
+    assert.equal(guest1.deduplicated, false);
+    assert.equal(env.docs.get('liveRooms/roomA')!.heat_score, 80);
+
+    const guestRejoin = await economy.recordHeatEvent(idFor('u1'), 'roomA', { eventType: 'guest_seat_join' });
+    assert.equal(guestRejoin.addedHeat, 0);
+    assert.equal(guestRejoin.deduplicated, true);
+
+    // Host self-join excluded; host approving u2 guestUid credits once
+    const hostSelf = await economy.recordHeatEvent(idFor('hostA'), 'roomA', { eventType: 'guest_seat_join' });
+    assert.equal(hostSelf.addedHeat, 0);
+
+    const hostApproveU2 = await economy.recordHeatEvent(idFor('hostA'), 'roomA', {
+      eventType: 'guest_seat_join',
+      guestUid: 'u2',
+    });
+    assert.equal(hostApproveU2.addedHeat, 50);
+    assert.equal(env.docs.get('liveRooms/roomA')!.heat_score, 130);
+
+    const dateKey = getAuthoritativeManilaWindow('daily', env.nowMs).periodKey;
+    const taskDoc = env.docs.get(`liveRooms/roomA/daily_tasks/${dateKey}`)!;
+    assert.equal(taskDoc.unique_guests_count, 2);
+  });
+
+  // 25. Room Hearts update Daily Tasks without modifying Heat Score and reset cleanly at Manila midnight
+  await run('recordRoomHearts increments daily heart_count cleanly without modifying heat_score and rolls over at Manila midnight', async () => {
+    const beforeMidnightUtc = Date.UTC(2026, 10, 28, 15, 55, 0); // 2026-11-28 23:55 PHT
+    const { env, economy, idFor } = createHarness(beforeMidnightUtc);
+    env.docs.set('liveRooms/roomA', {
+      id: 'roomA',
+      title: 'Manila Music Lounge',
+      hostUid: 'hostA',
+      hostName: 'Host Alpha',
+      isActive: true,
+      diamondScore: 0,
+      heat_score: 100,
+      heartCount: 0,
+    });
+
+    await economy.recordRoomHearts(idFor('u1'), 'roomA', { count: 25 });
+    const day1Key = getAuthoritativeManilaWindow('daily', env.nowMs).periodKey;
+    assert.equal(day1Key, '2026-11-28');
+    assert.equal(env.docs.get(`liveRooms/roomA/daily_tasks/${day1Key}`)!.heart_count, 25);
+    assert.equal(env.docs.get('liveRooms/roomA')!.heat_score, 100); // unchanged!
+
+    // Advance past Manila midnight -> 2026-11-29 00:05 PHT
+    env.nowMs = Date.UTC(2026, 10, 28, 16, 5, 0);
+    const day2State = await economy.getRoomDailyTaskState(idFor('u1'), 'roomA');
+    assert.equal(day2State.dateKey, '2026-11-29');
+    assert.equal(day2State.heartCount, 0);
+    // Yesterday's document stays intact (zero-downtime bucket)
+    assert.equal(env.docs.get('liveRooms/roomA/daily_tasks/2026-11-28')!.heart_count, 25);
+  });
+
+  // 26. Separate Room Rewards (Host only >=50★) and Participant Rewards (Contributor once >=30★)
+  await run('claimRoomDailyTaskReward separates Room Rewards (host >= 50★) and Participant Rewards (contributor once >= 30★)', async () => {
+    const { env, economy, idFor } = createHarness();
+    const dateKey = getAuthoritativeManilaWindow('daily', env.nowMs).periodKey;
+    env.docs.set('liveRooms/roomA', {
+      id: 'roomA',
+      hostUid: 'hostA',
+      hostName: 'Host Alpha',
+      isActive: true,
+    });
+    env.docs.set('wallets/hostA', {
+      uid: 'hostA',
+      diamondBalance: 10,
+      earningsDiamonds: 0,
+      totalRecharged: 0,
+      totalSpent: 0,
+    });
+    env.docs.set('wallets/u1', {
+      uid: 'u1',
+      diamondBalance: 20,
+      earningsDiamonds: 0,
+      totalRecharged: 0,
+      totalSpent: 0,
+    });
+    env.docs.set(`liveRooms/roomA/daily_tasks/${dateKey}`, {
+      roomId: 'roomA',
+      dateKey,
+      hostUid: 'hostA',
+      beans_received: 120, // 15★
+      unique_givers_count: 3, // 15★
+      unique_guests_count: 2, // 10★
+      heart_count: 30, // 10★ -> total 50★
+      hostRewardClaimed: false,
+      participantClaimsCount: 0,
+    });
+    env.docs.set(`liveRooms/roomA/daily_tasks/${dateKey}/givers/u1`, {
+      uid: 'u1',
+      dateKey,
+      createdAtIso: new Date(env.nowMs).toISOString(),
+    });
+
+    // Viewer cannot claim Room Reward
+    await assert.rejects(
+      () => economy.claimRoomDailyTaskReward(idFor('u1'), 'roomA', { rewardType: 'room' }),
+      /Only the room host/i
+    );
+    // Host cannot claim Participant Reward
+    await assert.rejects(
+      () => economy.claimRoomDailyTaskReward(idFor('hostA'), 'roomA', { rewardType: 'participant' }),
+      /Host Room Reward instead of Participant Reward/i
+    );
+    // Non-contributor viewer u2 cannot claim Participant Reward
+    await assert.rejects(
+      () => economy.claimRoomDailyTaskReward(idFor('u2'), 'roomA', { rewardType: 'participant' }),
+      /Send a gift or take a guest seat/i
+    );
+
+    // Host claims Room Reward (+25 💎), repeat blocked
+    const hostClaim = await economy.claimRoomDailyTaskReward(idFor('hostA'), 'roomA', {
+      rewardType: 'room',
+    });
+    assert.equal(hostClaim.rewardDiamonds, ROOM_REWARD_DIAMONDS);
+    assert.equal(env.docs.get('wallets/hostA')!.diamondBalance, 10 + ROOM_REWARD_DIAMONDS);
+    await assert.rejects(
+      () => economy.claimRoomDailyTaskReward(idFor('hostA'), 'roomA', { rewardType: 'room' }),
+      /already been claimed/i
+    );
+
+    // Eligible contributor u1 claims Participant Reward (+15 💎), repeat blocked
+    const partClaim = await economy.claimRoomDailyTaskReward(idFor('u1'), 'roomA', {
+      rewardType: 'participant',
+    });
+    assert.equal(partClaim.rewardDiamonds, PARTICIPANT_REWARD_DIAMONDS);
+    assert.equal(env.docs.get('wallets/u1')!.diamondBalance, 20 + PARTICIPANT_REWARD_DIAMONDS);
+    await assert.rejects(
+      () => economy.claimRoomDailyTaskReward(idFor('u1'), 'roomA', { rewardType: 'participant' }),
+      /already claimed/i
+    );
+  });
+
+  // 27. Historical snapshot archives exact Top 3 winners
+  await run('Historical Ranking snapshot archives top 3 winners cleanly on period rollover', async () => {
+    const startTs = Date.UTC(2026, 10, 28, 10, 50, 0);
+    const { env, engine, membersByUid, idFor, seedGiftTx } = createHarness(startTs);
+    membersByUid.set('u5', {
+      uid: 'u5',
+      username: 'unranked',
+      displayName: 'UnrankedUser',
+      bigoId: '1005',
+      familyRole: 'Member',
+      isMuted: false,
+      isAdmin: false,
+    });
+    seedGiftTx({ id: 'tx_top1', senderUid: 'u1', receiverUid: 'hostA', roomId: 'roomA', diamondCost: 500 });
+    seedGiftTx({ id: 'tx_top2', senderUid: 'u2', receiverUid: 'hostA', roomId: 'roomA', diamondCost: 400 });
+    seedGiftTx({ id: 'tx_top3', senderUid: 'u3', receiverUid: 'hostA', roomId: 'roomA', diamondCost: 300 });
+    seedGiftTx({ id: 'tx_top4', senderUid: 'u4', receiverUid: 'hostA', roomId: 'roomA', diamondCost: 200 });
+    seedGiftTx({ id: 'tx_top5', senderUid: 'u5', receiverUid: 'hostA', roomId: 'roomA', diamondCost: 100 });
+    for (const [id, uid] of [
+      ['tx_top1', 'u1'],
+      ['tx_top2', 'u2'],
+      ['tx_top3', 'u3'],
+      ['tx_top4', 'u4'],
+      ['tx_top5', 'u5'],
+    ]) {
+      await engine.recordVerifiedGift(idFor(uid), { txId: id });
+    }
+
+    env.nowMs = Date.UTC(2026, 10, 28, 11, 5, 0);
+    await engine.finalizeExpiredPeriods();
+    const hist = await engine.getHistory(idFor('u1'), { category: 'rich', period: 'hourly' });
+    assert.equal(hist.snapshots.length, 1);
+    assert.equal(hist.snapshots[0].winners.length, 3);
+    assert.deepEqual(
+      hist.snapshots[0].winners.map((w) => w.uid),
+      ['u1', 'u2', 'u3']
+    );
+  });
+
+  // 28. Region/Room dynamic gap calculator resolves viewer room rank and Top 1 / Top 100 gaps accurately
+  await run('Region Room gap calculator resolves active room rank for viewers and exact Top 1 / Top 100 gaps', async () => {
+    const { engine, idFor, seedGiftTx } = createHarness();
+    seedGiftTx({ id: 'tx_gap1', senderUid: 'u1', receiverUid: 'hostA', roomId: 'roomA', diamondCost: 200, creatorShare: 140 });
+    seedGiftTx({ id: 'tx_gap2', senderUid: 'u2', receiverUid: 'hostB', roomId: 'roomB', diamondCost: 500, creatorShare: 350 });
+    await engine.recordVerifiedGift(idFor('u1'), { txId: 'tx_gap1' });
+    await engine.recordVerifiedGift(idFor('u2'), { txId: 'tx_gap2' });
+
+    const phAll = await engine.getLeaderboard(idFor('u1'), {
+      category: 'region_room',
+      period: 'daily',
+      roomId: 'roomA',
+      regionId: 'ph_all',
+    });
+    assert.equal(phAll.currentUser.entry?.uid, 'roomA');
+    assert.equal(phAll.currentUser.rank, 2);
+    assert.equal(phAll.currentUser.score, 140);
+    // Top 1 is roomB at 350 Beans -> needs 350 - 140 + 1 = 211 Beans to overtake #1
+    assert.equal(phAll.currentUser.pointsToTopOne, 211);
+    assert.equal(phAll.currentUser.pointsToTopHundred, 0);
+  });
+
+  console.log(`\nALL ${passed}/28 RANKING, DAILY TASK & HEAT SCORE TESTS PASSED`);
 }
 
 runTests().catch((err) => {

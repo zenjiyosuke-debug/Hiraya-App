@@ -1,11 +1,13 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
   Crown,
   Flame,
+  Gem,
   Gift,
   Heart,
+  Loader2,
   Sparkles,
   Star,
   Trophy,
@@ -17,9 +19,20 @@ import type {
   LiveRoom,
   LiveRoomSeat,
   MemberDirectoryProfile,
+  RoomDailyTaskDoc,
+  RoomHeatListEntry,
   UserAccount,
 } from '../../../types/community';
-import { computeRoomTaskStats } from '../../../utils/missionTracking';
+import {
+  computeRoomTaskStats,
+  getManilaDailyResetCountdown,
+  getManilaWeekdayIndex,
+} from '../../../utils/missionTracking';
+import {
+  claimRoomDailyTaskReward,
+  fetchLiveHeatList,
+  fetchRoomDailyTaskState,
+} from '../../../services/hirayaEconomyService';
 import { BeanIcon } from './BeanBadge';
 
 export type TasksShowdownTab = 'showdown' | 'daily_task' | 'heat_list';
@@ -33,6 +46,7 @@ interface LiveTasksShowdownSheetProps {
   seats: LiveRoomSeat[];
   giftTransactions: GiftTransaction[];
   heartCount: number;
+  dailyTaskDoc?: RoomDailyTaskDoc | null;
   myAccount: UserAccount;
   isSeatedGuest: boolean;
   isHost: boolean;
@@ -45,16 +59,6 @@ interface LiveTasksShowdownSheetProps {
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
-function getDailyResetCountdown(nowMs: number): string {
-  const nextMidnight = new Date(nowMs);
-  nextMidnight.setHours(24, 0, 0, 0);
-  const diff = Math.max(0, Math.floor((nextMidnight.getTime() - nowMs) / 1000));
-  const hh = Math.floor(diff / 3600);
-  const mm = Math.floor((diff % 3600) / 60);
-  const ss = diff % 60;
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
-}
-
 const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetContent({
   initialTab = 'daily_task',
   room,
@@ -63,6 +67,8 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
   seats,
   giftTransactions,
   heartCount,
+  dailyTaskDoc = null,
+  myAccount,
   isSeatedGuest,
   isHost,
   onClose,
@@ -72,20 +78,90 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
   onTapUserProfile,
 }: Omit<LiveTasksShowdownSheetProps, 'open'>) {
   const [activeTab, setActiveTab] = useState<TasksShowdownTab>(initialTab);
-  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(() => {
-    const jsDay = new Date().getDay();
-    return jsDay === 0 ? 6 : jsDay - 1;
-  });
+  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(() =>
+    getManilaWeekdayIndex()
+  );
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [serverTaskDoc, setServerTaskDoc] = useState<RoomDailyTaskDoc | null>(null);
+  const [serverHeatRooms, setServerHeatRooms] = useState<RoomHeatListEntry[]>([]);
+  const [claimingReward, setClaimingReward] = useState<'room' | 'participant' | null>(null);
+  const [rewardFeedback, setRewardFeedback] = useState<string | null>(null);
+  const [rewardError, setRewardError] = useState<string | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    void fetchRoomDailyTaskState(room.id)
+      .then((docState) => {
+        if (!cancelled) {
+          setServerTaskDoc(docState);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [room.id]);
+
+  useEffect(() => {
+    if (activeTab !== 'heat_list') return;
+    let cancelled = false;
+    void fetchLiveHeatList(50)
+      .then((list) => {
+        if (!cancelled) {
+          setServerHeatRooms(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, room.id]);
+
+  const effectiveDailyTask = useMemo<RoomDailyTaskDoc | null>(() => {
+    if (!dailyTaskDoc && !serverTaskDoc) return null;
+    if (!dailyTaskDoc) return serverTaskDoc;
+    if (!serverTaskDoc || serverTaskDoc.dateKey !== dailyTaskDoc.dateKey) {
+      return dailyTaskDoc;
+    }
+    return {
+      ...serverTaskDoc,
+      ...dailyTaskDoc,
+      beansReceived: Math.max(dailyTaskDoc.beansReceived, serverTaskDoc.beansReceived),
+      uniqueGiversCount: Math.max(
+        dailyTaskDoc.uniqueGiversCount,
+        serverTaskDoc.uniqueGiversCount
+      ),
+      uniqueGuestsCount: Math.max(
+        dailyTaskDoc.uniqueGuestsCount,
+        serverTaskDoc.uniqueGuestsCount
+      ),
+      heartCount: Math.max(dailyTaskDoc.heartCount, serverTaskDoc.heartCount),
+      hostRewardClaimed: Boolean(
+        dailyTaskDoc.hostRewardClaimed || serverTaskDoc.hostRewardClaimed
+      ),
+      viewerIsEligibleParticipant: Boolean(
+        dailyTaskDoc.viewerIsEligibleParticipant ||
+          serverTaskDoc.viewerIsEligibleParticipant
+      ),
+      participantRewardClaimedByViewer: Boolean(
+        dailyTaskDoc.participantRewardClaimedByViewer ||
+          serverTaskDoc.participantRewardClaimedByViewer
+      ),
+    };
+  }, [dailyTaskDoc, serverTaskDoc]);
+
   const roomStats = useMemo(
-    () => computeRoomTaskStats(room, giftTransactions, seats.length, heartCount),
-    [room, giftTransactions, seats.length, heartCount]
+    () =>
+      computeRoomTaskStats(room, giftTransactions, seats.length, heartCount, {
+        dailyTaskDoc: effectiveDailyTask,
+        nowMs,
+      }),
+    [room, giftTransactions, seats.length, heartCount, effectiveDailyTask, nowMs]
   );
 
   const memberByUid = useMemo(() => {
@@ -94,38 +170,145 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
     return map;
   }, [members]);
 
-  // Real-time room heat leaderboard
+  const handleClaimReward = useCallback(
+    async (rewardType: 'room' | 'participant') => {
+      if (claimingReward) return;
+      setClaimingReward(rewardType);
+      setRewardFeedback(null);
+      setRewardError(null);
+      try {
+        const res = await claimRoomDailyTaskReward(room.id, rewardType);
+        setServerTaskDoc((prev) =>
+          prev
+            ? {
+                ...prev,
+                hostRewardClaimed:
+                  rewardType === 'room' ? true : prev.hostRewardClaimed,
+                participantRewardClaimedByViewer:
+                  rewardType === 'participant'
+                    ? true
+                    : prev.participantRewardClaimedByViewer,
+              }
+            : prev
+        );
+        void fetchRoomDailyTaskState(room.id)
+          .then((fresh) => {
+            if (fresh) setServerTaskDoc(fresh);
+          })
+          .catch(() => {});
+        setRewardFeedback(
+          rewardType === 'room'
+            ? `Room Reward claimed! +${res.rewardDiamonds} 💎 added to host wallet.`
+            : `Participant Reward claimed! +${res.rewardDiamonds} 💎 added to your wallet.`
+        );
+      } catch (err) {
+        setRewardError(
+          err instanceof Error ? err.message : 'Unable to claim daily task reward.'
+        );
+      } finally {
+        setClaimingReward(null);
+      }
+    },
+    [claimingReward, room.id]
+  );
+
+  // Real-time Heat List ranked strictly by server-authoritative active heat_score descending
   const heatRankedRooms = useMemo(() => {
+    const serverById = new Map<string, RoomHeatListEntry>();
+    for (const entry of serverHeatRooms) {
+      serverById.set(entry.id, entry);
+    }
+
     const activePool = rooms.filter((r) => r.isActive);
     const pool = activePool.some((r) => r.id === room.id)
       ? activePool
       : [room, ...activePool];
-    return pool
-      .map((r) => {
-        const hostM = memberByUid.get(r.hostUid);
-        const heatScore =
-          Math.max(0, Math.round((r.diamondScore ?? 0) * 1.2)) +
-          Math.max(0, r.heartCount ?? 0) * 5 +
-          Math.max(0, r.peakViewers ?? 0) * 12;
-        return {
-          id: r.id,
-          hostUid: r.hostUid,
-          hostName: hostM?.displayName || r.hostName,
-          avatar:
-            hostM?.profilePicture || r.hostAvatar || r.coverUrl || '/hiraya-emblem.svg',
-          title: r.title || r.category || 'Live Room',
-          heat: heatScore,
-          isCurrentRoom: r.id === room.id,
-        };
-      })
-      .sort((a, b) => b.heat - a.heat);
-  }, [rooms, room, memberByUid]);
+
+    const merged = pool.map((r) => {
+      const hostM = memberByUid.get(r.hostUid);
+      const serverItem = serverById.get(r.id);
+      const localHeat = Math.max(0, Math.round(r.heatScore ?? 0));
+      const serverHeat = Math.max(0, Math.round(serverItem?.heatScore ?? 0));
+      const heatScore = Math.max(localHeat, serverHeat);
+      return {
+        id: r.id,
+        hostUid: r.hostUid,
+        hostName: hostM?.displayName || serverItem?.hostName || r.hostName,
+        avatar:
+          hostM?.profilePicture ||
+          serverItem?.avatar ||
+          r.hostAvatar ||
+          r.coverUrl ||
+          '/hiraya-emblem.svg',
+        title: r.title || serverItem?.title || r.category || 'Live Room',
+        heat: heatScore,
+        diamondScore: Math.max(
+          0,
+          Math.round(r.diamondScore ?? serverItem?.diamondScore ?? 0)
+        ),
+        isCurrentRoom: r.id === room.id,
+      };
+    });
+
+    for (const serverItem of serverHeatRooms) {
+      if (merged.some((item) => item.id === serverItem.id)) continue;
+      const hostM = memberByUid.get(serverItem.hostUid);
+      merged.push({
+        id: serverItem.id,
+        hostUid: serverItem.hostUid,
+        hostName: hostM?.displayName || serverItem.hostName,
+        avatar:
+          hostM?.profilePicture || serverItem.avatar || '/hiraya-emblem.svg',
+        title: serverItem.title || 'Live Room',
+        heat: Math.max(0, Math.round(serverItem.heatScore ?? 0)),
+        diamondScore: Math.max(0, Math.round(serverItem.diamondScore ?? 0)),
+        isCurrentRoom: serverItem.id === room.id,
+      });
+    }
+
+    return merged.sort(
+      (a, b) => b.heat - a.heat || b.diamondScore - a.diamondScore
+    );
+  }, [rooms, room, memberByUid, serverHeatRooms]);
 
   const myRoomHeatIndex = heatRankedRooms.findIndex((r) => r.isCurrentRoom);
   const myRoomHeat = myRoomHeatIndex >= 0 ? heatRankedRooms[myRoomHeatIndex] : null;
   const heatTopThree = heatRankedRooms.slice(0, 3);
   const heatRest = heatRankedRooms.slice(3, 20);
   const milestones = [10, 20, 30, 40, 50];
+
+  const isEligibleParticipant = useMemo(() => {
+    if (isHost) return false;
+    if (effectiveDailyTask?.viewerIsEligibleParticipant) return true;
+    if (isSeatedGuest) return true;
+    const todayKey = roomStats.dateKey;
+    return giftTransactions.some((tx) => {
+      if (tx.roomId !== room.id || tx.senderUid !== myAccount.uid) return false;
+      const txMs = Date.parse(tx.createdAtIso);
+      if (!Number.isFinite(txMs)) return true;
+      const d = new Date(txMs + 8 * 60 * 60 * 1000);
+      const txDateKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(
+        2,
+        '0'
+      )}-${String(d.getUTCDate()).padStart(2, '0')}`;
+      return txDateKey === todayKey;
+    });
+  }, [
+    isHost,
+    effectiveDailyTask?.viewerIsEligibleParticipant,
+    isSeatedGuest,
+    roomStats.dateKey,
+    giftTransactions,
+    room.id,
+    myAccount.uid,
+  ]);
+
+  const roomRewardClaimed = Boolean(effectiveDailyTask?.hostRewardClaimed);
+  const participantRewardClaimed = Boolean(
+    effectiveDailyTask?.participantRewardClaimedByViewer
+  );
+  const roomRewardUnlocked = roomStats.cappedPoints >= 50;
+  const participantRewardUnlocked = roomStats.cappedPoints >= 30;
 
   return (
     <div
@@ -345,11 +528,11 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                       Room Likes (+10★)
                     </p>
                     <p className="text-[10.5px] text-slate-500 tabular-nums">
-                      {Math.min(30, heartCount)} / 30 Hearts sent
+                      {Math.min(30, roomStats.heartCount)} / 30 Hearts sent
                     </p>
                   </div>
                 </div>
-                {heartCount >= 30 ? (
+                {roomStats.heartCount >= 30 ? (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
                     <CheckCircle2 size={12} /> Done
                   </span>
@@ -377,7 +560,7 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                 </span>
                 <span className="inline-flex items-center gap-1 text-[#6D28D9] font-bold tabular-nums">
                   <Clock size={11} />
-                  Daily reset: {getDailyResetCountdown(nowMs)}
+                  Manila reset: {getManilaDailyResetCountdown(nowMs)}
                 </span>
               </div>
 
@@ -401,28 +584,101 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                 })}
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-2xl border border-[#DDD6FE] bg-[#FAF8FE] p-2.5 space-y-1">
-                  <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#6D28D9]">
-                    Room Rewards ({WEEKDAYS[selectedDayIdx]})
-                  </p>
-                  <p className="text-xs font-bold text-[#1E103C]">
-                    ✨ Purple Room Spotlight
-                  </p>
-                  <p className="text-[10px] text-slate-500">
-                    +50% Discovery Boost on Live Feed
-                  </p>
+              {(rewardFeedback || rewardError) && (
+                <div
+                  className={`rounded-xl px-3 py-2 text-[11px] font-semibold border ${
+                    rewardError
+                      ? 'bg-rose-50 border-rose-200 text-rose-700'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  }`}
+                >
+                  {rewardError || rewardFeedback}
                 </div>
-                <div className="rounded-2xl border border-[#DDD6FE] bg-[#F5F2FA] p-2.5 space-y-1">
-                  <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#7C3AED]">
-                    Participant Rewards
-                  </p>
-                  <p className="text-xs font-bold text-[#1E103C]">
-                    👑 Hiraya Wings Frame
-                  </p>
-                  <p className="text-[10px] text-slate-500">
-                    Unlocked after 30 room stars
-                  </p>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-2xl border border-[#DDD6FE] bg-[#FAF8FE] p-2.5 flex flex-col justify-between gap-2">
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#6D28D9]">
+                      Room Rewards ({WEEKDAYS[selectedDayIdx]})
+                    </p>
+                    <p className="text-xs font-bold text-[#1E103C] flex items-center gap-1">
+                      <Gem size={12} className="text-[#7C3AED] shrink-0" />
+                      <span>+25 Diamonds (Host)</span>
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      Unlocked at 50★ + Purple Spotlight
+                    </p>
+                  </div>
+                  {roomRewardClaimed ? (
+                    <span className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                      <CheckCircle2 size={11} /> Claimed ✓
+                    </span>
+                  ) : !isHost ? (
+                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-white border border-[#EDE9FE] text-slate-500 text-[10px] font-bold">
+                      Host Only
+                    </span>
+                  ) : roomRewardUnlocked ? (
+                    <button
+                      type="button"
+                      disabled={claimingReward !== null}
+                      onClick={() => void handleClaimReward('room')}
+                      className="w-full h-7 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-[10.5px] font-extrabold cursor-pointer flex items-center justify-center gap-1 disabled:opacity-60"
+                    >
+                      {claimingReward === 'room' && (
+                        <Loader2 size={11} className="animate-spin" />
+                      )}
+                      <span>Claim +25 💎</span>
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-white border border-[#EDE9FE] text-[#6D28D9] text-[10px] font-bold">
+                      Requires 50★ ({roomStats.cappedPoints}/50)
+                    </span>
+                  )}
+                </div>
+
+                <div className="rounded-2xl border border-[#DDD6FE] bg-[#F5F2FA] p-2.5 flex flex-col justify-between gap-2">
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#7C3AED]">
+                      Participant Rewards
+                    </p>
+                    <p className="text-xs font-bold text-[#1E103C] flex items-center gap-1">
+                      <Gem size={12} className="text-[#7C3AED] shrink-0" />
+                      <span>+15 Diamonds (Once)</span>
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      Unlocked at 30★ for gifters &amp; seated guests
+                    </p>
+                  </div>
+                  {participantRewardClaimed ? (
+                    <span className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                      <CheckCircle2 size={11} /> Claimed ✓
+                    </span>
+                  ) : isHost ? (
+                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-white border border-[#EDE9FE] text-slate-500 text-[10px] font-bold">
+                      Contributors Only
+                    </span>
+                  ) : !participantRewardUnlocked ? (
+                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-white border border-[#EDE9FE] text-[#6D28D9] text-[10px] font-bold">
+                      Requires 30★ ({roomStats.cappedPoints}/30)
+                    </span>
+                  ) : isEligibleParticipant ? (
+                    <button
+                      type="button"
+                      disabled={claimingReward !== null}
+                      onClick={() => void handleClaimReward('participant')}
+                      className="w-full h-7 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-[10.5px] font-extrabold cursor-pointer flex items-center justify-center gap-1 disabled:opacity-60"
+                    >
+                      {claimingReward === 'participant' && (
+                        <Loader2 size={11} className="animate-spin" />
+                      )}
+                      <span>Claim +15 💎</span>
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center justify-center px-2 py-1 rounded-full bg-white border border-[#EDE9FE] text-slate-500 text-[9.5px] font-bold text-center">
+                      Join seat or send gift to qualify
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

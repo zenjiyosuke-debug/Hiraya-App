@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { AccessToken } from 'livekit-server-sdk';
+import { isUserKickedInMemory } from './roomState.ts';
 
 const BOOTSTRAPPED_ADMIN_EMAIL = 'markanthonydelmundo20@gmail.com';
 const FIREBASE_CERTS_URL =
@@ -783,6 +784,66 @@ export async function runFirestoreCollectionQuery(
   return out;
 }
 
+export async function checkFirestoreRoomKickRecord(
+  roomId: string,
+  targetUid: string,
+  hostUid: string,
+  adminIds: string[],
+  bearerToken: string
+): Promise<boolean> {
+  if (!roomId || !targetUid || targetUid === hostUid) return false;
+  const { projectId } = getFirebaseServerConfig();
+  if (!projectId) return false;
+  const parentName = getFirestoreDocName(`liveRooms/${roomId}`);
+  const url = `https://firestore.googleapis.com/v1/${parentName}:runQuery`;
+
+  const structuredQuery = {
+    from: [{ collectionId: 'messages' }],
+    where: {
+      fieldFilter: {
+        field: { fieldPath: 'type' },
+        op: 'EQUAL',
+        value: { stringValue: 'system' },
+      },
+    },
+    limit: 60,
+  };
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${bearerToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ structuredQuery }),
+    });
+    if (!res.ok) return false;
+    const rows = (await res.json()) as Array<{
+      document?: { fields?: Record<string, unknown> };
+    }>;
+    if (!Array.isArray(rows)) return false;
+
+    const kickExact = `[[HIRAYA_KICK]]${targetUid}`;
+    const kickPrefix = `${kickExact}|`;
+    const moderatorUids = new Set<string>([hostUid, ...adminIds]);
+
+    for (const row of rows) {
+      const fields = row.document?.fields;
+      if (!fields) continue;
+      const text = String(firestoreValueToJs(fields.text) || '');
+      const senderUid = String(firestoreValueToJs(fields.senderUid) || '');
+      if (!moderatorUids.has(senderUid)) continue;
+      if (text === kickExact || text.startsWith(kickPrefix)) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export interface AuthorizedMemberProfile {
   uid: string;
   username: string;
@@ -1000,9 +1061,35 @@ export async function createLiveKitRoomToken(
   }
 
   const hostUid = String(room.hostUid || '');
+  const adminIds = Array.isArray(room.adminIds)
+    ? room.adminIds.filter((id): id is string => typeof id === 'string')
+    : [];
+  const kickedUids = Array.isArray(room.kickedUids)
+    ? room.kickedUids.filter((id): id is string => typeof id === 'string')
+    : [];
   const roomType = String(room.roomType || 'camera');
   const isRestricted = Boolean(room.isRestricted);
   const isPrivileged = member.isAdmin || hostUid === member.uid;
+
+  if (member.uid !== hostUid) {
+    const isKickedFast =
+      isUserKickedInMemory(roomId, member.uid) || kickedUids.includes(member.uid);
+    const isKickedInMessages =
+      isKickedFast ||
+      (await checkFirestoreRoomKickRecord(
+        roomId,
+        member.uid,
+        hostUid,
+        adminIds,
+        identity.rawToken
+      ));
+    if (isKickedInMessages) {
+      throw new HttpError(
+        403,
+        'You were removed from this live room and cannot rejoin until the host starts a new live.'
+      );
+    }
+  }
 
   if (isRestricted && !isPrivileged) {
     throw new HttpError(

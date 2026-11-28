@@ -234,7 +234,7 @@ export function computeRoomTaskStats(
     ? Math.max(persistedToday.uniqueGuestsCount, Math.max(0, fallbackGuestCount))
     : Math.max(0, fallbackGuestCount);
   const effectiveHearts = persistedToday
-    ? Math.max(persistedToday.heartCount, Math.max(0, heartCount))
+    ? Math.max(0, persistedToday.heartCount)
     : Math.max(0, heartCount);
 
   const starPoints =

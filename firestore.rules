@@ -1096,7 +1096,7 @@ service cloud.firestore {
           'id', 'title', 'roomType', 'hostUid', 'hostName',
           'hostAvatar', 'hostBigoId', 'maxSeats', 'lockedSeats', 'accessMode',
           'isRestricted', 'isActive', 'coverUrl', 'category', 'activeEventTitle',
-          'setupConfig', 'pkBattleId', 'diamondScore', 'heartCount', 'peakViewers',
+          'setupConfig', 'pkBattleId', 'diamondScore', 'heat_score', 'heartCount', 'peakViewers',
           'adminIds', 'hostNetworkStatus', 'youtubeVideo',
           'createdAt', 'updatedAt'
         ])
@@ -1118,6 +1118,7 @@ service cloud.firestore {
         && (!('setupConfig' in data) || data.setupConfig == null || isValidLiveRoomSetupConfig(data.setupConfig))
         && (!('pkBattleId' in data) || (data.pkBattleId is string && data.pkBattleId.size() <= 128))
         && (!('diamondScore' in data) || (data.diamondScore is int && data.diamondScore >= 0))
+        && (!('heat_score' in data) || (data.heat_score is int && data.heat_score >= 0))
         && (!('heartCount' in data) || (data.heartCount is int && data.heartCount >= 0))
         && (!('peakViewers' in data) || (data.peakViewers is int && data.peakViewers >= 0 && data.peakViewers <= 50000))
         && (!('adminIds' in data) || (data.adminIds is list && data.adminIds.size() <= 20 && (data.adminIds.size() == 0 || isValidId(data.adminIds[0]))))
@@ -1209,6 +1210,9 @@ service cloud.firestore {
         && isValidLiveRoom(incoming(), roomId)
         && incoming().hostUid == request.auth.uid
         && incoming().isActive == true
+        && (!('diamondScore' in incoming()) || incoming().diamondScore == 0)
+        && (!('heat_score' in incoming()) || incoming().heat_score == 0)
+        && (!('heartCount' in incoming()) || incoming().heartCount == 0)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(roomId)
@@ -1216,11 +1220,14 @@ service cloud.firestore {
         && incoming().hostUid == existing().hostUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && incoming().get('heat_score', 0) == existing().get('heat_score', 0)
+        && incoming().get('diamondScore', 0) == existing().get('diamondScore', 0)
+        && incoming().get('heartCount', 0) == existing().get('heartCount', 0)
         && (
           (
             isApprovedMember()
             && existing().hostUid == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'maxSeats', 'lockedSeats', 'accessMode', 'isActive', 'isRestricted', 'coverUrl', 'category', 'activeEventTitle', 'setupConfig', 'pkBattleId', 'diamondScore', 'heartCount', 'peakViewers', 'adminIds', 'hostNetworkStatus', 'youtubeVideo', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'maxSeats', 'lockedSeats', 'accessMode', 'isActive', 'isRestricted', 'coverUrl', 'category', 'activeEventTitle', 'setupConfig', 'pkBattleId', 'peakViewers', 'adminIds', 'hostNetworkStatus', 'youtubeVideo', 'updatedAt'])
           )
           || (
             isApprovedMember()
@@ -1230,17 +1237,6 @@ service cloud.firestore {
           || (
             isAdmin()
             && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'isRestricted', 'updatedAt'])
-          )
-          || (
-            isApprovedMember()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['diamondScore', 'updatedAt'])
-            && incoming().diamondScore >= existing().get('diamondScore', 0)
-          )
-          || (
-            isApprovedMember()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['heartCount', 'updatedAt'])
-            && incoming().heartCount > existing().get('heartCount', 0)
-            && incoming().heartCount <= existing().get('heartCount', 0) + 250
           )
           || (
             isApprovedMember()
@@ -1354,6 +1350,32 @@ service cloud.firestore {
             || (exists(/databases/$(database)/documents/liveRooms/$(roomId)) && isRoomHostOrRoomAdmin(roomId))
           );
       }
+
+      match /daily_tasks/{dateKey} {
+        allow get: if isValidId(roomId)
+          && isValidId(dateKey)
+          && (isApprovedMember() || isAdmin());
+        allow list: if isValidId(roomId) && (isApprovedMember() || isAdmin());
+        allow create, update, delete: if false;
+
+        match /givers/{uid} {
+          allow get: if isValidId(roomId) && isValidId(dateKey) && isValidId(uid) && isAdmin();
+          allow list: if isValidId(roomId) && isValidId(dateKey) && isAdmin();
+          allow create, update, delete: if false;
+        }
+
+        match /guests/{uid} {
+          allow get: if isValidId(roomId) && isValidId(dateKey) && isValidId(uid) && isAdmin();
+          allow list: if isValidId(roomId) && isValidId(dateKey) && isAdmin();
+          allow create, update, delete: if false;
+        }
+
+        match /claims/{claimId} {
+          allow get: if isValidId(roomId) && isValidId(dateKey) && isValidId(claimId) && isAdmin();
+          allow list: if isValidId(roomId) && isValidId(dateKey) && isAdmin();
+          allow create, update, delete: if false;
+        }
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -1389,120 +1411,33 @@ service cloud.firestore {
     }
 
     match /wallets/{uid} {
-      allow get: if isValidId(uid) && (isOwner(uid) || isApprovedMember() || isAdmin());
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
       allow list: if isAdmin();
       allow create: if isValidId(uid)
         && isValidWallet(incoming(), uid)
-        && (
-          isAdmin()
-          || (
-            isOwner(uid)
-            && incoming().diamondBalance == 0
-            && incoming().earningsDiamonds == 0
-            && incoming().totalRecharged == 0
-            && incoming().totalSpent == 0
-          )
-          || (
-            isApprovedMember()
-            && incoming().diamondBalance == 0
-            && incoming().totalRecharged == 0
-            && incoming().totalSpent == 0
-            && incoming().earningsDiamonds > 0
-            && incoming().earningsDiamonds <= 50000
-            && ('lastTxId' in incoming())
-            && existsAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId))
-            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.senderUid == request.auth.uid
-            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.receiverUid == uid
-            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.creatorShare == incoming().earningsDiamonds
-          )
-        );
-      allow update: if isValidId(uid)
-        && isValidWallet(incoming(), uid)
-        && (
-          isAdmin()
-          || (
-            // Authenticated user spending their own diamonds ONLY with matching giftTransactions doc
-            isOwner(uid)
-            && isApprovedMember()
-            && incoming().earningsDiamonds == existing().get('earningsDiamonds', 0)
-            && incoming().totalRecharged == existing().get('totalRecharged', 0)
-            && incoming().diamondBalance < existing().get('diamondBalance', 0)
-            && incoming().totalSpent == existing().get('totalSpent', 0) + (existing().get('diamondBalance', 0) - incoming().diamondBalance)
-            && ('lastTxId' in incoming())
-            && existsAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId))
-            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.senderUid == request.auth.uid
-            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.diamondCost == (existing().get('diamondBalance', 0) - incoming().diamondBalance)
-          )
-          || (
-            // Authenticated user claiming a bounded mission reward once
-            isOwner(uid)
-            && isApprovedMember()
-            && incoming().earningsDiamonds == existing().get('earningsDiamonds', 0)
-            && incoming().totalRecharged == existing().get('totalRecharged', 0)
-            && incoming().totalSpent == existing().get('totalSpent', 0)
-            && incoming().diamondBalance > existing().get('diamondBalance', 0)
-            && (incoming().diamondBalance - existing().get('diamondBalance', 0)) <= 100
-            && ('lastTxId' in incoming())
-            && existsAfter(/databases/$(database)/documents/userMissions/$(incoming().lastTxId))
-            && getAfter(/databases/$(database)/documents/userMissions/$(incoming().lastTxId)).data.uid == request.auth.uid
-            && getAfter(/databases/$(database)/documents/userMissions/$(incoming().lastTxId)).data.claimed == true
-          )
-          || (
-            // Sender crediting recipient creator earnings in atomic gift batch
-            isApprovedMember()
-            && incoming().diamondBalance == existing().get('diamondBalance', 0)
-            && incoming().totalRecharged == existing().get('totalRecharged', 0)
-            && incoming().totalSpent == existing().get('totalSpent', 0)
-            && incoming().earningsDiamonds > existing().get('earningsDiamonds', 0)
-            && (incoming().earningsDiamonds - existing().get('earningsDiamonds', 0)) <= 50000
-            && ('lastTxId' in incoming())
-            && existsAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId))
-            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.senderUid == request.auth.uid
-            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.receiverUid == uid
-            && getAfter(/databases/$(database)/documents/giftTransactions/$(incoming().lastTxId)).data.creatorShare == (incoming().earningsDiamonds - existing().get('earningsDiamonds', 0))
-          )
-        );
-      allow delete: if false;
+        && isOwner(uid)
+        && incoming().diamondBalance == 0
+        && incoming().earningsDiamonds == 0
+        && incoming().totalRecharged == 0
+        && incoming().totalSpent == 0;
+      allow update, delete: if false;
     }
 
     match /walletTransactions/{txId} {
       allow get: if isValidId(txId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create: if isValidId(txId)
-        && (
-          isAdmin()
-          || (
-            isApprovedMember()
-            && incoming().uid == request.auth.uid
-            && incoming().type in ['gift_sent', 'mission_reward']
-            && (incoming().type != 'mission_reward' || incoming().amountDiamonds <= 100)
-          )
-          || (
-            isApprovedMember()
-            && incoming().type == 'gift_received'
-            && ('referenceId' in incoming())
-            && existsAfter(/databases/$(database)/documents/giftTransactions/$(incoming().referenceId))
-          )
-        );
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
 
     match /rechargeOrders/{orderId} {
       allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /giftTransactions/{txId} {
       allow get, list: if isApprovedMember() || isAdmin();
-      allow create: if isValidId(txId)
-        && (isApprovedMember() || isAdmin())
-        && incoming().senderUid == request.auth.uid
-        && isValidId(incoming().receiverUid)
-        && incoming().receiverUid != request.auth.uid
-        && incoming().diamondCost is int && incoming().diamondCost >= 1 && incoming().diamondCost <= 50000
-        && incoming().creatorShare is int && incoming().creatorShare >= 1 && incoming().creatorShare <= incoming().diamondCost;
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
 
     match /withdrawalRequests/{reqId} {
@@ -1513,7 +1448,7 @@ service cloud.firestore {
         && incoming().uid == request.auth.uid
         && incoming().status == 'pending'
         && incoming().diamonds is int && incoming().diamonds >= 500;
-      allow update, delete: if isAdmin();
+      allow update, delete: if false;
     }
 
     match /pkBattles/{battleId} {
@@ -1526,16 +1461,12 @@ service cloud.firestore {
         && incoming().opponentScore == 0;
       allow update: if isValidId(battleId)
         && (isApprovedMember() || isAdmin())
+        && incoming().challengerScore == existing().challengerScore
+        && incoming().opponentScore == existing().opponentScore
         && (
           isAdmin()
           || existing().challengerUid == request.auth.uid
           || existing().opponentUid == request.auth.uid
-          || (
-            existing().status == 'active'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['challengerScore', 'opponentScore'])
-            && incoming().challengerScore >= existing().challengerScore
-            && incoming().opponentScore >= existing().opponentScore
-          )
         );
       allow delete: if isValidId(battleId) && isAdmin();
     }
@@ -1543,13 +1474,7 @@ service cloud.firestore {
     match /userMissions/{entryId} {
       allow get: if isValidId(entryId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create: if isValidId(entryId)
-        && (isApprovedMember() || isAdmin())
-        && incoming().uid == request.auth.uid
-        && entryId.matches('^' + request.auth.uid + '_.+$');
-      allow update: if isValidId(entryId)
-        && (isAdmin() || (isApprovedMember() && existing().uid == request.auth.uid && existing().claimed == false));
-      allow delete: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /events/{eventId} {
@@ -1593,289 +1518,46 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
     // HIRAYA Multi-Category Live Ranking System (Server-Authoritative Only)
     // -------------------------------------------------------------------------
-    function isValidRankingCategory(cat) {
-      return cat in ['region_room', 'popularity', 'rich'];
-    }
-
-    function isValidRankingPeriodName(period) {
-      return period in ['hourly', 'daily', 'weekly'];
-    }
-
-    function isValidRankingRulesConfig(data, configId) {
-      return data.keys().hasAll(['id', 'timezone', 'timezoneOffsetMinutes', 'updatedAtIso'])
-        && data.keys().hasOnly([
-          'id', 'timezone', 'timezoneOffsetMinutes', 'minQualifyingScore',
-          'regionRoomWeights', 'popularityWeights', 'richWeights', 'regions', 'updatedAtIso'
-        ])
-        && data.id == configId
-        && data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64
-        && data.timezoneOffsetMinutes is int && data.timezoneOffsetMinutes >= -720 && data.timezoneOffsetMinutes <= 840
-        && (!('minQualifyingScore' in data) || data.minQualifyingScore is map)
-        && (!('regionRoomWeights' in data) || data.regionRoomWeights is map)
-        && (!('popularityWeights' in data) || data.popularityWeights is map)
-        && (!('richWeights' in data) || data.richWeights is map)
-        && (!('regions' in data) || (data.regions is list && data.regions.size() <= 30))
-        && data.updatedAtIso is string && data.updatedAtIso.size() >= 10 && data.updatedAtIso.size() <= 64;
-    }
-
-    function isValidRankingPeriodDoc(data, periodDocId) {
-      return data.keys().hasAll([
-          'id', 'category', 'period', 'periodKey', 'scopeId', 'regionId',
-          'startsAtMs', 'endsAtMs', 'status', 'updatedAtIso'
-        ])
-        && data.keys().hasOnly([
-          'id', 'category', 'period', 'periodKey', 'scopeId', 'regionId',
-          'startsAtMs', 'endsAtMs', 'status', 'finalizedAtIso', 'updatedAtIso'
-        ])
-        && data.id == periodDocId
-        && isValidRankingCategory(data.category)
-        && isValidRankingPeriodName(data.period)
-        && data.periodKey is string && data.periodKey.size() >= 4 && data.periodKey.size() <= 48
-        && data.scopeId is string && data.scopeId.size() >= 1 && data.scopeId.size() <= 128
-        && data.regionId is string && data.regionId.size() >= 1 && data.regionId.size() <= 64
-        && data.startsAtMs is int && data.startsAtMs >= 0
-        && data.endsAtMs is int && data.endsAtMs > data.startsAtMs
-        && data.status in ['active', 'finalized']
-        && (!('finalizedAtIso' in data) || (data.finalizedAtIso is string && data.finalizedAtIso.size() <= 64))
-        && data.updatedAtIso is string && data.updatedAtIso.size() >= 10 && data.updatedAtIso.size() <= 64;
-    }
-
-    function isValidRankingEntry(data, entryId) {
-      return data.keys().hasAll([
-          'id', 'periodDocId', 'category', 'period', 'periodKey', 'scopeId',
-          'uid', 'displayName', 'score', 'rank', 'movement', 'updatedAtIso'
-        ])
-        && data.keys().hasOnly([
-          'id', 'periodDocId', 'category', 'period', 'periodKey', 'scopeId',
-          'regionId', 'roomId', 'entryType', 'uid', 'username', 'displayName', 'avatarUrl',
-          'roomName', 'roomThumbnail', 'hostUid', 'hostName', 'regionLabel', 'beansEarned', 'uniqueViewers',
-          'userLevel', 'vipLevel', 'supporterTier', 'score', 'giftContributionDiamonds',
-          'giftCount', 'engagementScore', 'eventBonusScore', 'rank', 'previousRank',
-          'movement', 'rankDelta', 'updatedAtIso'
-        ])
-        && data.id == entryId
-        && isValidId(data.periodDocId)
-        && isValidRankingCategory(data.category)
-        && isValidRankingPeriodName(data.period)
-        && data.periodKey is string && data.periodKey.size() >= 4 && data.periodKey.size() <= 48
-        && data.scopeId is string && data.scopeId.size() >= 1 && data.scopeId.size() <= 128
-        && (!('regionId' in data) || (data.regionId is string && data.regionId.size() <= 64))
-        && (!('roomId' in data) || (data.roomId is string && data.roomId.size() <= 128))
-        && (!('entryType' in data) || data.entryType in ['room', 'user'])
-        && isValidId(data.uid)
-        && (!('username' in data) || (data.username is string && data.username.size() <= 40))
-        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
-        && (!('avatarUrl' in data) || isValidImageString(data.avatarUrl, 65536))
-        && (!('roomName' in data) || (data.roomName is string && data.roomName.size() <= 100))
-        && (!('roomThumbnail' in data) || isValidImageString(data.roomThumbnail, 65536))
-        && (!('hostUid' in data) || (data.hostUid is string && data.hostUid.size() <= 128))
-        && (!('hostName' in data) || (data.hostName is string && data.hostName.size() <= 60))
-        && (!('regionLabel' in data) || (data.regionLabel is string && data.regionLabel.size() <= 64))
-        && (!('beansEarned' in data) || (data.beansEarned is int && data.beansEarned >= 0))
-        && (!('uniqueViewers' in data) || (data.uniqueViewers is int && data.uniqueViewers >= 0))
-        && (!('userLevel' in data) || (data.userLevel is int && data.userLevel >= 1 && data.userLevel <= 999))
-        && (!('vipLevel' in data) || (data.vipLevel is int && data.vipLevel >= 0 && data.vipLevel <= 99))
-        && (!('supporterTier' in data) || (data.supporterTier is string && data.supporterTier.size() <= 40))
-        && data.score is int && data.score >= 0 && data.score <= 1000000000
-        && (!('giftContributionDiamonds' in data) || (data.giftContributionDiamonds is int && data.giftContributionDiamonds >= 0))
-        && (!('giftCount' in data) || (data.giftCount is int && data.giftCount >= 0))
-        && (!('engagementScore' in data) || (data.engagementScore is int && data.engagementScore >= 0))
-        && (!('eventBonusScore' in data) || (data.eventBonusScore is int && data.eventBonusScore >= 0))
-        && data.rank is int && data.rank >= 1 && data.rank <= 100000
-        && (!('previousRank' in data) || data.previousRank == null || (data.previousRank is int && data.previousRank >= 1))
-        && data.movement in ['up', 'down', 'new', 'same']
-        && (!('rankDelta' in data) || data.rankDelta is int)
-        && data.updatedAtIso is string && data.updatedAtIso.size() >= 10 && data.updatedAtIso.size() <= 64;
-    }
-
-    function isValidRankingContribution(data, contribId) {
-      return data.keys().hasAll([
-          'id', 'category', 'period', 'periodKey', 'scopeId',
-          'sourceType', 'uid', 'points', 'verified', 'createdAtIso'
-        ])
-        && data.keys().hasOnly([
-          'id', 'category', 'period', 'periodKey', 'scopeId', 'regionId',
-          'sourceType', 'txId', 'eventId', 'uid', 'targetUid', 'roomId',
-          'points', 'diamondValue', 'beansValue', 'verified', 'createdAtIso'
-        ])
-        && data.id == contribId
-        && isValidRankingCategory(data.category)
-        && isValidRankingPeriodName(data.period)
-        && data.periodKey is string && data.periodKey.size() >= 4 && data.periodKey.size() <= 48
-        && data.scopeId is string && data.scopeId.size() >= 1 && data.scopeId.size() <= 128
-        && (!('regionId' in data) || (data.regionId is string && data.regionId.size() <= 64))
-        && data.sourceType in ['gift', 'heart', 'chat_engagement', 'unique_viewer', 'event_bonus', 'gift_reversal', 'admin_adjust']
-        && (!('txId' in data) || (data.txId is string && data.txId.size() <= 128))
-        && (!('eventId' in data) || (data.eventId is string && data.eventId.size() <= 128))
-        && isValidId(data.uid)
-        && (!('targetUid' in data) || (data.targetUid is string && data.targetUid.size() <= 128))
-        && (!('roomId' in data) || (data.roomId is string && data.roomId.size() <= 128))
-        && data.points is int && data.points >= -10000000 && data.points <= 10000000
-        && (!('diamondValue' in data) || (data.diamondValue is int && data.diamondValue >= 0))
-        && (!('beansValue' in data) || (data.beansValue is int && data.beansValue >= 0))
-        && data.verified is bool
-        && data.createdAtIso is string && data.createdAtIso.size() >= 10 && data.createdAtIso.size() <= 64;
-    }
-
-    function isValidRankingSnapshot(data, snapshotId) {
-      return data.keys().hasAll([
-          'id', 'periodDocId', 'category', 'period', 'periodKey',
-          'scopeId', 'startsAtMs', 'endsAtMs', 'winners', 'finalizedAtIso'
-        ])
-        && data.keys().hasOnly([
-          'id', 'periodDocId', 'category', 'period', 'periodKey', 'periodLabel',
-          'scopeId', 'regionId', 'startsAtMs', 'endsAtMs', 'winners',
-          'totalParticipants', 'totalScore', 'finalizedAtIso'
-        ])
-        && data.id == snapshotId
-        && isValidId(data.periodDocId)
-        && isValidRankingCategory(data.category)
-        && isValidRankingPeriodName(data.period)
-        && data.periodKey is string && data.periodKey.size() >= 4 && data.periodKey.size() <= 48
-        && (!('periodLabel' in data) || (data.periodLabel is string && data.periodLabel.size() <= 120))
-        && data.scopeId is string && data.scopeId.size() >= 1 && data.scopeId.size() <= 128
-        && (!('regionId' in data) || (data.regionId is string && data.regionId.size() <= 64))
-        && data.startsAtMs is int && data.startsAtMs >= 0
-        && data.endsAtMs is int && data.endsAtMs > data.startsAtMs
-        && data.winners is list && data.winners.size() <= 100
-        && (!('totalParticipants' in data) || (data.totalParticipants is int && data.totalParticipants >= 0))
-        && (!('totalScore' in data) || (data.totalScore is int && data.totalScore >= 0))
-        && data.finalizedAtIso is string && data.finalizedAtIso.size() >= 10 && data.finalizedAtIso.size() <= 64;
-    }
-
-    function isValidRankingBadge(data, badgeId) {
-      return data.keys().hasAll([
-          'id', 'uid', 'badgeKey', 'label', 'category', 'period',
-          'periodKey', 'rank', 'isPermanent', 'expiresAtMs', 'awardedAtIso'
-        ])
-        && data.keys().hasOnly([
-          'id', 'uid', 'badgeKey', 'label', 'category', 'period',
-          'periodKey', 'scopeId', 'rank', 'isPermanent', 'expiresAtMs', 'awardedAtIso'
-        ])
-        && data.id == badgeId
-        && isValidId(data.uid)
-        && data.badgeKey is string && data.badgeKey.size() >= 2 && data.badgeKey.size() <= 64
-        && data.label is string && data.label.size() >= 2 && data.label.size() <= 64
-        && isValidRankingCategory(data.category)
-        && isValidRankingPeriodName(data.period)
-        && data.periodKey is string && data.periodKey.size() >= 4 && data.periodKey.size() <= 48
-        && (!('scopeId' in data) || (data.scopeId is string && data.scopeId.size() <= 128))
-        && data.rank is int && data.rank >= 1 && data.rank <= 1000
-        && data.isPermanent is bool
-        && data.expiresAtMs is int && data.expiresAtMs >= 0
-        && data.awardedAtIso is string && data.awardedAtIso.size() >= 10 && data.awardedAtIso.size() <= 64;
-    }
-
-    function isValidRankingAuditLog(data, logId) {
-      return data.keys().hasAll([
-          'id', 'action', 'category', 'period', 'periodKey', 'scopeId',
-          'targetId', 'deltaScore', 'reason', 'actorUid', 'createdAtIso'
-        ])
-        && data.keys().hasOnly([
-          'id', 'action', 'category', 'period', 'periodKey', 'scopeId',
-          'targetId', 'txId', 'deltaScore', 'reason', 'actorUid', 'actorName', 'createdAtIso'
-        ])
-        && data.id == logId
-        && data.action in ['gift_reverse', 'score_adjust']
-        && isValidRankingCategory(data.category)
-        && isValidRankingPeriodName(data.period)
-        && data.periodKey is string && data.periodKey.size() >= 4 && data.periodKey.size() <= 48
-        && data.scopeId is string && data.scopeId.size() >= 1 && data.scopeId.size() <= 128
-        && isValidId(data.targetId)
-        && (!('txId' in data) || (data.txId is string && data.txId.size() <= 128))
-        && data.deltaScore is int && data.deltaScore >= -100000000 && data.deltaScore <= 100000000
-        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 400
-        && isValidId(data.actorUid)
-        && (!('actorName' in data) || (data.actorName is string && data.actorName.size() <= 60))
-        && data.createdAtIso is string && data.createdAtIso.size() >= 10 && data.createdAtIso.size() <= 64;
-    }
-
     match /rankingRulesConfig/{configId} {
       allow get: if isValidId(configId) && (isApprovedMember() || isAdmin());
       allow list: if isApprovedMember() || isAdmin();
-      allow create: if isValidId(configId)
-        && isAdmin()
-        && isValidRankingRulesConfig(incoming(), configId);
-      allow update: if isValidId(configId)
-        && isAdmin()
-        && isValidRankingRulesConfig(incoming(), configId)
-        && incoming().id == existing().id;
-      allow delete: if isValidId(configId) && isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /rankingPeriods/{periodDocId} {
       allow get: if isValidId(periodDocId) && (isApprovedMember() || isAdmin());
       allow list: if isApprovedMember() || isAdmin();
-      allow create: if isValidId(periodDocId)
-        && isAdmin()
-        && isValidRankingPeriodDoc(incoming(), periodDocId);
-      allow update: if isValidId(periodDocId)
-        && isAdmin()
-        && isValidRankingPeriodDoc(incoming(), periodDocId)
-        && incoming().id == existing().id
-        && incoming().category == existing().category
-        && incoming().period == existing().period
-        && incoming().periodKey == existing().periodKey
-        && incoming().scopeId == existing().scopeId
-        && (existing().status != 'finalized' || incoming().status == 'finalized');
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
 
     match /rankingEntries/{entryId} {
       allow get: if isValidId(entryId) && (isApprovedMember() || isAdmin());
       allow list: if isApprovedMember() || isAdmin();
-      allow create: if isValidId(entryId)
-        && isAdmin()
-        && isValidRankingEntry(incoming(), entryId);
-      allow update: if isValidId(entryId)
-        && isAdmin()
-        && isValidRankingEntry(incoming(), entryId)
-        && incoming().id == existing().id
-        && incoming().uid == existing().uid
-        && incoming().periodDocId == existing().periodDocId;
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
 
     match /rankingContributions/{contribId} {
       allow get: if isValidId(contribId)
         && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create: if isValidId(contribId)
-        && isAdmin()
-        && isValidRankingContribution(incoming(), contribId);
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
 
     match /rankingSnapshots/{snapshotId} {
       allow get: if isValidId(snapshotId) && (isApprovedMember() || isAdmin());
       allow list: if isApprovedMember() || isAdmin();
-      allow create: if isValidId(snapshotId)
-        && isAdmin()
-        && isValidRankingSnapshot(incoming(), snapshotId);
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
 
     match /rankingBadges/{badgeId} {
       allow get: if isValidId(badgeId) && (isApprovedMember() || isAdmin());
       allow list: if isApprovedMember() || isAdmin();
-      allow create: if isValidId(badgeId)
-        && isAdmin()
-        && isValidRankingBadge(incoming(), badgeId);
-      allow update: if isValidId(badgeId)
-        && isAdmin()
-        && isValidRankingBadge(incoming(), badgeId)
-        && incoming().id == existing().id
-        && incoming().uid == existing().uid;
-      allow delete: if isValidId(badgeId) && isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /rankingAuditLogs/{logId} {
       allow get, list: if isAdmin();
-      allow create: if isValidId(logId)
-        && isAdmin()
-        && isValidRankingAuditLog(incoming(), logId)
-        && incoming().actorUid == request.auth.uid;
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
   }
 }

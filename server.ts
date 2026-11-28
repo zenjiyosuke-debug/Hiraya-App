@@ -25,6 +25,12 @@ import {
   rankingEngine,
 } from './server/rankingService.ts';
 import { economyEngine } from './server/economyService.ts';
+import {
+  handleEndRoomRequest,
+  handleKickFromRoomRequest,
+  recordHostHeartbeat,
+  startHostHeartbeatWatchdog,
+} from './server/roomLifecycleService.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -530,6 +536,26 @@ async function startServer() {
     }
   });
 
+  app.post('/api/economy/admin-adjust-wallet', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await economyEngine.adminAdjustWalletAtomic(identity, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/economy/admin-process-withdrawal', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await economyEngine.adminProcessWithdrawalAtomic(identity, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.get('/api/rooms/heat-list', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const identity = await verifyBearerIdentity(req.headers.authorization);
@@ -549,6 +575,21 @@ async function startServer() {
       const identity = await verifyBearerIdentity(req.headers.authorization);
       const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
       const result = await economyEngine.getRoomDailyTaskState(identity, String(roomId || ''));
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rooms/:roomId/hearts', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
+      const result = await economyEngine.recordRoomHearts(
+        identity,
+        String(roomId || ''),
+        req.body ?? {}
+      );
       res.json(result);
     } catch (err) {
       next(err);
@@ -575,6 +616,47 @@ async function startServer() {
       const identity = await verifyBearerIdentity(req.headers.authorization);
       const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
       const result = await economyEngine.claimRoomDailyTaskReward(
+        identity,
+        String(roomId || ''),
+        req.body ?? {}
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rooms/:roomId/heartbeat', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
+      const result = await recordHostHeartbeat(identity, String(roomId || ''));
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rooms/:roomId/end', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const bodyToken =
+        typeof req.body?.idToken === 'string' && req.body.idToken.trim()
+          ? `Bearer ${req.body.idToken.trim()}`
+          : undefined;
+      const identity = await verifyBearerIdentity(req.headers.authorization || bodyToken);
+      const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
+      const result = await handleEndRoomRequest(identity, String(roomId || ''));
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rooms/:roomId/kick', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
+      const result = await handleKickFromRoomRequest(
         identity,
         String(roomId || ''),
         req.body ?? {}
@@ -660,6 +742,7 @@ async function startServer() {
   }
 
   rankingEngine.startBackgroundRolloverLoop();
+  startHostHeartbeatWatchdog();
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`HIRAYA Platform Server listening on port ${PORT}`);

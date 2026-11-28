@@ -109,7 +109,11 @@ export const DiscoveryHomeSection = memo(function DiscoveryHomeSection({
             r.hostName.toLowerCase().includes(normalizedQuery) ||
             (r.category ?? '').toLowerCase().includes(normalizedQuery))
       )
-      .sort((a, b) => (b.diamondScore ?? 0) - (a.diamondScore ?? 0));
+      .sort((a, b) => {
+        const heatDiff = (b.heatScore ?? 0) - (a.heatScore ?? 0);
+        if (heatDiff !== 0) return heatDiff;
+        return (b.diamondScore ?? 0) - (a.diamondScore ?? 0);
+      });
   }, [liveRooms, normalizedQuery]);
 
   const activeVoiceRooms = useMemo(() => {

@@ -106,6 +106,7 @@ import type {
   RankingBadgeSummary,
   RankingCategory,
   RankingPeriod,
+  RoomDailyTaskDoc,
   UserAccount,
   VirtualGiftItem,
   WalletAccount,
@@ -153,18 +154,16 @@ import {
   createPkBattleInvite,
   DEFAULT_VIRTUAL_GIFTS,
   endPkBattle,
+  recordRoomHeatEvent,
   respondToPkBattle,
   sendVirtualGift,
+  subscribeRoomDailyTask,
 } from '../services/hirayaEconomyService';
 import {
   createNotificationRecord,
   toggleFollowUser,
 } from '../services/communityService';
-import {
-  fetchUserRankingBadges,
-  reportEngagementToRankings,
-  reportVerifiedGiftToRankings,
-} from '../services/rankingService';
+import { fetchUserRankingBadges } from '../services/rankingService';
 import { auth } from '../firebase';
 import { uploadLiveCover } from '../services/storageService';
 import { NeonCorners } from './NeonCorners';
@@ -1326,6 +1325,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const [seats, setSeats] = useState<LiveRoomSeat[]>([]);
   const [seatRequests, setSeatRequests] = useState<LiveSeatRequest[]>([]);
   const [dbRoomMessages, setDbRoomMessages] = useState<LiveRoomMessage[]>([]);
+  const [dailyTaskDoc, setDailyTaskDoc] = useState<RoomDailyTaskDoc | null>(null);
   const [connState, setConnState] = useState<ConnectionState>(
     ConnectionState.Disconnected
   );
@@ -1931,6 +1931,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     );
     const unsubReqs = subscribeLiveSeatRequests(activeRoom.id, setSeatRequests);
     const unsubMsgs = subscribeLiveRoomMessages(activeRoom.id, setDbRoomMessages);
+    const unsubDailyTask = subscribeRoomDailyTask(activeRoom.id, setDailyTaskDoc);
     const unsubViewers = subscribeLiveRoomViewers(
       activeRoom.id,
       (list) => {
@@ -1966,7 +1967,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       unsubSeats();
       unsubReqs();
       unsubMsgs();
+      unsubDailyTask();
       unsubViewers();
+      setDailyTaskDoc(null);
       if (heartbeatId) window.clearInterval(heartbeatId);
       if (me) {
         void removeLiveRoomViewer(joinedRoomId, me.uid);
@@ -3361,12 +3364,6 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       heartFlushTimerRef.current = null;
     }
     await incrementLiveRoomHearts(targetRoomId, count);
-    void reportEngagementToRankings({
-      roomId: targetRoomId,
-      eventType: 'heart',
-      count,
-      eventId: `heart_${targetRoomId}_${Date.now()}`,
-    });
     liveRoomVolatileStore.setHeartState(
       liveRoomVolatileStore.getHeartTapCount(),
       Math.max(0, liveRoomVolatileStore.getUnflushedHearts() - count)
@@ -4852,8 +4849,6 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     enableProcessedCamera,
   ]);
 
-  const trackedUniqueViewerRef = useRef<Set<string>>(new Set());
-
   const enterLiveRoom = useCallback(
     (found: LiveRoom) => {
       const me = myAccountRef.current;
@@ -4874,18 +4869,6 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       autoJoinTargetRef.current = found.id;
       void auth.currentUser?.getIdToken().catch(() => null);
       void connectToLiveKitRoom(found, isMine);
-
-      if (!isMine && me?.uid && found.id) {
-        const hourBucket = Math.floor(Date.now() / 3_600_000);
-        const dedupeKey = `${found.id}_${hourBucket}`;
-        if (!trackedUniqueViewerRef.current.has(dedupeKey)) {
-          trackedUniqueViewerRef.current.add(dedupeKey);
-          void reportEngagementToRankings({
-            roomId: found.id,
-            eventType: 'unique_viewer',
-          });
-        }
-      }
 
       // Only Open / Public rooms auto-prompt after 3 seconds; Invitation (private) rooms stay as viewers until request & host approval
       if (
@@ -5303,6 +5286,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           targetMicOn
         );
 
+        if (!isSwitchingSlot && me.uid !== currentRoom.hostUid) {
+          void recordRoomHeatEvent(currentRoom.id, 'guest_seat_join');
+        }
+
         if (previousSeat && previousSeat.seatIndex !== seatIndex) {
           await leaveLiveRoomSeat(currentRoom.id, previousSeat.seatIndex).catch(
             () => {}
@@ -5423,6 +5410,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         approve,
         enableCamera: isCameraCapableRoom(activeRoom.roomType),
       });
+      if (approve && req.uid !== activeRoom.hostUid) {
+        void recordRoomHeatEvent(activeRoom.id, 'guest_seat_join', req.uid);
+      }
     } catch (err) {
       setPermissionError(
         err instanceof Error ? err.message : 'Unable to process seat request.'
@@ -5516,6 +5506,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         wantCam ? 'video' : 'voice'
       );
       lastSeatSyncedKeyRef.current = `${targetRoom.id}:${claimResult.seatIndex}`;
+      if (me.uid !== targetRoom.hostUid) {
+        void recordRoomHeatEvent(targetRoom.id, 'guest_seat_join');
+      }
 
       const lkRoom = await connectToLiveKitRoom(targetRoom, true, {
         preserveSeat: activeRoomRef.current?.id === targetRoom.id,
@@ -6671,10 +6664,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           text: shareText,
           url: shareUrl,
         });
+        void recordRoomHeatEvent(activeRoom.id, 'share');
         return;
       }
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+        void recordRoomHeatEvent(activeRoom.id, 'share');
         setPermissionError('Live room invite copied to clipboard!');
         return;
       }
@@ -7860,12 +7855,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         text: clean,
         type: 'chat',
       }).catch(() => {});
-      void reportEngagementToRankings({
-        roomId: currentRoom.id,
-        eventType: 'chat_engagement',
-        count: 1,
-        eventId: `chat_${currentRoom.id}_${me.uid}_${Date.now()}`,
-      });
+      void recordRoomHeatEvent(currentRoom.id, 'chat');
     },
     [publishRoomPacket]
   );
@@ -7980,10 +7970,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       activeRoom,
       giftTransactions,
       seats.length,
-      activeRoom.heartCount ?? 0
+      dailyTaskDoc?.heartCount ?? 0,
+      { dailyTaskDoc }
     );
     return `${cappedPoints}/50`;
-  }, [activeRoom, giftTransactions, seats.length]);
+  }, [activeRoom, giftTransactions, seats.length, dailyTaskDoc]);
 
   const handleSendGift = async (
     gift: VirtualGiftItem,
@@ -8067,7 +8058,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         sender: myAccount,
         receiverUid: target.uid,
         receiverName: target.name,
-        gift: scaledGift,
+        gift,
+        quantity: safeQty,
         roomId: activeRoom.id,
         pkBattleId:
           activePkBattle?.status === 'active' ? activePkBattle.id : undefined,
@@ -8075,9 +8067,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
       // Deduplicate confirmed tx.id BEFORE broadcasting so sender never replays or double-counts beans
       seenGiftKeysRef.current.add(tx.id);
-      void reportVerifiedGiftToRankings(tx.id).then(() => {
-        void refreshRoomRankingBadges();
-      });
+      void refreshRoomRankingBadges();
       setLiveGiftBeansMap((prev) => {
         const next = { ...prev };
         delete next[optimisticKey];
@@ -10693,10 +10683,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   members={members}
                   seats={seats}
                   giftTransactions={giftTransactions}
-                  heartCount={Math.max(
-                    (activeRoom.heartCount ?? 0) + liveRoomVolatileStore.getUnflushedHearts(),
-                    liveRoomVolatileStore.getHeartTapCount()
-                  )}
+                  heartCount={
+                    (dailyTaskDoc?.heartCount ?? 0) +
+                    liveRoomVolatileStore.getUnflushedHearts()
+                  }
+                  dailyTaskDoc={dailyTaskDoc}
                   myAccount={myAccount}
                   isSeatedGuest={Boolean(mySeat)}
                   isHost={isHost}

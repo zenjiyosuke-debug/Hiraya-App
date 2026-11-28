@@ -522,6 +522,7 @@
         },
         "pkBattleId": { "type": "string", "maxLength": 128 },
         "diamondScore": { "type": "integer" },
+        "heat_score": { "type": "integer" },
         "heartCount": { "type": "integer" },
         "peakViewers": { "type": "integer" },
         "adminIds": {
@@ -609,6 +610,49 @@
         "joinedAt",
         "lastSeenAt"
       ]
+    },
+    "RoomDailyTask": {
+      "title": "RoomDailyTask",
+      "description": "Manila-day room mission aggregate document keyed by YYYY-MM-DD under liveRooms/{roomId}/daily_tasks.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "hostUid": { "type": "string", "maxLength": 128 },
+        "beans_received": { "type": "integer" },
+        "unique_givers_count": { "type": "integer" },
+        "unique_guests_count": { "type": "integer" },
+        "heart_count": { "type": "integer" },
+        "hostRewardClaimed": { "type": "boolean" },
+        "hostRewardClaimedAtIso": { "type": "string", "format": "date-time" },
+        "participantClaimsCount": { "type": "integer" },
+        "updatedAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "dateKey", "beans_received", "unique_givers_count", "unique_guests_count", "heart_count"]
+    },
+    "RoomDailyTaskMarker": {
+      "title": "RoomDailyTaskMarker",
+      "description": "Idempotent per-user deduplication marker for unique daily gift-givers and seated guests.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "createdAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "dateKey", "createdAtIso"]
+    },
+    "RoomDailyTaskClaim": {
+      "title": "RoomDailyTaskClaim",
+      "description": "Idempotent one-time per-user daily task participant or host reward claim marker.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "rewardDiamonds": { "type": "integer" },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "claimedAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "roomId", "rewardDiamonds", "dateKey", "claimedAtIso"]
     },
     "RankingRulesConfig": {
       "title": "RankingRulesConfig",
@@ -932,6 +976,22 @@
     },
     "/liveRooms/{roomId}/seatRequests/{reqUid}": {
       "description": "Guest seat join requests inside multi-guest, voice, or video rooms."
+    },
+    "/liveRooms/{roomId}/daily_tasks/{dateKey}": {
+      "schema": { "$ref": "#/entities/RoomDailyTask" },
+      "description": "Manila-timezone daily task counters (YYYY-MM-DD) for live rooms, written strictly by server."
+    },
+    "/liveRooms/{roomId}/daily_tasks/{dateKey}/givers/{uid}": {
+      "schema": { "$ref": "#/entities/RoomDailyTaskMarker" },
+      "description": "Per-user deduplication marker ensuring unique_givers_count increments once per user per Manila day."
+    },
+    "/liveRooms/{roomId}/daily_tasks/{dateKey}/guests/{uid}": {
+      "schema": { "$ref": "#/entities/RoomDailyTaskMarker" },
+      "description": "Per-user deduplication marker ensuring unique_guests_count increments once per user per Manila day."
+    },
+    "/liveRooms/{roomId}/daily_tasks/{dateKey}/claims/{claimId}": {
+      "schema": { "$ref": "#/entities/RoomDailyTaskClaim" },
+      "description": "One-time host and participant daily task reward claim receipts."
     },
     "/follows/{followId}": {
       "description": "Follower -> Target user social graph links."

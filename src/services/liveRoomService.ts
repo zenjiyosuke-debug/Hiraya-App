@@ -1,11 +1,11 @@
 import {
   addDoc,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
   getDoc,
   getDocs,
-  increment,
   limit,
   onSnapshot,
   orderBy,
@@ -41,9 +41,22 @@ import { fetchJsonDeduplicated } from '../utils/networkClient';
 const YOUTUBE_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 export const YOUTUBE_SYNC_PREFIX = '[[YT_SYNC]]';
 export const YOUTUBE_STOP_TOKEN = '[[YT_STOP]]';
+export const ROOM_KICK_SYSTEM_PREFIX = '[[HIRAYA_KICK]]';
 
 export function isYouTubeSyncSystemText(text: string): boolean {
   return text.startsWith(YOUTUBE_SYNC_PREFIX) || text === YOUTUBE_STOP_TOKEN;
+}
+
+export function isKickSystemText(text: string): boolean {
+  return text.startsWith(ROOM_KICK_SYSTEM_PREFIX);
+}
+
+export function decodeKickSystemTargetUid(text: string): string | null {
+  if (!text.startsWith(ROOM_KICK_SYSTEM_PREFIX)) return null;
+  const rest = text.slice(ROOM_KICK_SYSTEM_PREFIX.length);
+  const sep = rest.indexOf('|');
+  const uid = (sep >= 0 ? rest.slice(0, sep) : rest).trim();
+  return uid || null;
 }
 
 export function encodeYouTubeSyncSystemText(
@@ -336,6 +349,7 @@ export function subscribeLiveRooms(
             setupConfig: parseRoomSetupConfig(data.setupConfig),
             pkBattleId: typeof data.pkBattleId === 'string' ? data.pkBattleId : '',
             diamondScore: Number(data.diamondScore ?? 0),
+            heatScore: Math.max(0, Math.round(Number(data.heat_score ?? data.heatScore ?? 0))),
             heartCount: Math.max(0, Math.round(Number(data.heartCount ?? 0))),
             peakViewers: Math.max(0, Math.round(Number(data.peakViewers ?? 0))),
             adminIds: Array.isArray(data.adminIds)
@@ -344,6 +358,13 @@ export function subscribeLiveRooms(
                     data.adminIds.filter((id: unknown): id is string => typeof id === 'string')
                   )
                 ).slice(0, 20)
+              : [],
+            kickedUids: Array.isArray(data.kickedUids)
+              ? Array.from(
+                  new Set(
+                    data.kickedUids.filter((id: unknown): id is string => typeof id === 'string')
+                  )
+                )
               : [],
             hostNetworkStatus:
               data.hostNetworkStatus === 'weak' || data.hostNetworkStatus === 'connecting'
@@ -750,7 +771,7 @@ export async function createLiveRoom(
     options?.accessMode === 'private' ? 'private' : 'public';
   const safeSetup = sanitizeRoomSetupConfig(options?.setupConfig);
 
-  const baseRoomPayload = {
+  const minimalRoomPayload = {
     id: roomId,
     title: cleanTitle,
     roomType,
@@ -761,13 +782,18 @@ export async function createLiveRoom(
     maxSeats: clampedSeats,
     isRestricted: Boolean(isRestricted),
     isActive: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const baseRoomPayload = {
+    ...minimalRoomPayload,
     coverUrl: safeCover,
     category: (options?.category || 'Just Chatting').slice(0, 64),
     activeEventTitle: (options?.activeEventTitle || '').slice(0, 120),
     pkBattleId: '',
     diamondScore: 0,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    heartCount: 0,
   };
 
   const path = `liveRooms/${roomId}`;
@@ -786,6 +812,14 @@ export async function createLiveRoom(
         await setDoc(doc(db, 'liveRooms', roomId), baseRoomPayload);
         return roomId;
       } catch (retryError) {
+        if (isPermissionDeniedError(retryError)) {
+          try {
+            await setDoc(doc(db, 'liveRooms', roomId), minimalRoomPayload);
+            return roomId;
+          } catch (minimalError) {
+            handleFirestoreError(minimalError, OperationType.CREATE, path);
+          }
+        }
         handleFirestoreError(retryError, OperationType.CREATE, path);
       }
     }
@@ -873,9 +907,14 @@ export async function incrementLiveRoomHearts(
   if (!auth.currentUser || !roomId) return;
   const clamped = Math.max(1, Math.min(250, Math.round(delta)));
   try {
-    await updateDoc(doc(db, 'liveRooms', roomId), {
-      heartCount: increment(clamped),
-      updatedAt: serverTimestamp(),
+    const token = await auth.currentUser.getIdToken();
+    await fetch(`/api/rooms/${encodeURIComponent(roomId)}/hearts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ count: clamped }),
     });
   } catch {
     // Non-fatal rate-limited heart sync
@@ -1035,6 +1074,224 @@ export async function endLiveRoom(roomId: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export async function sendHostRoomHeartbeat(roomId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !roomId) return;
+  try {
+    const token = await user.getIdToken();
+    await fetch(`/api/rooms/${encodeURIComponent(roomId)}/heartbeat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({}),
+    });
+  } catch {
+    // Non-fatal heartbeat retry on next tick
+  }
+}
+
+export function sendKeepaliveEndRoom(
+  roomId: string,
+  cachedIdToken?: string | null
+): void {
+  if (!roomId || typeof window === 'undefined') return;
+  const token = cachedIdToken?.trim() || '';
+  const url = `/api/rooms/${encodeURIComponent(roomId)}/end`;
+  try {
+    void fetch(url, {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(token ? { idToken: token } : {}),
+    }).catch(() => {});
+  } catch {
+    // Fallback below
+  }
+  if (token && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    try {
+      const blob = new Blob([JSON.stringify({ idToken: token })], {
+        type: 'application/json',
+      });
+      navigator.sendBeacon(url, blob);
+    } catch {
+      // Ignore beacon errors
+    }
+  }
+}
+
+export async function endAllHostedLiveRoomsForUser(uid: string): Promise<void> {
+  if (!isFirebaseClientConfigured() || !uid) return;
+  const cachedToken = await auth.currentUser?.getIdToken().catch(() => null);
+  try {
+    const q = query(
+      collection(db, 'liveRooms'),
+      where('hostUid', '==', uid),
+      where('isActive', '==', true),
+      limit(15)
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return;
+    await Promise.allSettled(
+      snap.docs.map(async (roomDoc) => {
+        sendKeepaliveEndRoom(roomDoc.id, cachedToken);
+        await endLiveRoom(roomDoc.id).catch(() => {});
+      })
+    );
+  } catch {
+    // Best-effort cleanup on logout
+  }
+}
+
+export async function checkUserKickedFromRoom(
+  roomId: string,
+  uid: string,
+  knownHostUid?: string,
+  knownAdminIds?: string[]
+): Promise<boolean> {
+  if (!isFirebaseClientConfigured() || !roomId || !uid) return false;
+  if (knownHostUid && uid === knownHostUid) return false;
+  try {
+    const [roomSnap, sysMsgSnap] = await Promise.all([
+      getDoc(doc(db, 'liveRooms', roomId)).catch(() => null),
+      getDocs(
+        query(
+          collection(db, 'liveRooms', roomId, 'messages'),
+          where('type', '==', 'system'),
+          limit(60)
+        )
+      ).catch(() => null),
+    ]);
+
+    const roomData = roomSnap?.exists() ? roomSnap.data() : null;
+    const hostUid = String(roomData?.hostUid || knownHostUid || '');
+    if (hostUid && uid === hostUid) return false;
+
+    const adminSet = new Set<string>(
+      Array.isArray(roomData?.adminIds)
+        ? roomData.adminIds.filter((id: unknown): id is string => typeof id === 'string')
+        : knownAdminIds ?? []
+    );
+
+    if (
+      Array.isArray(roomData?.kickedUids) &&
+      roomData.kickedUids.includes(uid)
+    ) {
+      return true;
+    }
+
+    if (sysMsgSnap && !sysMsgSnap.empty) {
+      for (const d of sysMsgSnap.docs) {
+        const data = d.data();
+        const text = String(data.text || '');
+        if (!isKickSystemText(text)) continue;
+        const senderUid = String(data.senderUid || '');
+        if (hostUid && senderUid !== hostUid && !adminSet.has(senderUid)) {
+          continue;
+        }
+        if (decodeKickSystemTargetUid(text) === uid) {
+          return true;
+        }
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+export async function muteLiveRoomSeatAsModerator(
+  roomId: string,
+  seatIndex: number,
+  isMicOn: boolean
+): Promise<void> {
+  if (!auth.currentUser || !roomId) return;
+  const seatRef = doc(db, 'liveRooms', roomId, 'seats', String(seatIndex));
+  const path = `liveRooms/${roomId}/seats/${seatIndex}`;
+  try {
+    const snap = await getDoc(seatRef).catch(() => null);
+    if (!snap || !snap.exists()) return;
+    await updateDoc(seatRef, {
+      isMicOn,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function kickUserFromLiveRoom(params: {
+  roomId: string;
+  targetUid: string;
+  targetName: string;
+  moderatorAccount: UserAccount;
+  seatIndex?: number;
+}): Promise<void> {
+  const { roomId, targetUid, targetName, moderatorAccount, seatIndex } = params;
+  if (!auth.currentUser || !roomId || !targetUid) return;
+
+  const deletions: Array<Promise<unknown>> = [
+    deleteDoc(doc(db, 'liveRooms', roomId, 'viewers', targetUid)).catch(() => {}),
+    deleteDoc(doc(db, 'liveRooms', roomId, 'seatRequests', targetUid)).catch(() => {}),
+  ];
+
+  if (typeof seatIndex === 'number' && Number.isInteger(seatIndex) && seatIndex >= 0) {
+    deletions.push(
+      deleteDoc(doc(db, 'liveRooms', roomId, 'seats', String(seatIndex))).catch(() => {})
+    );
+  } else {
+    deletions.push(
+      getDocs(collection(db, 'liveRooms', roomId, 'seats'))
+        .then((snap) =>
+          Promise.all(
+            snap.docs
+              .filter((d) => String(d.data().uid || '') === targetUid)
+              .map((d) => deleteDoc(d.ref).catch(() => {}))
+          )
+        )
+        .catch(() => {})
+    );
+  }
+
+  const cleanTargetName = (targetName || 'User').replace(/\|/g, ' ').trim().slice(0, 60);
+  const kickMarkerText = `${ROOM_KICK_SYSTEM_PREFIX}${targetUid}|${cleanTargetName}`.slice(0, 395);
+
+  const markerPromise = addDoc(collection(db, 'liveRooms', roomId, 'messages'), {
+    roomId,
+    senderUid: moderatorAccount.uid,
+    senderName: (moderatorAccount.displayName || moderatorAccount.username || 'Host').slice(0, 60),
+    senderRole: (moderatorAccount.familyRole || 'Member').slice(0, 32),
+    text: kickMarkerText,
+    type: 'system',
+    createdAt: serverTimestamp(),
+  });
+
+  const roomFieldPromise = updateDoc(doc(db, 'liveRooms', roomId), {
+    kickedUids: arrayUnion(targetUid),
+    updatedAt: serverTimestamp(),
+  }).catch(() => {});
+
+  const serverKickPromise = auth.currentUser
+    .getIdToken()
+    .then((token) =>
+      fetch(`/api/rooms/${encodeURIComponent(roomId)}/kick`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ targetUid }),
+      })
+    )
+    .catch(() => {});
+
+  await Promise.all([...deletions, markerPromise, roomFieldPromise, serverKickPromise]);
 }
 
 export async function claimFirstAvailableSeat(

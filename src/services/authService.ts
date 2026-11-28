@@ -36,6 +36,7 @@ import {
   isFirebaseClientConfigured,
   OperationType,
 } from '../firebase';
+import { endAllHostedLiveRoomsForUser } from './liveRoomService';
 import type {
   AccountStatus,
   CommunityRole,
@@ -526,8 +527,12 @@ export async function logoutMemberAccount(uid?: string): Promise<void> {
     rtdbConnectedUnsub();
     rtdbConnectedUnsub = null;
   }
-  if (uid) {
-    await updatePresenceStatus(uid, false).catch(() => {});
+  const activeUid = uid || auth.currentUser?.uid;
+  if (activeUid) {
+    await Promise.allSettled([
+      endAllHostedLiveRoomsForUser(activeUid),
+      updatePresenceStatus(activeUid, false),
+    ]);
   }
   await signOut(auth);
   latestAuthUserSnapshot = null;
