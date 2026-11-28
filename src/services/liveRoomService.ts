@@ -29,6 +29,7 @@ import type {
   LiveRoom,
   LiveRoomMessage,
   LiveRoomSeat,
+  LiveRoomSetupConfig,
   LiveRoomType,
   LiveRoomViewer,
   LiveRoomYouTubeState,
@@ -173,6 +174,86 @@ function parseYouTubeVideoState(raw: unknown): LiveRoomYouTubeState | null {
   };
 }
 
+const VALID_SETUP_MULTI_LAYOUTS = new Set(['asymmetric', 'equal']);
+const VALID_SETUP_AUDIO_LAYOUTS = new Set([
+  'audio_9_standard',
+  'audio_9_pyramid',
+  'audio_9_circle',
+  'audio_12_classic',
+]);
+const VALID_SETUP_MIC_DECORS = new Set(['plus', 'sofa', 'heart', 'crown']);
+const VALID_SETUP_VOICE_WAVES = new Set([
+  'none',
+  'aqua_ring',
+  'sky_equalizer',
+  'violet_pulse',
+  'amber_flame',
+  'gold_halo',
+  'sunset_crimson',
+  'pink_neon',
+  'cosmic_star',
+  'ruby_velvet',
+  'gold_crown_halo',
+]);
+
+function parseRoomSetupConfig(raw: unknown): LiveRoomSetupConfig | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const cfg: LiveRoomSetupConfig = {};
+  if (typeof obj.themeId === 'string' && obj.themeId.trim()) {
+    cfg.themeId = obj.themeId.trim().slice(0, 40);
+  }
+  if (typeof obj.backgroundId === 'string' && obj.backgroundId.trim()) {
+    cfg.backgroundId = obj.backgroundId.trim().slice(0, 48);
+  }
+  if (
+    typeof obj.multiGuestLayout === 'string' &&
+    VALID_SETUP_MULTI_LAYOUTS.has(obj.multiGuestLayout)
+  ) {
+    cfg.multiGuestLayout =
+      obj.multiGuestLayout as LiveRoomSetupConfig['multiGuestLayout'];
+  }
+  if (
+    typeof obj.audioLayout === 'string' &&
+    VALID_SETUP_AUDIO_LAYOUTS.has(obj.audioLayout)
+  ) {
+    cfg.audioLayout = obj.audioLayout as LiveRoomSetupConfig['audioLayout'];
+  }
+  if (
+    typeof obj.micDecorId === 'string' &&
+    VALID_SETUP_MIC_DECORS.has(obj.micDecorId)
+  ) {
+    cfg.micDecorId = obj.micDecorId as LiveRoomSetupConfig['micDecorId'];
+  }
+  if (
+    typeof obj.voiceWaveId === 'string' &&
+    VALID_SETUP_VOICE_WAVES.has(obj.voiceWaveId)
+  ) {
+    cfg.voiceWaveId = obj.voiceWaveId as LiveRoomSetupConfig['voiceWaveId'];
+  }
+  if (typeof obj.announcement === 'string') {
+    cfg.announcement = obj.announcement.trim().slice(0, 280);
+  }
+  if (Array.isArray(obj.hashtags)) {
+    cfg.hashtags = obj.hashtags
+      .filter((t): t is string => typeof t === 'string')
+      .map((t) => t.trim().slice(0, 36))
+      .filter(Boolean)
+      .slice(0, 8);
+  }
+  if (typeof obj.selectedGame === 'string') {
+    cfg.selectedGame = obj.selectedGame.trim().slice(0, 80);
+  }
+  return Object.keys(cfg).length > 0 ? cfg : null;
+}
+
+function sanitizeRoomSetupConfig(
+  input?: LiveRoomSetupConfig | null
+): LiveRoomSetupConfig | null {
+  if (!input || typeof input !== 'object') return null;
+  return parseRoomSetupConfig(input);
+}
+
 function toTs(val: unknown): Timestamp | null {
   return val instanceof Timestamp ? val : null;
 }
@@ -251,6 +332,7 @@ export function subscribeLiveRooms(
               typeof data.activeEventTitle === 'string'
                 ? data.activeEventTitle
                 : '',
+            setupConfig: parseRoomSetupConfig(data.setupConfig),
             pkBattleId: typeof data.pkBattleId === 'string' ? data.pkBattleId : '',
             diamondScore: Number(data.diamondScore ?? 0),
             heartCount: Math.max(0, Math.round(Number(data.heartCount ?? 0))),
@@ -630,6 +712,7 @@ export async function createLiveRoom(
     category?: string;
     activeEventTitle?: string;
     accessMode?: LiveAccessMode;
+    setupConfig?: LiveRoomSetupConfig | null;
   }
 ): Promise<string> {
   const cleanTitle = title.trim();
@@ -654,7 +737,7 @@ export async function createLiveRoom(
     rawHostAvatar.startsWith('https://') || rawHostAvatar.startsWith('data:image/')
       ? rawHostAvatar.slice(0, 65536)
       : '';
-  const rawCover = (options?.coverUrl || rawHostAvatar).trim();
+  const rawCover = (options?.coverUrl || '').trim();
   const safeCover =
     rawCover.startsWith('https://') || rawCover.startsWith('data:image/')
       ? rawCover.slice(0, 131072)
@@ -664,6 +747,7 @@ export async function createLiveRoom(
     'Host';
   const accessMode: LiveAccessMode =
     options?.accessMode === 'private' ? 'private' : 'public';
+  const safeSetup = sanitizeRoomSetupConfig(options?.setupConfig);
 
   const baseRoomPayload = {
     id: roomId,
@@ -693,6 +777,7 @@ export async function createLiveRoom(
       accessMode,
       adminIds: [],
       hostNetworkStatus: 'stable',
+      ...(safeSetup ? { setupConfig: safeSetup } : {}),
     });
   } catch (error) {
     if (isPermissionDeniedError(error)) {
@@ -707,6 +792,23 @@ export async function createLiveRoom(
   }
 
   return roomId;
+}
+
+export async function updateLiveRoomSetup(
+  roomId: string,
+  setupConfig: LiveRoomSetupConfig
+): Promise<void> {
+  if (!auth.currentUser || !roomId) return;
+  const safeSetup = sanitizeRoomSetupConfig(setupConfig);
+  if (!safeSetup) return;
+  try {
+    await updateDoc(doc(db, 'liveRooms', roomId), {
+      setupConfig: safeSetup,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // non-fatal background sync
+  }
 }
 
 export async function updateLiveRoomDetails(

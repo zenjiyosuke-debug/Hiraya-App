@@ -285,6 +285,33 @@ export type LiveRoomType =
 
 export type LiveAccessMode = 'public' | 'private';
 
+export interface LiveRoomSetupConfig {
+  themeId?: string;
+  backgroundId?: string;
+  multiGuestLayout?: 'asymmetric' | 'equal';
+  audioLayout?:
+    | 'audio_9_standard'
+    | 'audio_9_pyramid'
+    | 'audio_9_circle'
+    | 'audio_12_classic';
+  micDecorId?: 'plus' | 'sofa' | 'heart' | 'crown';
+  voiceWaveId?:
+    | 'none'
+    | 'aqua_ring'
+    | 'sky_equalizer'
+    | 'violet_pulse'
+    | 'amber_flame'
+    | 'gold_halo'
+    | 'sunset_crimson'
+    | 'pink_neon'
+    | 'cosmic_star'
+    | 'ruby_velvet'
+    | 'gold_crown_halo';
+  announcement?: string;
+  hashtags?: string[];
+  selectedGame?: string;
+}
+
 export interface LiveRoom {
   id: string;
   title: string;
@@ -301,6 +328,7 @@ export interface LiveRoom {
   coverUrl?: string;
   category?: string;
   activeEventTitle?: string;
+  setupConfig?: LiveRoomSetupConfig | null;
   pkBattleId?: string;
   diamondScore?: number;
   heartCount?: number;

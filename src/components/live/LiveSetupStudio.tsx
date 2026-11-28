@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -9,29 +10,37 @@ import {
 } from 'react';
 import {
   AlertCircle,
-  ArrowLeft,
-  Camera,
+  ArrowUpDown,
+  Award,
+  CalendarDays,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Crown,
   Gamepad2,
-  Globe,
-  HelpCircle,
+  Heart,
   Image as ImageIcon,
+  Lightbulb,
   Loader2,
   Lock,
+  Megaphone,
   Mic,
   Monitor,
   MonitorOff,
-  MoreHorizontal,
   Music,
   Plus,
-  Radio,
+  QrCode,
   RefreshCw,
-  Smile,
+  Settings,
+  Share2,
+  Smartphone,
+  Sofa,
   Sparkles,
+  Sun,
   SwitchCamera,
   Users,
-  Video,
-  VideoOff,
   Wand2,
+  X,
 } from 'lucide-react';
 import type {
   HirayaEvent,
@@ -41,25 +50,20 @@ import type {
   UserAccount,
   WalletAccount,
 } from '../../types/community';
-import { HirayaLogo } from '../HirayaLogo';
-import { NotificationCenter } from '../NotificationCenter';
 import {
-  acquireFaceLandmarker,
-  BeautyWebGLRenderer,
-  detectFaceAnchorsFromVideo,
-  extractFaceAnchors,
-  FaceTrackerSmoothingState,
-  hasActiveFaceFeatures,
-  isBeautyFilterNeutral,
-  type BeforeAfterMode,
+  DEFAULT_FACE_ANCHORS,
   type FaceAnchors,
-  type LandmarkerStatus,
+} from './camera/faceRegions';
+import type {
+  BeforeAfterMode,
+  BeautyWebGLRenderer,
+  FaceTrackerSmoothingState,
+  LandmarkerStatus,
 } from './beautyEngine';
 import { AdaptivePerformanceController } from './camera/adaptivePerformance';
-import {
-  acquireBackgroundSegmenter,
+import type {
   BackgroundMaskProcessor,
-  type SegmentationMaskFrame,
+  SegmentationMaskFrame,
 } from './camera/backgroundSegmenter';
 import {
   isCameraBackgroundActive,
@@ -67,21 +71,28 @@ import {
 } from './camera/presetRegistry';
 import { LiveEffectStickerOverlay } from './LiveEffectStickerOverlay';
 import { LiveSetupSheets, VOICE_MUSIC_TRACKS } from './LiveSetupSheets';
+import { MicWaveAvatarRing } from './MicWaveAvatarRing';
 import {
   buildLegacyFilterCss,
-  createBeautyConfig,
-  createDefaultStudioSettings,
+  DEFAULT_LIVE_HASHTAGS,
   GUEST_SLOT_PRESETS,
+  hasBeautyFaceFeatures,
+  isBeautyConfigNeutral,
   LIVE_CATEGORIES,
   LIVE_STICKERS_CATALOG,
-  MULTI_GUEST_STAGE_PRESETS,
   NEUTRAL_BEAUTY_VALUES,
+  ROOM_THEME_PRESETS,
   SEAT_COUNT_PRESETS,
+  SETUP_CATEGORY_CHIPS,
   STAGE_BACKDROPS,
   STAGE_EFFECTS,
   STAGE_EFFECTS_CATALOG,
   STAGE_STICKERS,
   VIDEO_FILTERS,
+  createDefaultStudioSettings,
+  resolveBackdropImageById,
+  resolveBackdropOptionById,
+  type AudioLayoutVariant,
   type BeautyFilterConfig,
   type CameraBackgroundConfig,
   type CameraFacingMode,
@@ -89,9 +100,13 @@ import {
   type LiveAccessMode,
   type LiveEffectConfig,
   type LiveStickerConfig,
+  type MicDecorId,
+  type MultiGuestLayoutVariant,
   type StudioAppliedSettings,
   type StudioToolSheet,
+  type VoiceWaveId,
 } from './liveSetupTypes';
+import { preloadStageBackdropImages } from './liveThemeMedia';
 import { MultiGuestStagePreview } from './MultiGuestStagePreview';
 
 export {
@@ -106,32 +121,16 @@ export {
 };
 export type { CameraFacingMode, LiveAccessMode, StudioAppliedSettings, StudioToolSheet };
 
-const STUDIO_TABS = [
-  {
-    id: 'multi_guest' as LiveRoomType,
-    label: 'Multi-guest LIVE',
-    subtitle: 'Multi-Guest Live',
-    icon: Users,
-  },
-  {
-    id: 'standard_live' as LiveRoomType,
-    label: 'LIVE',
-    subtitle: 'Standard Live',
-    icon: Video,
-  },
-  {
-    id: 'voice' as LiveRoomType,
-    label: 'Voice Room',
-    subtitle: 'Voice Room Live',
-    icon: Mic,
-  },
-  {
-    id: 'game_live' as LiveRoomType,
-    label: 'Gaming LIVE',
-    subtitle: 'Gaming Live',
-    icon: Gamepad2,
-  },
-] as const;
+const STUDIO_DOCK_TABS: ReadonlyArray<{
+  id: LiveRoomType;
+  label: string;
+  subtitle: string;
+}> = [
+  { id: 'multi_guest', label: 'Multi-guest LIVE', subtitle: 'Multi-guest LIVE' },
+  { id: 'standard_live', label: 'LIVE', subtitle: 'LIVE' },
+  { id: 'voice', label: 'Audio LIVE', subtitle: 'Audio LIVE' },
+  { id: 'game_live', label: 'Game LIVE', subtitle: 'Game LIVE' },
+];
 
 const DirectCameraPreviewVideo = memo(function DirectCameraPreviewVideo({
   stream,
@@ -231,7 +230,6 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   wallet,
   events,
   members = [],
-  notifications = [],
   isAdmin,
   roomType,
   onChangeRoomType,
@@ -274,22 +272,26 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   roomError,
   onStartLive,
   onClose,
-  onNavigateWallet,
-  onNavigateProfile,
-  onNavigateNotification,
 }: LiveSetupStudioProps) {
   const [activeSheet, setActiveSheet] = useState<StudioToolSheet>(null);
   const [activeInviteSlot, setActiveInviteSlot] = useState<number>(0);
   const [inviteSearch, setInviteSearch] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [bgLoadError, setBgLoadError] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [standardExpanded, setStandardExpanded] = useState(false);
+  const [hashtagsExpanded, setHashtagsExpanded] = useState(false);
   const [isLandscape, setIsLandscape] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? window.innerWidth > window.innerHeight && window.innerWidth >= 560
       : false
   );
+  const hasCustomTitleRef = useRef(false);
 
-  // Beauty Filter live draft & comparison state (defaults to lightweight natural camera)
+  const normalizedTabType: LiveRoomType =
+    roomType === 'video' || roomType === 'camera' ? 'multi_guest' : roomType;
+
+  // Committed + Draft Beauty Filter state
   const committedBeauty: BeautyFilterConfig = useMemo(
     () =>
       studioSettings.beautyFilter ?? {
@@ -304,16 +306,19 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   const [beforeAfterMode, setBeforeAfterMode] =
     useState<BeforeAfterMode>('off');
 
-  // Keep draft synced when opening filter sheet or external preset reset
+  const isBeautySheetOpen =
+    activeSheet === 'beauty' || activeSheet === 'filter';
+
   useEffect(() => {
-    if (activeSheet !== 'filter') {
+    if (!isBeautySheetOpen) {
       setBeautyDraft(committedBeauty);
       setBeforeAfterMode('off');
     }
-  }, [activeSheet, committedBeauty]);
+  }, [isBeautySheetOpen, committedBeauty]);
 
-  const effectiveBeauty: BeautyFilterConfig =
-    activeSheet === 'filter' ? beautyDraft : committedBeauty;
+  const effectiveBeauty: BeautyFilterConfig = isBeautySheetOpen
+    ? beautyDraft
+    : committedBeauty;
 
   const effectConfig: LiveEffectConfig = useMemo(
     () =>
@@ -361,7 +366,40 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     [studioSettings.colorFilter, studioSettings.filterId]
   );
 
-  // Voice Room interactive ambient music player
+  const selectedThemeId = studioSettings.themeId ?? 'default';
+  const multiGuestLayout: MultiGuestLayoutVariant =
+    studioSettings.multiGuestLayout ?? 'asymmetric';
+  const audioLayout: AudioLayoutVariant =
+    studioSettings.audioLayout ?? 'audio_9_standard';
+  const micDecorId: MicDecorId = studioSettings.micDecorId ?? 'plus';
+  const voiceWaveId: VoiceWaveId = studioSettings.voiceWaveId ?? 'none';
+  const mirrorCamera = studioSettings.mirrorCamera ?? true;
+  const fillLight = studioSettings.fillLight ?? 'off';
+  const gameSource = studioSettings.gameSource ?? 'mobile';
+  const selectedHashtags = studioSettings.hashtags ?? [];
+  const blockedWords = studioSettings.blockedWords ?? [];
+  const announcement = studioSettings.announcement ?? '';
+  const selectedGame = studioSettings.selectedGame ?? '';
+
+  // Active Room Theme or Stage Backdrop image & gradient
+  const resolvedBackdrop = useMemo(
+    () =>
+      resolveBackdropOptionById(
+        studioSettings.backgroundId,
+        selectedThemeId
+      ),
+    [studioSettings.backgroundId, selectedThemeId]
+  );
+  const stageBackdropGradient =
+    resolvedBackdrop?.gradient ||
+    studioSettings.backdropGradient ||
+    'bg-[linear-gradient(180deg,#1F0948_0%,#140533_55%,#0C0322_100%)]';
+  const stageBackdropImageUrl =
+    roomCoverUrl ||
+    resolvedBackdrop?.imageUrl ||
+    resolveBackdropImageById(studioSettings.backgroundId, selectedThemeId);
+
+  // Voice Room ambient music player
   const [musicOn, setMusicOn] = useState(false);
   const [musicTrackId, setMusicTrackId] =
     useState<(typeof VOICE_MUSIC_TRACKS)[number]['id']>('royal_harp');
@@ -374,17 +412,13 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   const bgmAudioCtxRef = useRef<AudioContext | null>(null);
   const bgmGainRef = useRef<GainNode | null>(null);
 
-  // MediaPipe + WebGL2 tracking, segmentation & adaptive performance refs
-  const anchorsRef = useRef<FaceAnchors>(extractFaceAnchors(undefined));
-  const smoothingStateRef = useRef<FaceTrackerSmoothingState>(
-    new FaceTrackerSmoothingState()
-  );
+  // Lazy MediaPipe + WebGL2 refs (only populated dynamically when needed)
+  const anchorsRef = useRef<FaceAnchors>({ ...DEFAULT_FACE_ANCHORS });
+  const smoothingStateRef = useRef<FaceTrackerSmoothingState | null>(null);
   const perfControllerRef = useRef<AdaptivePerformanceController>(
     new AdaptivePerformanceController()
   );
-  const maskProcessorRef = useRef<BackgroundMaskProcessor>(
-    new BackgroundMaskProcessor()
-  );
+  const maskProcessorRef = useRef<BackgroundMaskProcessor | null>(null);
   const latestMaskRef = useRef<SegmentationMaskFrame | null>(null);
 
   const videoAspectRef = useRef<number>(9 / 16);
@@ -397,17 +431,37 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   liveBeautyRef.current = effectiveBeauty;
   const beforeAfterRef = useRef(beforeAfterMode);
   beforeAfterRef.current = beforeAfterMode;
-  const facingModeRef = useRef(previewFacingMode);
-  facingModeRef.current = previewFacingMode;
+  const mirrorRef = useRef(mirrorCamera && previewFacingMode === 'user');
+  mirrorRef.current = mirrorCamera && previewFacingMode === 'user';
   const cameraBackgroundRef = useRef(cameraBackground);
   cameraBackgroundRef.current = cameraBackground;
   const colorFilterRef = useRef(colorFilter);
   colorFilterRef.current = colorFilter;
   const studioSettingsRef = useRef(studioSettings);
   studioSettingsRef.current = studioSettings;
+  const activeSheetRef = useRef(activeSheet);
+  activeSheetRef.current = activeSheet;
   const dirtyRenderRef = useRef(true);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+  }, []);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      preloadStageBackdropImages();
+    }, 280);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMsg) return;
+    const t = window.setTimeout(() => setToastMsg(null), 1800);
+    return () => window.clearTimeout(t);
+  }, [toastMsg]);
+
   const needsFaceTracking = useMemo(() => {
-    if (hasActiveFaceFeatures(effectiveBeauty)) return true;
+    if (hasBeautyFaceFeatures(effectiveBeauty)) return true;
     if (
       effectConfig.enabled &&
       (effectConfig.id === 'bunny_effects' ||
@@ -422,11 +476,6 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     }
     return false;
   }, [effectiveBeauty, effectConfig, stickerConfig]);
-  const needsFaceTrackingRef = useRef(needsFaceTracking);
-  needsFaceTrackingRef.current = needsFaceTracking;
-
-  const normalizedTabType: LiveRoomType =
-    roomType === 'video' || roomType === 'camera' ? 'multi_guest' : roomType;
 
   useEffect(() => {
     dirtyRenderRef.current = true;
@@ -434,6 +483,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     effectiveBeauty,
     beforeAfterMode,
     previewFacingMode,
+    mirrorCamera,
     normalizedTabType,
     cameraBackground,
     colorFilter,
@@ -442,17 +492,16 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
 
   useEffect(() => {
     return () => {
-      maskProcessorRef.current.dispose();
-      smoothingStateRef.current.reset();
+      maskProcessorRef.current?.dispose();
+      smoothingStateRef.current?.reset();
     };
   }, []);
 
   const activeMeta =
-    STUDIO_TABS.find((t) => t.id === normalizedTabType) ?? STUDIO_TABS[0];
-  const ActiveModeIcon = activeMeta.icon;
-  const diamondBalance = wallet?.diamondBalance ?? 0;
+    STUDIO_DOCK_TABS.find((t) => t.id === normalizedTabType) ??
+    STUDIO_DOCK_TABS[0];
 
-  // Track responsive portrait/landscape transitions cleanly
+  // Portrait / landscape listener
   useEffect(() => {
     const onResize = () => {
       setIsLandscape(
@@ -467,14 +516,14 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     };
   }, []);
 
-  // Bind live screen capture stream to Gaming preview <video>
+  // Bind screen capture video element
   useEffect(() => {
     const el = gameScreenVideoRef.current;
     if (!el) return;
     el.srcObject = gameScreenStream ?? null;
   }, [gameScreenStream, normalizedTabType]);
 
-  // Ambient Web Audio synthesizer for Voice Room Music tool
+  // Ambient Web Audio synth for Mixer / Music
   useEffect(() => {
     if (!musicOn) {
       if (bgmAudioCtxRef.current) {
@@ -534,13 +583,15 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     }
   }, [musicVolume]);
 
-  // Lightweight localized mic level meter (active only for Voice Room EQ or More diagnostics sheet)
+  // Lightweight localized mic level meter (Audio LIVE & Settings/Mixer)
   const [localMicLevel, setLocalMicLevel] = useState(0);
   const effectiveMicLevel = previewMicLevel > 0 ? previewMicLevel : localMicLevel;
   const shouldMeasureMic =
     !previewError &&
     Boolean(previewStream) &&
-    (normalizedTabType === 'voice' || activeSheet === 'more');
+    (normalizedTabType === 'voice' ||
+      activeSheet === 'mixer' ||
+      activeSheet === 'settings');
 
   useEffect(() => {
     if (!shouldMeasureMic || !previewStream) {
@@ -598,7 +649,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     };
   }, [shouldMeasureMic, previewStream]);
 
-  // Real-time camera mode flags: default camera preview uses zero-copy direct hardware <video>
+  // Camera & Beauty pipeline flags
   const canRenderVideoPreview = previewCamOn && !previewError;
   const needsCameraCanvas =
     canRenderVideoPreview && normalizedTabType !== 'voice';
@@ -610,11 +661,11 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   const needsWebGLPreview =
     needsCameraCanvas &&
     (beforeAfterMode !== 'off' ||
-      (effectiveBeauty.enabled && !isBeautyFilterNeutral(effectiveBeauty)) ||
+      (effectiveBeauty.enabled && !isBeautyConfigNeutral(effectiveBeauty)) ||
       needsCameraBg ||
       hasColorFilter);
 
-  // Keep native camera aspect ratio updated without polling
+  // Sync natural aspect ratio
   useEffect(() => {
     const video = previewVideoRef.current;
     if (!video || !needsCameraCanvas) return;
@@ -636,30 +687,42 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     };
   }, [needsCameraCanvas, previewStream, previewVideoRef]);
 
-  // Decoupled MediaPipe Face Landmarker inference (adaptive cadence + 1-Euro temporal smoothing)
+  // Dynamically load MediaPipe Face Landmarker only when face tracking is active
   useEffect(() => {
     if (!needsCameraCanvas || !needsFaceTracking) {
-      smoothingStateRef.current.reset();
+      smoothingStateRef.current?.reset();
       return;
     }
 
     let cancelled = false;
     let loopTimerId = 0;
     let landmarkerRef: Awaited<
-      ReturnType<typeof acquireFaceLandmarker>
+      ReturnType<typeof import('./beautyEngine')['acquireFaceLandmarker']>
     >['landmarker'] = null;
+    let detectFn: typeof import('./beautyEngine')['detectFaceAnchorsFromVideo'] | null =
+      null;
     let lastDetectVideoTime = -1;
 
     setLandmarkerStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
     const deferTimer = window.setTimeout(() => {
       if (cancelled) return;
-      acquireFaceLandmarker().then((res) => {
-        if (cancelled) return;
-        landmarkerRef = res.landmarker;
-        setLandmarkerStatus(res.status);
-        dirtyRenderRef.current = true;
-      });
-    }, 240);
+      import('./beautyEngine')
+        .then(async (mod) => {
+          if (cancelled) return;
+          if (!smoothingStateRef.current) {
+            smoothingStateRef.current = new mod.FaceTrackerSmoothingState();
+          }
+          detectFn = mod.detectFaceAnchorsFromVideo;
+          const res = await mod.acquireFaceLandmarker();
+          if (cancelled) return;
+          landmarkerRef = res.landmarker;
+          setLandmarkerStatus(res.status);
+          dirtyRenderRef.current = true;
+        })
+        .catch(() => {
+          if (!cancelled) setLandmarkerStatus('error');
+        });
+    }, 220);
 
     const scheduleNext = () => {
       if (cancelled) return;
@@ -669,8 +732,20 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
 
     const runDetect = () => {
       if (cancelled) return;
+      const curSheet = activeSheetRef.current;
+      const pauseForSheet =
+        curSheet === 'theme' ||
+        curSheet === 'seats' ||
+        curSheet === 'settings' ||
+        curSheet === 'games' ||
+        curSheet === 'events' ||
+        curSheet === 'blocked_words' ||
+        curSheet === 'creator_center' ||
+        curSheet === 'more';
       if (
+        !pauseForSheet &&
         landmarkerRef &&
+        detectFn &&
         !(typeof document !== 'undefined' && document.hidden)
       ) {
         const video = previewVideoRef.current;
@@ -684,18 +759,18 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
           const t0 = performance.now();
           try {
             const budget = perfControllerRef.current.getBudget();
-            anchorsRef.current = detectFaceAnchorsFromVideo(
+            anchorsRef.current = detectFn(
               landmarkerRef,
               video,
               anchorsRef.current,
               t0,
-              smoothingStateRef.current,
+              smoothingStateRef.current ?? undefined,
               budget.tier === 'eco' ? 144 : 192
             );
             perfControllerRef.current.recordAiCost(performance.now() - t0, t0);
             dirtyRenderRef.current = true;
           } catch {
-            // keep previous anchors gracefully
+            // graceful keep
           }
         }
       }
@@ -711,28 +786,37 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     };
   }, [needsCameraCanvas, needsFaceTracking, previewVideoRef]);
 
-  // Decoupled MediaPipe Selfie Segmentation (active only when Camera Blur or Virtual Scene is enabled)
+  // Dynamically load Selfie Segmenter only when Camera Blur / Virtual Background is enabled
   useEffect(() => {
     if (!needsCameraCanvas || !needsCameraBg) {
       latestMaskRef.current = null;
-      maskProcessorRef.current.dispose();
+      maskProcessorRef.current?.dispose();
       return;
     }
 
     let cancelled = false;
     let loopTimerId = 0;
     let segmenterRef: Awaited<
-      ReturnType<typeof acquireBackgroundSegmenter>
+      ReturnType<
+        typeof import('./camera/backgroundSegmenter')['acquireBackgroundSegmenter']
+      >
     >['segmenter'] = null;
     let lastSegVideoTime = -1;
 
     const deferTimer = window.setTimeout(() => {
       if (cancelled) return;
-      acquireBackgroundSegmenter().then((res) => {
-        if (cancelled) return;
-        segmenterRef = res.segmenter;
-        dirtyRenderRef.current = true;
-      });
+      import('./camera/backgroundSegmenter')
+        .then(async (mod) => {
+          if (cancelled) return;
+          if (!maskProcessorRef.current) {
+            maskProcessorRef.current = new mod.BackgroundMaskProcessor();
+          }
+          const res = await mod.acquireBackgroundSegmenter();
+          if (cancelled) return;
+          segmenterRef = res.segmenter;
+          dirtyRenderRef.current = true;
+        })
+        .catch(() => {});
     }, 180);
 
     const scheduleNextSeg = () => {
@@ -743,8 +827,20 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
 
     const runSeg = () => {
       if (cancelled) return;
+      const curSheet = activeSheetRef.current;
+      const pauseForSheet =
+        curSheet === 'theme' ||
+        curSheet === 'seats' ||
+        curSheet === 'settings' ||
+        curSheet === 'games' ||
+        curSheet === 'events' ||
+        curSheet === 'blocked_words' ||
+        curSheet === 'creator_center' ||
+        curSheet === 'more';
       if (
+        !pauseForSheet &&
         segmenterRef &&
+        maskProcessorRef.current &&
         !(typeof document !== 'undefined' && document.hidden)
       ) {
         const video = previewVideoRef.current;
@@ -772,7 +868,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
             }
             perfControllerRef.current.recordAiCost(performance.now() - t0, t0);
           } catch {
-            // keep previous mask gracefully
+            // graceful keep
           }
         }
       }
@@ -788,7 +884,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     };
   }, [needsCameraCanvas, needsCameraBg, previewVideoRef]);
 
-  // WebGL2 Beauty Pipeline: ONLY initialized & pumped when Beauty sliders or Before/After comparison are active
+  // Lazy WebGL2 Beauty Pipeline
   useEffect(() => {
     if (!needsWebGLPreview) {
       return;
@@ -809,11 +905,19 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
         : fallback2dCanvasRef.current;
 
     if (webglCanvas && !webglUnavailable) {
-      try {
-        renderer = new BeautyWebGLRenderer(webglCanvas);
-      } catch {
-        setWebglUnavailable(true);
-      }
+      import('./beautyEngine')
+        .then((mod) => {
+          if (cancelled || !beautyCanvasRef.current) return;
+          try {
+            renderer = new mod.BeautyWebGLRenderer(beautyCanvasRef.current);
+            dirtyRenderRef.current = true;
+          } catch {
+            setWebglUnavailable(true);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setWebglUnavailable(true);
+        });
     }
 
     if (activeCanvas && typeof ResizeObserver !== 'undefined') {
@@ -871,7 +975,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
       lastDrawnVideoTime = video.currentTime;
       lastRenderTs = now;
       dirtyRenderRef.current = false;
-      const mirror = facingModeRef.current === 'user';
+      const mirror = mirrorRef.current;
       const [targetW, targetH] = computeNaturalBackingSize(
         video.videoWidth,
         video.videoHeight
@@ -976,7 +1080,12 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     setValidationError(null);
     setActiveSheet((prev) => {
       const next = prev === sheet ? null : sheet;
-      if (next === 'filter' || prev === 'filter') {
+      if (
+        next === 'beauty' ||
+        next === 'filter' ||
+        prev === 'beauty' ||
+        prev === 'filter'
+      ) {
         setBeautyDraft(committedBeauty);
         setBeforeAfterMode('off');
       }
@@ -1010,40 +1119,149 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
       .slice(0, 40);
   }, [members, myAccount.uid, inviteSearch]);
 
-  // Background Actions
-  const handleSelectBackdrop = (backgroundId: string) => {
-    setBgLoadError(null);
-    const found =
-      STAGE_BACKDROPS.find((b) => b.id === backgroundId) ?? STAGE_BACKDROPS[0];
-    onChangeRoomCoverUrl('');
-    onChangeStudioSettings({
-      ...studioSettings,
-      backdropId: found.legacyId,
-      backdropGradient: found.gradient,
-      backgroundId: found.id,
-    });
-  };
+  // Theme / Layout / Background / Decor handlers (stable refs for memoized LiveSetupSheets)
+  const handleSelectTheme = useCallback(
+    (themeId: string) => {
+      const curr = studioSettingsRef.current;
+      const preset = ROOM_THEME_PRESETS.find((t) => t.id === themeId);
+      const matchedBackdrop = preset
+        ? STAGE_BACKDROPS.find((b) => b.id === preset.backdropId)
+        : undefined;
+      onChangeStudioSettings({
+        ...curr,
+        themeId,
+        backgroundId: matchedBackdrop?.id ?? curr.backgroundId,
+        backdropId: matchedBackdrop?.legacyId ?? curr.backdropId,
+        backdropGradient: matchedBackdrop?.gradient ?? curr.backdropGradient,
+        micDecorId: preset?.micDecorId ?? curr.micDecorId,
+        voiceWaveId: preset?.voiceWaveId ?? curr.voiceWaveId,
+      });
+    },
+    [onChangeStudioSettings]
+  );
 
-  const handleRestoreDefaultBackground = () => {
+  const handleSelectBackdrop = useCallback(
+    (backgroundId: string) => {
+      setBgLoadError(null);
+      const curr = studioSettingsRef.current;
+      const found =
+        STAGE_BACKDROPS.find((b) => b.id === backgroundId) ?? STAGE_BACKDROPS[0];
+      onChangeRoomCoverUrl('');
+      onChangeStudioSettings({
+        ...curr,
+        themeId: 'default',
+        backdropId: found.legacyId,
+        backdropGradient: found.gradient,
+        backgroundId: found.id,
+      });
+    },
+    [onChangeRoomCoverUrl, onChangeStudioSettings]
+  );
+
+  const handleRestoreDefaultBackground = useCallback(() => {
     setBgLoadError(null);
+    const curr = studioSettingsRef.current;
     const def = STAGE_BACKDROPS[0];
     onChangeRoomCoverUrl('');
     onChangeStudioSettings({
-      ...studioSettings,
+      ...curr,
+      themeId: 'default',
       backdropId: def.legacyId,
       backdropGradient: def.gradient,
       backgroundId: def.id,
     });
+  }, [onChangeRoomCoverUrl, onChangeStudioSettings]);
+
+  const handleChangeMultiGuestLayout = useCallback(
+    (variant: MultiGuestLayoutVariant) => {
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        multiGuestLayout: variant,
+      });
+    },
+    [onChangeStudioSettings]
+  );
+
+  const handleChangeAudioLayout = useCallback(
+    (variant: AudioLayoutVariant) => {
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        audioLayout: variant,
+      });
+      if (variant === 'audio_12_classic' && maxSeats < 11) {
+        onChangeMaxSeats(11);
+      } else if (variant !== 'audio_12_classic' && maxSeats !== 8) {
+        onChangeMaxSeats(8);
+      }
+    },
+    [maxSeats, onChangeMaxSeats, onChangeStudioSettings]
+  );
+
+  const handleChangeMicDecor = useCallback(
+    (id: MicDecorId) => {
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        micDecorId: id,
+      });
+    },
+    [onChangeStudioSettings]
+  );
+
+  const handleChangeVoiceWave = useCallback(
+    (id: VoiceWaveId) => {
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        voiceWaveId: id,
+      });
+    },
+    [onChangeStudioSettings]
+  );
+
+  const handleRemoveCustomCover = useCallback(() => {
+    setBgLoadError(null);
+    onChangeRoomCoverUrl('');
+  }, [onChangeRoomCoverUrl]);
+
+  const handleCloseSheet = useCallback(
+    (savedToast?: string) => {
+      setActiveSheet(null);
+      if (savedToast) showToast(savedToast);
+    },
+    [showToast]
+  );
+
+  const handleChangeCameraBackground = useCallback(
+    (next: CameraBackgroundConfig) => {
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        cameraBackground: next,
+      });
+    },
+    [onChangeStudioSettings]
+  );
+
+  // Beauty Draft & Commit
+  const handleBeautyDraftChange = (
+    next: BeautyFilterConfig,
+    commitImmediately?: boolean
+  ) => {
+    setBeautyDraft(next);
+    if (commitImmediately) {
+      const colorMatch = resolveColorFilterPreset(
+        colorFilter,
+        studioSettings.filterId
+      );
+      const filterCss = colorMatch.active
+        ? colorMatch.preset.cssPreview
+        : buildLegacyFilterCss(next);
+      onChangeStudioSettings({
+        ...studioSettings,
+        filterCss,
+        beautyFilter: next,
+      });
+    }
   };
 
-  const handleChangeCameraBackground = (next: CameraBackgroundConfig) => {
-    onChangeStudioSettings({
-      ...studioSettings,
-      cameraBackground: next,
-    });
-  };
-
-  // Beauty Filter & Color Preset Actions
   const handleApplyBeauty = () => {
     const colorMatch = resolveColorFilterPreset(
       colorFilter,
@@ -1074,8 +1292,11 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   };
 
   const handleResetBeauty = () => {
-    const resetCfg = createBeautyConfig('natural');
-    resetCfg.enabled = false;
+    const resetCfg: BeautyFilterConfig = {
+      enabled: false,
+      activePreset: null,
+      values: { ...NEUTRAL_BEAUTY_VALUES },
+    };
     setBeautyDraft(resetCfg);
     onChangeStudioSettings({
       ...studioSettings,
@@ -1086,31 +1307,37 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     });
   };
 
-  const handleChangeColorFilter = (next: ColorFilterConfig) => {
-    const resolved = resolveColorFilterPreset(next);
-    onChangeStudioSettings({
-      ...studioSettings,
-      filterId: resolved.preset.id,
-      filterCss: resolved.active
-        ? resolved.preset.cssPreview
-        : buildLegacyFilterCss(beautyDraft),
-      colorFilter: next,
-    });
-  };
+  const handleChangeColorFilter = useCallback(
+    (next: ColorFilterConfig) => {
+      const resolved = resolveColorFilterPreset(next);
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        filterId: resolved.preset.id,
+        filterCss: resolved.active
+          ? resolved.preset.cssPreview
+          : buildLegacyFilterCss(beautyDraft),
+        colorFilter: next,
+      });
+    },
+    [beautyDraft, onChangeStudioSettings]
+  );
 
-  // Effect Actions
-  const handleChangeEffectConfig = (next: LiveEffectConfig) => {
-    const catalogMatch = STAGE_EFFECTS_CATALOG.find((e) => e.id === next.id);
-    onChangeStudioSettings({
-      ...studioSettings,
-      effectId: next.enabled ? (catalogMatch?.legacyId ?? 'crown') : 'none',
-      effectConfig: next,
-    });
-  };
+  // Effect & Sticker actions
+  const handleChangeEffectConfig = useCallback(
+    (next: LiveEffectConfig) => {
+      const catalogMatch = STAGE_EFFECTS_CATALOG.find((e) => e.id === next.id);
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        effectId: next.enabled ? (catalogMatch?.legacyId ?? 'crown') : 'none',
+        effectConfig: next,
+      });
+    },
+    [onChangeStudioSettings]
+  );
 
-  const handleResetEffect = () => {
+  const handleResetEffect = useCallback(() => {
     onChangeStudioSettings({
-      ...studioSettings,
+      ...studioSettingsRef.current,
       effectId: 'none',
       effectConfig: {
         enabled: false,
@@ -1118,32 +1345,139 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
         intensity: 60,
       },
     });
-  };
+  }, [onChangeStudioSettings]);
 
-  // Sticker Actions
-  const handleChangeStickerConfig = (next: LiveStickerConfig) => {
-    const stickerMatch = next.id
-      ? LIVE_STICKERS_CATALOG.find((s) => s.id === next.id)
-      : undefined;
-    onChangeStudioSettings({
-      ...studioSettings,
-      stickerBadge: next.enabled && stickerMatch ? stickerMatch.badge : '',
-      stickerConfig: next,
-    });
-  };
+  const handleChangeStickerConfig = useCallback(
+    (next: LiveStickerConfig) => {
+      const stickerMatch = next.id
+        ? LIVE_STICKERS_CATALOG.find((s) => s.id === next.id)
+        : undefined;
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        stickerBadge: next.enabled && stickerMatch ? stickerMatch.badge : '',
+        stickerConfig: next,
+      });
+    },
+    [onChangeStudioSettings]
+  );
 
-  const handleResetSticker = () => {
+  const handleResetSticker = useCallback(() => {
     onChangeStudioSettings({
-      ...studioSettings,
+      ...studioSettingsRef.current,
       stickerBadge: '',
       stickerConfig: {
         enabled: false,
         id: null,
       },
     });
+  }, [onChangeStudioSettings]);
+
+  const handleToggleMusic = useCallback(() => {
+    setMusicOn((v) => !v);
+  }, []);
+
+  const handleChangeAnnouncement = useCallback(
+    (val: string) => {
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        announcement: val,
+      });
+    },
+    [onChangeStudioSettings]
+  );
+
+  const handleToggleMirrorCamera = useCallback(() => {
+    const curr = studioSettingsRef.current;
+    onChangeStudioSettings({
+      ...curr,
+      mirrorCamera: !(curr.mirrorCamera ?? true),
+    });
+  }, [onChangeStudioSettings]);
+
+  const handleChangeFillLight = useCallback(
+    (val: 'off' | 'soft' | 'warm') => {
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        fillLight: val,
+      });
+    },
+    [onChangeStudioSettings]
+  );
+
+  const handleChangeBlockedWords = useCallback(
+    (words: string[]) => {
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        blockedWords: words,
+      });
+    },
+    [onChangeStudioSettings]
+  );
+
+  const handleSelectGame = useCallback(
+    (gameName: string) => {
+      onChangeStudioSettings({
+        ...studioSettingsRef.current,
+        selectedGame: gameName,
+      });
+    },
+    [onChangeStudioSettings]
+  );
+
+  const handleOpenSheet = useCallback((sheet: Exclude<StudioToolSheet, null>) => {
+    setActiveSheet(sheet);
+  }, []);
+
+  const handleDismissGameTutorial = useCallback(
+    (neverShowAgain: boolean) => {
+      const curr = studioSettingsRef.current;
+      onChangeStudioSettings({
+        ...curr,
+        gameTutorialDismissed: neverShowAgain || curr.gameTutorialDismissed,
+      });
+      setActiveSheet(null);
+    },
+    [onChangeStudioSettings]
+  );
+
+  const handleShareSetup = useCallback(() => {
+    const url = typeof window !== 'undefined' ? window.location.href : '';
+    const shareTitle = roomTitle.trim() || `${myAccount.displayName} Live on HIRAYA`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      void navigator
+        .share({
+          title: shareTitle,
+          text: `Join ${shareTitle} on HIRAYA LIVE!`,
+          url,
+        })
+        .catch(() => {});
+    } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard
+        .writeText(url)
+        .then(() => showToast('Copied invite link!'))
+        .catch(() => showToast('Invite link ready!'));
+    } else {
+      showToast('Invite link ready!');
+    }
+  }, [myAccount.displayName, roomTitle, showToast]);
+
+  const handleToggleHashtag = (tag: string) => {
+    const nextTags = selectedHashtags.includes(tag)
+      ? selectedHashtags.filter((t) => t !== tag)
+      : [...selectedHashtags, tag];
+    onChangeStudioSettings({
+      ...studioSettings,
+      hashtags: nextTags,
+    });
   };
 
-  // Start Live Validation
+  const handleSelectCategoryChip = (chip: (typeof SETUP_CATEGORY_CHIPS)[number]) => {
+    onChangeRoomCategory(chip.categoryValue);
+    if (!hasCustomTitleRef.current) {
+      onChangeRoomTitle(chip.defaultTitle);
+    }
+  };
+
   const handleValidatedStartLive = () => {
     if (creatingRoom || (myAccount.isMuted && !isAdmin)) return;
     setValidationError(null);
@@ -1164,8 +1498,18 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
       normalizedTabType === 'voice'
     ) {
       setValidationError(
-        'Microphone access is required for Voice Room. Tap Retry to grant permission.'
+        'Microphone access is required for Audio LIVE. Tap Retry to grant permission.'
       );
+      return;
+    }
+
+    if (
+      normalizedTabType === 'game_live' &&
+      gameSource === 'mobile' &&
+      !studioSettings.gameTutorialDismissed &&
+      !gameScreenStream
+    ) {
+      setActiveSheet('tutorial');
       return;
     }
 
@@ -1175,14 +1519,14 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
   const activePreviewStream =
     previewStream ??
     ((previewVideoRef.current?.srcObject as MediaStream | null) ?? null);
+  const effectiveMirror = mirrorCamera && previewFacingMode === 'user';
 
-  // Shared camera element: zero-overhead hardware <video> by default, WebGL2 canvas only when beauty/comparison is active
   const renderedCameraCanvas = (
     <div className="relative w-full h-full bg-[#090218]/65">
       {!needsWebGLPreview ? (
         <DirectCameraPreviewVideo
           stream={activePreviewStream}
-          mirror={previewFacingMode === 'user'}
+          mirror={effectiveMirror}
           filterCss={studioSettings.filterCss}
         />
       ) : !webglUnavailable ? (
@@ -1212,23 +1556,64 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
     </div>
   );
 
-  const eqBars = [
-    18, 30, 48, 34, 62, 42, 74, 52, 82, 58, 70, 44, 60, 36, 50, 26,
-  ];
-  const micBoost = Math.max(musicOn ? 0.45 : 0.24, effectiveMicLevel / 52);
   const hostAvatarFallback =
     myAccount.profilePicture || roomCoverUrl || '/hiraya-emblem.svg';
+  const activeEventLabel =
+    roomEventTitle ||
+    events.find((e) => e.active)?.title ||
+    'Pinoy Host Gala 2026';
 
   const activeErrorMessage =
     validationError || roomError || bgLoadError || gameScreenError || previewError;
+
+  // Audio LIVE seat count (8 guests = 9 seats default, or 11 guests = 12 seats)
+  const audioGuestCount = maxSeats >= 11 ? 11 : 8;
+
+  const renderAudioGuestSlot = (slotIdx: number, compact = false) => {
+    const uid = invitedGuestUids[slotIdx];
+    const guest = uid ? memberByUid.get(uid) : undefined;
+    const sizeCls = compact ? 'w-11 h-11' : 'w-14 h-14';
+    return (
+      <button
+        key={slotIdx}
+        type="button"
+        onClick={() => openInviteForSlot(slotIdx)}
+        className="flex flex-col items-center gap-1 cursor-pointer group active:scale-95 transition-transform duration-75"
+      >
+        <span
+          className={`${sizeCls} rounded-full bg-white/12 border border-white/20 group-hover:border-cyan-300 flex items-center justify-center text-white/85 overflow-hidden shadow-lg`}
+        >
+          {guest ? (
+            <img
+              src={guest.profilePicture || '/hiraya-emblem.svg'}
+              alt={guest.displayName}
+              decoding="async"
+              className="w-full h-full object-cover"
+            />
+          ) : micDecorId === 'sofa' ? (
+            <Sofa size={compact ? 16 : 20} />
+          ) : micDecorId === 'heart' ? (
+            <Heart size={compact ? 16 : 20} className="text-rose-300" />
+          ) : micDecorId === 'crown' ? (
+            <Crown size={compact ? 16 : 20} className="text-amber-300" />
+          ) : (
+            <Plus size={compact ? 17 : 21} strokeWidth={2.1} />
+          )}
+        </span>
+        <span className="text-[10.5px] font-medium text-white/75 max-w-[60px] truncate">
+          {guest ? guest.displayName.split(' ')[0] : String(slotIdx + 1)}
+        </span>
+      </button>
+    );
+  };
 
   return (
     <div
       role="region"
       aria-label="HIRAYA Live Setup"
-      className="fixed inset-0 z-50 bg-[#080217] text-[#F8F5FF] flex flex-col overflow-hidden select-none"
+      className="fixed inset-0 z-50 bg-[#0A031C] text-white flex flex-col overflow-hidden select-none"
     >
-      {/* Hidden backing <video> active only when WebGL2 beauty or MediaPipe landmarks read frames */}
+      {/* Hidden backing <video> for WebGL2 / MediaPipe reading */}
       <video
         ref={previewVideoRef}
         autoPlay
@@ -1237,30 +1622,42 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
         className="pointer-events-none fixed top-0 left-0 w-16 h-12 opacity-[0.001] -z-50"
       />
 
-      {/* Ambient Outer Backdrop */}
+      {/* Ambient Outer Fill (no heavy full-screen CSS blur pass) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_85%_45%_at_18%_22%,rgba(168,85,247,0.34),transparent_62%),radial-gradient(ellipse_80%_45%_at_84%_28%,rgba(236,72,153,0.3),transparent_62%),radial-gradient(ellipse_90%_50%_at_50%_92%,rgba(147,51,234,0.38),transparent_65%),linear-gradient(180deg,#090218_0%,#150535_48%,#090218_100%)]"
-      />
+        className={`pointer-events-none fixed inset-0 z-0 overflow-hidden ${stageBackdropGradient}`}
+      >
+        {stageBackdropImageUrl && normalizedTabType !== 'game_live' && (
+          <img
+            src={stageBackdropImageUrl}
+            alt=""
+            referrerPolicy="no-referrer"
+            decoding="async"
+            className="w-full h-full object-cover opacity-35"
+          />
+        )}
+      </div>
 
-      {/* Studio Shell (Adaptive Portrait & Landscape Width) */}
+      {/* Centered Viewport Shell (Mobile full bleed / Landscape focused) */}
       <div
         className={`relative z-10 w-full mx-auto h-full flex flex-col justify-between overflow-hidden transition-[max-width] duration-200 ${
           isLandscape ? 'max-w-5xl' : 'max-w-[540px]'
         }`}
       >
-        {/* MODE BACKGROUND LAYER */}
+        {/* FULL-BLEED BACKGROUND STAGE PER TAB */}
         {normalizedTabType === 'standard_live' && (
           <div className="absolute inset-0 z-0">
-            <div
-              className={`relative w-full h-full overflow-hidden ${studioSettings.backdropGradient}`}
-            >
-              {roomCoverUrl && (
+            <div className={`relative w-full h-full overflow-hidden ${stageBackdropGradient}`}>
+              {stageBackdropImageUrl && (
                 <img
-                  src={roomCoverUrl}
+                  src={stageBackdropImageUrl}
                   alt="Stage Background"
-                  onError={() => setBgLoadError('Unable to load custom background image.')}
-                  className="absolute inset-0 w-full h-full object-cover opacity-35"
+                  referrerPolicy="no-referrer"
+                  decoding="async"
+                  onError={() => {
+                    if (roomCoverUrl) setBgLoadError('Unable to load cover image.');
+                  }}
+                  className="absolute inset-0 w-full h-full object-cover opacity-90"
                 />
               )}
               {canRenderVideoPreview ? (
@@ -1270,59 +1667,72 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                     effectConfig={effectConfig}
                     stickerConfig={stickerConfig}
                     anchorsRef={anchorsRef}
-                    mirror={previewFacingMode === 'user'}
+                    mirror={effectiveMirror}
                     videoAspect={videoAspect}
                     className="z-10"
                   />
                 </>
               ) : (
-                <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-3 text-center">
-                  <img
-                    src={hostAvatarFallback}
-                    alt={myAccount.displayName}
-                    className="w-24 h-24 rounded-full object-cover border-2 border-[#E879F9] shadow-[0_0_24px_rgba(168,85,247,0.65)]"
-                  />
-                  <span className="mt-2 text-[11px] font-semibold text-[#F5D0FE]">
+                <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-4 text-center">
+                  <MicWaveAvatarRing
+                    voiceWaveId={voiceWaveId}
+                    speaking={effectiveMicLevel > 12}
+                    preview={voiceWaveId !== 'none'}
+                    level={effectiveMicLevel}
+                  >
+                    <img
+                      src={hostAvatarFallback}
+                      alt={myAccount.displayName}
+                      className="w-24 h-24 rounded-full object-cover shadow-2xl"
+                    />
+                  </MicWaveAvatarRing>
+                  <span className="mt-2.5 text-xs font-semibold text-white/80">
                     {previewError ? 'Camera Permission Needed' : 'Camera Off'}
                   </span>
                 </div>
               )}
+
+              {/* Fill Light Overlay */}
+              {fillLight !== 'off' && (
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-0 z-20 transition-opacity duration-200 ${
+                    fillLight === 'warm'
+                      ? 'shadow-[inset_0_0_85px_36px_rgba(253,224,71,0.5)] bg-amber-200/10'
+                      : 'shadow-[inset_0_0_85px_36px_rgba(255,255,255,0.55)] bg-white/10'
+                  }`}
+                />
+              )}
             </div>
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#080217]/80 via-[#080217]/30 to-transparent z-10"
+              className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/65 via-black/25 to-transparent z-10"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-52 bg-gradient-to-t from-[#080217]/95 via-[#080217]/55 to-transparent z-10"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-52 bg-gradient-to-t from-black/90 via-black/45 to-transparent z-10"
             />
           </div>
         )}
 
         {normalizedTabType === 'voice' && (
-          <div className={`absolute inset-0 z-0 ${studioSettings.backdropGradient}`}>
-            {roomCoverUrl && (
+          <div className={`absolute inset-0 z-0 overflow-hidden ${stageBackdropGradient}`}>
+            {stageBackdropImageUrl && (
               <img
-                src={roomCoverUrl}
-                alt="Voice Room Backdrop"
-                onError={() => setBgLoadError('Unable to load custom background image.')}
-                className="absolute inset-0 w-full h-full object-cover opacity-30"
+                src={stageBackdropImageUrl}
+                alt="Audio Stage Backdrop"
+                referrerPolicy="no-referrer"
+                decoding="async"
+                onError={() => {
+                  if (roomCoverUrl) setBgLoadError('Unable to load cover image.');
+                }}
+                className="absolute inset-0 w-full h-full object-cover opacity-95"
               />
             )}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-3 top-1/2 -translate-y-1/2 flex items-center justify-between gap-1 opacity-60"
-            >
-              {eqBars.map((baseH, idx) => (
-                <span
-                  key={idx}
-                  className="w-1.5 sm:w-2 rounded-full bg-gradient-to-t from-[#9333EA] via-[#E879F9] to-[#F5D0FE] transition-[height] duration-100"
-                  style={{
-                    height: `${Math.min(125, Math.round(baseH * micBoost))}px`,
-                  }}
-                />
-              ))}
-            </div>
+              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/65"
+            />
             <LiveEffectStickerOverlay
               effectConfig={effectConfig}
               stickerConfig={stickerConfig}
@@ -1335,7 +1745,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
         )}
 
         {normalizedTabType === 'game_live' && (
-          <div className="absolute inset-0 z-0 bg-[#0A051D]">
+          <div className="absolute inset-0 z-0 bg-[#141724]">
             {gameScreenStream ? (
               <video
                 ref={gameScreenVideoRef}
@@ -1344,211 +1754,262 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                 muted
                 className="w-full h-full object-contain bg-black"
               />
-            ) : roomCoverUrl ? (
-              <img
-                src={roomCoverUrl}
-                alt="Gaming Stream Cover"
-                onError={() => setBgLoadError('Unable to load custom background image.')}
-                className="w-full h-full object-cover"
-              />
             ) : (
-              <div className={`w-full h-full ${studioSettings.backdropGradient}`} />
+              <div className="w-full h-full bg-[radial-gradient(ellipse_90%_60%_at_50%_30%,rgba(56,189,248,0.12),transparent_65%),linear-gradient(180deg,#1B1F30_0%,#11131F_65%,#090A12_100%)]" />
             )}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#080217]/80 via-[#080217]/25 to-transparent z-10"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-52 bg-gradient-to-t from-[#080217]/95 via-[#080217]/55 to-transparent z-10"
-            />
           </div>
         )}
 
         {normalizedTabType === 'multi_guest' && (
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-0 z-0 overflow-hidden ${studioSettings.backdropGradient}`}
+            className={`pointer-events-none absolute inset-0 z-0 overflow-hidden ${stageBackdropGradient}`}
           >
-            {roomCoverUrl && (
+            {stageBackdropImageUrl && (
               <img
-                src={roomCoverUrl}
-                alt=""
-                onError={() => setBgLoadError('Unable to load custom background image.')}
-                className="w-full h-full object-cover opacity-65"
+                src={stageBackdropImageUrl}
+                alt="Stage Backdrop"
+                referrerPolicy="no-referrer"
+                decoding="async"
+                onError={() => {
+                  if (roomCoverUrl) setBgLoadError('Unable to load cover image.');
+                }}
+                className="w-full h-full object-cover opacity-95"
               />
             )}
-            <div className="absolute inset-0 bg-gradient-to-b from-[#1A083E]/24 via-[#160738]/28 to-[#11052B]/42" />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/65" />
           </div>
         )}
 
-        {/* COMPACT HIRAYA HEADER & SUBHEADER */}
-        <div className="relative z-20 shrink-0">
-          <header className="px-3 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-2 bg-[#080217]/75">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Back"
-                className="w-8 h-8 rounded-full bg-black/45 border border-white/20 text-white hover:border-[#F4D06F] flex items-center justify-center active:scale-95 transition-transform duration-75 cursor-pointer shrink-0"
+        {/* TOP HEADER & ROOM SETUP CARD */}
+        <div className="relative z-20 shrink-0 pt-[max(0.55rem,env(safe-area-inset-top))] space-y-2">
+          {/* Top Bar: Game Source Switcher (center if Game LIVE) + Close X (right) */}
+          <div className="px-3.5 flex items-center justify-between gap-2 min-h-[34px]">
+            <div className="w-8 shrink-0" />
+            {normalizedTabType === 'game_live' ? (
+              <div
+                className="inline-flex items-center rounded-full bg-black/50 border border-white/15 p-0.5"
+                role="group"
+                aria-label="Game Source Device"
               >
-                <ArrowLeft size={16} />
-              </button>
-              <HirayaLogo size={25} compact showText showTagline={false} />
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => onNavigateWallet?.()}
-                className="inline-flex items-center gap-1.5 pl-2 pr-1 py-0.5 min-h-[28px] rounded-full bg-black/50 border border-[#A855F7]/65 text-[11px] font-extrabold text-white hover:border-[#F4D06F] cursor-pointer tabular-nums active:scale-95 transition-transform duration-75"
-                title="Recharge Diamonds"
-              >
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden="true"
-                  className="shrink-0"
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeStudioSettings({
+                      ...studioSettings,
+                      gameSource: 'mobile',
+                    })
+                  }
+                  aria-label="Mobile Screen"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                    gameSource === 'mobile'
+                      ? 'bg-white text-slate-900'
+                      : 'text-white/75 hover:text-white'
+                  }`}
                 >
-                  <polygon points="6,4 18,4 22,10 12,21 2,10" fill="#0EA5E9" />
-                  <polygon points="6,4 18,4 16,10 8,10" fill="#7DD3FC" />
-                  <polygon points="8,10 16,10 12,21" fill="#38BDF8" />
-                  <polygon points="2,10 8,10 12,21" fill="#0284C7" />
-                  <polygon points="16,10 22,10 12,21" fill="#0369A1" />
-                </svg>
-                <span>{diamondBalance.toLocaleString()}</span>
-                <span className="w-4 h-4 rounded-full bg-gradient-to-br from-[#FEF08A] via-[#FACC15] to-[#D97706] text-[#1A0836] flex items-center justify-center">
-                  <Plus size={10} strokeWidth={3} />
-                </span>
-              </button>
-
-              <NotificationCenter
-                notifications={notifications}
-                members={members}
-                onNavigate={(section, targetId) => {
-                  onNavigateNotification?.(section, targetId);
-                }}
-              />
-
-              <button
-                type="button"
-                onClick={() => onNavigateProfile?.()}
-                aria-label="Open Profile"
-                className="rounded-full active:scale-95 transition-transform duration-75 cursor-pointer shrink-0"
-              >
-                <img
-                  src={myAccount.profilePicture || '/hiraya-emblem.svg'}
-                  alt={myAccount.displayName}
-                  className="w-8 h-8 rounded-full object-cover border-[1.5px] border-[#F4D06F] bg-[#14072C]"
-                />
-              </button>
-            </div>
-          </header>
-
-          {/* Compact Mode Title Bar */}
-          <div className="px-3 pt-1 pb-1 flex items-center justify-between gap-2">
-            <div className="w-7" aria-hidden="true" />
-            <div className="text-center">
-              <div className="inline-flex items-center justify-center gap-1.5">
-                <ActiveModeIcon size={15} className="text-[#F5D0FE]" />
-                <h1 className="text-sm sm:text-base font-extrabold tracking-tight text-white">
-                  Live Setup
-                </h1>
+                  <Smartphone size={14} />
+                  <span>Phone</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeStudioSettings({
+                      ...studioSettings,
+                      gameSource: 'pc',
+                    })
+                  }
+                  aria-label="PC Connector"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                    gameSource === 'pc'
+                      ? 'bg-white text-slate-900'
+                      : 'text-white/75 hover:text-white'
+                  }`}
+                >
+                  <Monitor size={14} />
+                  <span>PC</span>
+                </button>
               </div>
-              <p className="text-[10.5px] font-medium text-[#EDE9FE]/90 -mt-0.5">
-                {activeMeta.subtitle}
-              </p>
-            </div>
+            ) : (
+              <div />
+            )}
             <button
               type="button"
-              onClick={() => toggleToolSheet('help')}
-              aria-label="Live Setup Guide"
-              className="w-7 h-7 rounded-full bg-black/45 border border-white/30 text-white hover:border-[#F4D06F] flex items-center justify-center cursor-pointer shrink-0"
+              onClick={onClose}
+              aria-label="Close Live Setup"
+              className="w-8 h-8 rounded-full bg-black/35 hover:bg-black/55 border border-white/15 text-white flex items-center justify-center cursor-pointer active:scale-95 transition-transform shrink-0"
             >
-              <HelpCircle size={14} />
+              <X size={18} />
             </button>
           </div>
 
-          {/* Multi-Guest & Voice Room Inline Preset + Public/Private Control Strip */}
-          {(normalizedTabType === 'multi_guest' || normalizedTabType === 'voice') && (
-            <div className="px-2.5 pb-1 space-y-1">
-              <div className="flex items-center justify-between gap-1.5 rounded-xl bg-[#14062F]/88 border border-[#A855F7]/35 px-2 py-1">
-                {/* Stage Seat Presets: 4, 6, 8, 10, 12 */}
-                <div
-                  className="flex items-center gap-1 overflow-x-auto no-scrollbar"
-                  role="group"
-                  aria-label="Guest Seat Capacity"
-                >
-                  <span className="text-[9.5px] font-bold text-[#F4D06F] whitespace-nowrap mr-0.5">
-                    Seats:
-                  </span>
-                  {MULTI_GUEST_STAGE_PRESETS.map((preset) => {
-                    const active = maxSeats === preset.guestSeats;
+          {/* Translucent Room Info Card */}
+          <div className="mx-3 rounded-2xl bg-black/50 border border-white/15 p-2.5 flex items-center gap-2.5 shadow-lg">
+            {/* Square Cover Upload Thumbnail */}
+            <button
+              type="button"
+              onClick={() => coverInputRef.current?.click()}
+              className="relative w-14 h-14 rounded-xl overflow-hidden bg-white/10 border border-white/15 shrink-0 cursor-pointer group"
+              title="Change cover"
+            >
+              <img
+                src={hostAvatarFallback}
+                alt={myAccount.displayName}
+                className="w-full h-full object-cover"
+              />
+              {uploadingCover ? (
+                <span className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                  <Loader2 size={16} className="animate-spin text-white" />
+                </span>
+              ) : (
+                <span className="absolute inset-x-0 bottom-0 bg-black/65 py-0.5 text-[9px] font-semibold text-white/95 text-center truncate px-1">
+                  Change c...
+                </span>
+              )}
+            </button>
+
+            {/* Right Title + Sub-action Row */}
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={roomTitle}
+                  onChange={(e) => {
+                    hasCustomTitleRef.current = true;
+                    onChangeRoomTitle(e.target.value);
+                  }}
+                  maxLength={60}
+                  placeholder="Enter a catchy room title..."
+                  aria-label="Room Title"
+                  className="w-full bg-transparent text-sm sm:text-[15px] font-bold text-white placeholder:text-white/50 focus:outline-none truncate"
+                />
+                {accessMode === 'private' && (
+                  <Lock size={13} className="text-amber-300 shrink-0" />
+                )}
+              </div>
+
+              {/* Mode-Specific Sub-row inside Room Card */}
+              {(normalizedTabType === 'multi_guest' ||
+                normalizedTabType === 'voice') && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => toggleToolSheet('announcement')}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-medium text-white/95 cursor-pointer transition-colors"
+                  >
+                    <Megaphone size={11} className="text-cyan-300" />
+                    <span className="truncate max-w-[180px]">
+                      {announcement.trim() ? announcement.trim() : 'Announcement'}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {normalizedTabType === 'standard_live' && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(hashtagsExpanded
+                    ? DEFAULT_LIVE_HASHTAGS
+                    : DEFAULT_LIVE_HASHTAGS.slice(0, 2)
+                  ).map((tag) => {
+                    const selected = selectedHashtags.includes(tag);
                     return (
                       <button
-                        key={preset.boxLabel}
+                        key={tag}
                         type="button"
-                        onClick={() => onChangeMaxSeats(preset.guestSeats)}
-                        title={preset.sublabel}
-                        className={`min-w-[26px] px-1.5 py-0.5 rounded-lg text-[10.5px] font-extrabold tabular-nums transition-colors cursor-pointer shrink-0 ${
-                          active
-                            ? 'bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-white border border-[#F4D06F]/80'
-                            : 'bg-black/35 text-[#DDD6FE] border border-white/10 hover:border-[#A855F7]/60'
+                        onClick={() => handleToggleHashtag(tag)}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
+                          selected
+                            ? 'bg-cyan-400 text-slate-950'
+                            : 'bg-white/15 text-white/90 hover:bg-white/25'
                         }`}
                       >
-                        {preset.boxLabel}
+                        <span># {tag}</span>
+                        <span>{selected ? '✓' : '+'}</span>
                       </button>
                     );
                   })}
+                  <button
+                    type="button"
+                    onClick={() => setHashtagsExpanded((v) => !v)}
+                    aria-label="Toggle more tags"
+                    className="w-5 h-5 rounded-full bg-white/15 flex items-center justify-center text-white/80 cursor-pointer"
+                  >
+                    {hashtagsExpanded ? (
+                      <ChevronUp size={12} />
+                    ) : (
+                      <ChevronDown size={12} />
+                    )}
+                  </button>
                 </div>
+              )}
 
-                {/* Public / Private Live Switch */}
-                <div
-                  className="inline-flex items-center rounded-lg bg-black/45 border border-white/15 p-0.5 shrink-0"
-                  role="group"
-                  aria-label="Live Access Mode"
+              {normalizedTabType === 'game_live' && (
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('games')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-medium text-white/95 cursor-pointer"
                 >
-                  <button
-                    type="button"
-                    onClick={() => onChangeAccessMode('public')}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold cursor-pointer transition-colors ${
-                      accessMode === 'public'
-                        ? 'bg-[#7C3AED] text-white'
-                        : 'text-[#C4B5FD]'
-                    }`}
-                  >
-                    <Globe size={9} />
-                    <span>PUBLIC</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChangeAccessMode('private')}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold cursor-pointer transition-colors ${
-                      accessMode === 'private'
-                        ? 'bg-[#7C3AED] text-white'
-                        : 'text-[#C4B5FD]'
-                    }`}
-                  >
-                    <Lock size={9} />
-                    <span>PRIVATE</span>
-                  </button>
-                </div>
-              </div>
-
-              <p className="px-1 text-center text-[9.5px] font-medium text-[#DDD6FE]/90 truncate">
-                {accessMode === 'public'
-                  ? 'PUBLIC LIVE: Viewers can choose to join an available Guest seat.'
-                  : 'PRIVATE LIVE: Viewers must request permission before joining a Guest seat.'}
-              </p>
+                  <Gamepad2 size={12} className="text-cyan-300" />
+                  <span>{selectedGame || 'Choose games'}</span>
+                  <ChevronRight size={12} className="text-white/70" />
+                </button>
+              )}
             </div>
+          </div>
+
+          {/* 5 Category Chips Row (Multi-guest LIVE & Audio LIVE) */}
+          {(normalizedTabType === 'multi_guest' ||
+            normalizedTabType === 'voice') && (
+            <div
+              className="px-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+              role="group"
+              aria-label="Room Category"
+            >
+              {SETUP_CATEGORY_CHIPS.map((chip) => {
+                const isSelected =
+                  roomCategory.toLowerCase() === chip.categoryValue.toLowerCase() ||
+                  roomCategory.toLowerCase() === chip.label.toLowerCase();
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => handleSelectCategoryChip(chip)}
+                    className={`px-3 py-1 rounded-full text-[11.5px] font-semibold whitespace-nowrap cursor-pointer transition-all shrink-0 ${
+                      isSelected
+                        ? 'bg-white/25 text-white border border-white/60 shadow-sm'
+                        : 'bg-black/35 text-white/70 border border-white/15 hover:text-white'
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Active Event Strip */}
+          {normalizedTabType !== 'game_live' && (
+            <button
+              type="button"
+              onClick={() => toggleToolSheet('events')}
+              className="w-[calc(100%-1.5rem)] mx-3 rounded-xl bg-black/35 hover:bg-black/45 border border-white/15 px-3 py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles size={13} className="text-amber-300 shrink-0" />
+                <span className="text-[11.5px] font-semibold text-white/95 truncate">
+                  {activeEventLabel}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <Award size={14} className="text-amber-400" />
+                <ChevronRight size={13} className="text-white/70" />
+              </div>
+            </button>
           )}
         </div>
 
         {/* CENTER INTERACTIVE STAGE */}
         <div className="relative z-20 flex-1 min-h-0 flex flex-col justify-center">
-          {/* PANEL 1: MULTI-GUEST LIVE (Adaptive Host + N Guest Slots) */}
+          {/* PANEL 1: MULTI-GUEST LIVE */}
           {normalizedTabType === 'multi_guest' && (
             <MultiGuestStagePreview
               myAccount={myAccount}
@@ -1562,17 +2023,21 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
               previewError={previewError}
               previewMicLevel={effectiveMicLevel}
               previewFacingMode={previewFacingMode}
+              mirrorCamera={mirrorCamera}
+              layoutVariant={multiGuestLayout}
+              micDecorId={micDecorId}
+              voiceWaveId={voiceWaveId}
               onTogglePreviewCam={onTogglePreviewCam}
               onFlipPreviewCamera={onFlipPreviewCamera}
               onRetryPreview={onRetryPreview}
               onOpenInviteSlot={openInviteForSlot}
-              onOpenMore={() => toggleToolSheet('more')}
+              onOpenMore={() => toggleToolSheet('settings')}
               hostCameraSurface={renderedCameraCanvas}
               anchorsRef={anchorsRef}
               videoAspect={videoAspect}
               effectConfig={effectConfig}
               stickerConfig={stickerConfig}
-              backdropGradient={studioSettings.backdropGradient}
+              backdropGradient={stageBackdropGradient}
               roomCoverUrl={roomCoverUrl}
             />
           )}
@@ -1580,200 +2045,244 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
           {/* PANEL 2: STANDARD LIVE */}
           {normalizedTabType === 'standard_live' && (
             <div className="relative w-full h-full">
-              <button
-                type="button"
-                onClick={onTogglePreviewCam}
-                aria-label={previewCamOn ? 'Turn Camera Off' : 'Turn Camera On'}
-                className="absolute top-2 left-3 z-20 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/50 border border-white/15 text-[10px] font-semibold text-white cursor-pointer"
-              >
-                {previewCamOn ? <Video size={12} /> : <VideoOff size={12} />}
-                <span>{previewCamOn ? 'Cam On' : 'Cam Off'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onFlipPreviewCamera}
-                className="absolute bottom-2 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/55 border border-white/25 text-[11px] font-bold text-white hover:border-[#F4D06F] cursor-pointer active:scale-95 transition-transform duration-75"
-              >
-                <SwitchCamera size={13} />
-                <span>Switch Camera</span>
-              </button>
-            </div>
-          )}
-
-          {/* PANEL 3: VOICE ROOM LIVE */}
-          {normalizedTabType === 'voice' && (
-            <div className="relative w-full h-full flex items-center justify-center px-3">
-              <div className="relative z-10 w-full flex items-center justify-between gap-2 max-w-[360px]">
-                <div className="flex flex-col gap-5">
-                  {[0, 1].map((slotIdx) => {
-                    const uid = invitedGuestUids[slotIdx];
-                    const guest = uid ? memberByUid.get(uid) : undefined;
-                    return (
-                      <button
-                        key={slotIdx}
-                        type="button"
-                        onClick={() => openInviteForSlot(slotIdx)}
-                        className="flex flex-col items-center gap-1 cursor-pointer group active:scale-95 transition-transform duration-75"
-                      >
-                        <span className="w-14 h-14 rounded-full bg-[#240B52]/75 border border-[#C084FC]/60 group-hover:border-[#F4D06F] shadow-[0_0_20px_rgba(168,85,247,0.45)] flex items-center justify-center text-white overflow-hidden">
-                          {guest ? (
-                            <img
-                              src={guest.profilePicture || '/hiraya-emblem.svg'}
-                              alt={guest.displayName}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <Plus size={20} />
-                          )}
-                        </span>
-                        <span className="text-[11px] font-semibold text-[#F3E8FF] max-w-[68px] truncate">
-                          {guest ? guest.displayName.split(' ')[0] : `Guest ${slotIdx + 1}`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="relative flex flex-col items-center justify-center">
-                  <div className="relative p-1 rounded-full bg-gradient-to-b from-[#F5D0FE] via-[#C084FC] to-[#7C3AED] shadow-[0_0_32px_rgba(217,70,239,0.7)]">
-                    <img
-                      src={myAccount.profilePicture || '/hiraya-emblem.svg'}
-                      alt={myAccount.displayName}
-                      className="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover border-2 border-[#160535] bg-[#12042B]"
-                    />
+              {standardExpanded && (
+                <div className="absolute bottom-2 inset-x-4 z-30 flex items-center justify-center gap-2">
+                  <div className="inline-flex items-center gap-2 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 px-3 py-2 shadow-xl">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeStudioSettings({
+                          ...studioSettings,
+                          mirrorCamera: !mirrorCamera,
+                        })
+                      }
+                      className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold cursor-pointer ${
+                        mirrorCamera
+                          ? 'bg-cyan-500/20 text-cyan-300'
+                          : 'text-white/80 hover:text-white'
+                      }`}
+                    >
+                      <ArrowUpDown size={15} className="rotate-90" />
+                      <span>Mirror</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const order: Array<'off' | 'soft' | 'warm'> = [
+                          'off',
+                          'soft',
+                          'warm',
+                        ];
+                        const next =
+                          order[(order.indexOf(fillLight) + 1) % order.length];
+                        onChangeStudioSettings({
+                          ...studioSettings,
+                          fillLight: next,
+                        });
+                      }}
+                      className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold cursor-pointer ${
+                        fillLight !== 'off'
+                          ? 'bg-amber-400/20 text-amber-300'
+                          : 'text-white/80 hover:text-white'
+                      }`}
+                    >
+                      <Sun size={15} />
+                      <span>
+                        {fillLight === 'off'
+                          ? 'Fill Light'
+                          : fillLight === 'soft'
+                            ? 'Soft'
+                            : 'Warm'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleShareSetup}
+                      className="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold text-white/80 hover:text-white cursor-pointer"
+                    >
+                      <Share2 size={15} />
+                      <span>Share</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleToolSheet('settings')}
+                      className="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold text-white/80 hover:text-white cursor-pointer"
+                    >
+                      <Settings size={15} />
+                      <span>Settings</span>
+                    </button>
                   </div>
-                  <span className="-mt-3.5 relative z-20 inline-flex items-center gap-1 px-4 py-1 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] border border-[#F5D0FE]/80 text-xs font-bold text-white">
-                    <Mic size={12} />
-                    <span>Host</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => toggleToolSheet('more')}
-                    className="mt-2 px-2.5 py-0.5 rounded-full bg-black/45 text-[10px] font-semibold text-[#E9D5FF] cursor-pointer"
-                  >
-                    {maxSeats} Guest Seats
-                  </button>
-                </div>
-
-                <div className="flex flex-col gap-5">
-                  {[2, 3].map((slotIdx) => {
-                    const uid = invitedGuestUids[slotIdx];
-                    const guest = uid ? memberByUid.get(uid) : undefined;
-                    return (
-                      <button
-                        key={slotIdx}
-                        type="button"
-                        onClick={() => openInviteForSlot(slotIdx)}
-                        className="flex flex-col items-center gap-1 cursor-pointer group active:scale-95 transition-transform duration-75"
-                      >
-                        <span className="w-14 h-14 rounded-full bg-[#240B52]/75 border border-[#C084FC]/60 group-hover:border-[#F4D06F] shadow-[0_0_20px_rgba(168,85,247,0.45)] flex items-center justify-center text-white overflow-hidden">
-                          {guest ? (
-                            <img
-                              src={guest.profilePicture || '/hiraya-emblem.svg'}
-                              alt={guest.displayName}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <Plus size={20} />
-                          )}
-                        </span>
-                        <span className="text-[11px] font-semibold text-[#F3E8FF] max-w-[68px] truncate">
-                          {guest ? guest.displayName.split(' ')[0] : `Guest ${slotIdx + 1}`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* PANEL 4: GAMING LIVE */}
-          {normalizedTabType === 'game_live' && (
-            <div className="relative w-full h-full">
-              {!gameScreenStream && !roomCoverUrl && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center">
-                  <div className="w-14 h-14 rounded-2xl bg-[#1C1042]/85 flex items-center justify-center mb-2.5">
-                    <Monitor size={26} className="text-[#E879F9]" />
-                  </div>
-                  {canCaptureScreen ? (
-                    <>
-                      <p className="text-sm font-bold text-white">
-                        Game Screen Capture
-                      </p>
-                      <p className="text-[11px] text-[#C4B5FD] mt-1 max-w-[270px]">
-                        Preview your game window or screen now, or share automatically on Start Live.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={onRequestGameScreen}
-                        className="mt-2.5 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#7C3AED] text-[11px] font-bold text-white cursor-pointer"
-                      >
-                        <Monitor size={13} />
-                        <span>Capture Game Screen</span>
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-xs font-bold text-white">
-                        Mobile Screen Capture Notice
-                      </p>
-                      <p className="text-[10.5px] text-[#C4B5FD] mt-1 max-w-[265px] leading-snug">
-                        This mobile browser blocks background game capture. Set a game cover &amp; stream facecam + voice.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => toggleToolSheet('background')}
-                        className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#240B52]/90 text-[10.5px] font-bold text-[#F4D06F] cursor-pointer"
-                      >
-                        <ImageIcon size={12} />
-                        <span>Set Game Cover</span>
-                      </button>
-                    </>
-                  )}
                 </div>
               )}
+            </div>
+          )}
 
-              {gameScreenStream && (
-                <div className="absolute top-2 left-3 z-20 flex items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#10B981]/90 text-[10px] font-extrabold text-[#04140D]">
+          {/* PANEL 3: AUDIO LIVE */}
+          {normalizedTabType === 'voice' && (
+            <div className="relative w-full h-full flex flex-col items-center justify-center px-3 py-2">
+              {audioLayout === 'audio_9_circle' ? (
+                <div className="w-full max-w-[360px] flex flex-col items-center gap-4">
+                  {/* Host top center */}
+                  <div className="relative flex flex-col items-center">
+                    <MicWaveAvatarRing
+                      voiceWaveId={voiceWaveId}
+                      speaking={effectiveMicLevel > 12}
+                      preview={voiceWaveId !== 'none'}
+                      level={effectiveMicLevel}
+                    >
+                      <img
+                        src={myAccount.profilePicture || '/hiraya-emblem.svg'}
+                        alt={myAccount.displayName}
+                        className="w-20 h-20 rounded-full object-cover border-2 border-white/80 bg-[#12042B]"
+                      />
+                    </MicWaveAvatarRing>
+                    <span className="-mt-2.5 relative z-20 px-3 py-0.5 rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 text-[10.5px] font-extrabold text-slate-950 shadow">
+                      Host
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-x-4 gap-y-3">
+                    {Array.from({ length: audioGuestCount }, (_, idx) =>
+                      renderAudioGuestSlot(idx, true)
+                    )}
+                  </div>
+                </div>
+              ) : audioLayout === 'audio_9_pyramid' ? (
+                <div className="w-full max-w-[360px] flex flex-col items-center gap-4">
+                  <div className="relative flex flex-col items-center">
+                    <MicWaveAvatarRing
+                      voiceWaveId={voiceWaveId}
+                      speaking={effectiveMicLevel > 12}
+                      preview={voiceWaveId !== 'none'}
+                      level={effectiveMicLevel}
+                    >
+                      <img
+                        src={myAccount.profilePicture || '/hiraya-emblem.svg'}
+                        alt={myAccount.displayName}
+                        className="w-20 h-20 rounded-full object-cover border-2 border-white/80 bg-[#12042B]"
+                      />
+                    </MicWaveAvatarRing>
+                    <span className="-mt-2.5 relative z-20 px-3 py-0.5 rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 text-[10.5px] font-extrabold text-slate-950 shadow">
+                      Host
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-center gap-4">
+                    {[0, 1, 2].map((idx) => renderAudioGuestSlot(idx))}
+                  </div>
+                  <div className="flex items-center justify-center gap-3">
+                    {[3, 4, 5, 6, 7].map((idx) => renderAudioGuestSlot(idx, true))}
+                  </div>
+                </div>
+              ) : audioLayout === 'audio_12_classic' || audioGuestCount >= 11 ? (
+                <div className="w-full max-w-[360px] flex flex-col items-center gap-3.5">
+                  <div className="relative flex flex-col items-center">
+                    <MicWaveAvatarRing
+                      voiceWaveId={voiceWaveId}
+                      speaking={effectiveMicLevel > 12}
+                      preview={voiceWaveId !== 'none'}
+                      level={effectiveMicLevel}
+                      compact
+                    >
+                      <img
+                        src={myAccount.profilePicture || '/hiraya-emblem.svg'}
+                        alt={myAccount.displayName}
+                        className="w-16 h-16 rounded-full object-cover border-2 border-white/80 bg-[#12042B]"
+                      />
+                    </MicWaveAvatarRing>
+                    <span className="-mt-2 relative z-20 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 text-[10px] font-extrabold text-slate-950 shadow">
+                      Host
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-x-3 gap-y-2.5">
+                    {Array.from({ length: 11 }, (_, idx) =>
+                      renderAudioGuestSlot(idx, true)
+                    )}
+                  </div>
+                </div>
+              ) : (
+                /* Default 9-seat Audio LIVE layout: Host centered + 2 rows of 4 seats */
+                <div className="w-full max-w-[350px] flex flex-col items-center gap-5">
+                  <div className="relative flex flex-col items-center">
+                    <MicWaveAvatarRing
+                      voiceWaveId={voiceWaveId}
+                      speaking={effectiveMicLevel > 12}
+                      preview={voiceWaveId !== 'none'}
+                      level={effectiveMicLevel}
+                    >
+                      <img
+                        src={myAccount.profilePicture || '/hiraya-emblem.svg'}
+                        alt={myAccount.displayName}
+                        className="w-20 h-20 rounded-full object-cover border-2 border-white/85 bg-[#12042B]"
+                      />
+                    </MicWaveAvatarRing>
+                    <span className="-mt-2.5 relative z-20 inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-black/55 border border-white/25 text-[10.5px] font-bold text-white">
+                      <Mic size={10} className="text-cyan-300" />
+                      <span>{myAccount.displayName.split(' ')[0]}</span>
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-x-4 gap-y-4 w-full justify-items-center">
+                    {Array.from({ length: 8 }, (_, idx) =>
+                      renderAudioGuestSlot(idx)
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* PANEL 4: GAME LIVE */}
+          {normalizedTabType === 'game_live' && (
+            <div className="relative w-full h-full flex flex-col items-center justify-center px-6 text-center">
+              {gameScreenStream ? (
+                <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400 text-[10.5px] font-extrabold text-slate-950">
                     <Monitor size={11} />
                     <span>Screen Ready</span>
                   </span>
                   <button
                     type="button"
                     onClick={onStopGameScreen}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/65 text-[10px] font-semibold text-white cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/65 text-[10.5px] font-semibold text-white cursor-pointer"
                   >
                     <MonitorOff size={11} />
                     <span>Stop</span>
                   </button>
                 </div>
+              ) : gameSource === 'pc' ? (
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('connector')}
+                  className="inline-flex flex-col items-center gap-3 p-6 rounded-2xl bg-white/8 hover:bg-white/12 border border-white/15 backdrop-blur-md cursor-pointer transition-colors"
+                >
+                  <div className="w-14 h-14 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-300">
+                    <QrCode size={28} />
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-sm font-bold text-white">
+                    <span>Scan QR code of HIRAYA LIVE Connector</span>
+                    <ChevronRight size={15} />
+                  </div>
+                </button>
+              ) : (
+                <div className="max-w-[270px] space-y-3">
+                  <p className="text-[13.5px] font-medium text-white/85 leading-relaxed">
+                    After the live starts, viewers will see the screen of your phone.
+                  </p>
+                  {canCaptureScreen && (
+                    <button
+                      type="button"
+                      onClick={onRequestGameScreen}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      <Monitor size={13} />
+                      <span>Preview Screen Capture</span>
+                    </button>
+                  )}
+                </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => toggleToolSheet('more')}
-                className="absolute top-2 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 text-[10.5px] font-bold text-[#FFF7D6] cursor-pointer"
-              >
-                <Gamepad2 size={12} className="text-[#F4D06F]" />
-                <span className="truncate max-w-[140px]">
-                  {roomTitle.trim() || 'Gaming Live'}
-                </span>
-              </button>
-
-              <div className="absolute bottom-2 left-3 z-20 w-24 h-20 sm:w-32 sm:h-24 rounded-xl overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.88)] bg-[#14072C]">
-                {canRenderVideoPreview ? (
-                  renderedCameraCanvas
-                ) : (
-                  <img
-                    src={myAccount.profilePicture || '/hiraya-emblem.svg'}
-                    alt={myAccount.displayName}
-                    className="w-full h-full object-cover"
-                  />
-                )}
-                {canRenderVideoPreview && (
+              {canRenderVideoPreview && (
+                <div className="absolute bottom-3 left-3 z-20 w-20 h-20 rounded-xl overflow-hidden border border-white/20 shadow-xl bg-black">
+                  {renderedCameraCanvas}
                   <button
                     type="button"
                     onClick={onFlipPreviewCamera}
@@ -1782,21 +2291,28 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                   >
                     <SwitchCamera size={10} />
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* Non-blocking Error / Permission Notice */}
+          {/* Transient Toast Pill */}
+          {toastMsg && (
+            <div className="pointer-events-none fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[80] px-5 py-2 rounded-full bg-black/80 text-white text-xs font-bold shadow-2xl border border-white/15">
+              {toastMsg}
+            </div>
+          )}
+
+          {/* Validation / Permission Notice */}
           {activeErrorMessage && (
-            <div className="absolute bottom-1 inset-x-3 z-30 flex items-center justify-center gap-2 text-[10.5px] text-[#FDA4AF] bg-black/75 border border-rose-400/40 rounded-full py-1 px-3 text-center">
+            <div className="absolute bottom-1 inset-x-3 z-30 flex items-center justify-center gap-2 text-[11px] text-rose-200 bg-black/75 border border-rose-400/40 rounded-full py-1 px-3 text-center">
               <AlertCircle size={12} className="shrink-0" />
               <span className="truncate">{activeErrorMessage}</span>
               {previewError && onRetryPreview && (
                 <button
                   type="button"
                   onClick={onRetryPreview}
-                  className="shrink-0 inline-flex items-center gap-1 underline font-bold text-[#F4D06F] cursor-pointer"
+                  className="shrink-0 inline-flex items-center gap-1 underline font-bold text-cyan-300 cursor-pointer"
                 >
                   <RefreshCw size={10} />
                   <span>Retry</span>
@@ -1806,30 +2322,38 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
           )}
         </div>
 
-        {/* EXPANDABLE TOOL DRAWER */}
+        {/* BOTTOM SHEETS & MODALS */}
         {activeSheet && (
           <LiveSetupSheets
             key={activeSheet}
             activeSheet={activeSheet}
-            onCloseSheet={() => setActiveSheet(null)}
+            onCloseSheet={handleCloseSheet}
             myAccount={myAccount}
+            wallet={wallet}
             isAdmin={isAdmin}
             normalizedTabType={normalizedTabType}
             activeSubtitle={activeMeta.subtitle}
+            selectedThemeId={selectedThemeId}
+            onSelectTheme={handleSelectTheme}
             selectedBackgroundId={studioSettings.backgroundId ?? 'royal'}
             onSelectBackdrop={handleSelectBackdrop}
             onRestoreDefaultBackground={handleRestoreDefaultBackground}
+            multiGuestLayout={multiGuestLayout}
+            onChangeMultiGuestLayout={handleChangeMultiGuestLayout}
+            audioLayout={audioLayout}
+            onChangeAudioLayout={handleChangeAudioLayout}
+            micDecorId={micDecorId}
+            onChangeMicDecor={handleChangeMicDecor}
+            voiceWaveId={voiceWaveId}
+            onChangeVoiceWave={handleChangeVoiceWave}
             roomCoverUrl={roomCoverUrl}
-            onRemoveCustomCover={() => {
-              setBgLoadError(null);
-              onChangeRoomCoverUrl('');
-            }}
+            onRemoveCustomCover={handleRemoveCustomCover}
             coverInputRef={coverInputRef}
             uploadingCover={uploadingCover}
             cameraBackground={cameraBackground}
             onChangeCameraBackground={handleChangeCameraBackground}
             beautyDraft={beautyDraft}
-            onChangeBeautyDraft={setBeautyDraft}
+            onChangeBeautyDraft={handleBeautyDraftChange}
             onApplyBeauty={handleApplyBeauty}
             onCancelBeauty={handleCancelBeauty}
             onResetBeauty={handleResetBeauty}
@@ -1845,12 +2369,9 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
             onChangeStickerConfig={handleChangeStickerConfig}
             onResetSticker={handleResetSticker}
             musicOn={musicOn}
-            onToggleMusic={() => setMusicOn((v) => !v)}
+            onToggleMusic={handleToggleMusic}
             musicTrackId={musicTrackId}
-            onSelectMusicTrack={(id) => {
-              setMusicTrackId(id);
-              onChangeRoomCategory('Music & Singing');
-            }}
+            onSelectMusicTrack={setMusicTrackId}
             musicVolume={musicVolume}
             onChangeMusicVolume={setMusicVolume}
             maxSeats={maxSeats}
@@ -1865,6 +2386,8 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
             onAssignInvitedGuest={onAssignInvitedGuest}
             roomTitle={roomTitle}
             onChangeRoomTitle={onChangeRoomTitle}
+            announcement={announcement}
+            onChangeAnnouncement={handleChangeAnnouncement}
             roomCategory={roomCategory}
             onChangeRoomCategory={onChangeRoomCategory}
             roomEventTitle={roomEventTitle}
@@ -1876,6 +2399,19 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
             onChangeRestricted={onChangeRestricted}
             previewMicLevel={effectiveMicLevel}
             onRetryPreview={onRetryPreview}
+            onFlipCamera={onFlipPreviewCamera}
+            mirrorCamera={mirrorCamera}
+            onToggleMirrorCamera={handleToggleMirrorCamera}
+            fillLight={fillLight}
+            onChangeFillLight={handleChangeFillLight}
+            blockedWords={blockedWords}
+            onChangeBlockedWords={handleChangeBlockedWords}
+            onShareSetup={handleShareSetup}
+            selectedGame={selectedGame}
+            onSelectGame={handleSelectGame}
+            onOpenSheet={handleOpenSheet}
+            onDismissGameTutorial={handleDismissGameTutorial}
+            onShowToast={showToast}
           />
         )}
 
@@ -1887,256 +2423,267 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
           className="hidden"
         />
 
-        {/* BOTTOM CONTROLS: 5-Button Toolbar + Start Live + 4-Tab Dock */}
-        <div className="relative z-20 shrink-0 space-y-2 pt-1.5 bg-gradient-to-t from-[#080217]/95 via-[#080217]/80 to-transparent">
+        {/* BOTTOM CONTROLS: 5-Icon Bar + Cyan CTA + 4-Tab Dock */}
+        <div className="relative z-20 shrink-0 space-y-3 pt-2 bg-gradient-to-t from-black/90 via-black/65 to-transparent">
+          {/* 5-Icon Bar per Mode */}
           <div className="px-3">
-            {normalizedTabType === 'voice' ? (
-              <div className="grid grid-cols-5 gap-1.5">
+            {normalizedTabType === 'multi_guest' && (
+              <div className="grid grid-cols-5 gap-1">
                 <button
                   type="button"
-                  onClick={() => toggleToolSheet('background')}
-                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'background'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/80 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
+                  onClick={() => toggleToolSheet('seats')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
                 >
-                  <ImageIcon size={16} />
-                  <span className="text-[9.5px] font-semibold">Background</span>
+                  <Users size={20} />
+                  <span className="text-[11px] font-medium">Seats</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => toggleToolSheet('effects')}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'effects'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/80 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
+                  onClick={() => toggleToolSheet('theme')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
                 >
-                  <Sparkles size={16} />
-                  <span className="text-[9.5px] font-semibold">Effects</span>
-                  {effectConfig.enabled && effectConfig.id !== 'none' && (
-                    <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#F4D06F]" />
-                  )}
+                  <ImageIcon size={20} />
+                  <span className="text-[11px] font-medium">Theme</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => toggleToolSheet('sticker')}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'sticker'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/80 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
+                  onClick={() => toggleToolSheet('beauty')}
+                  className="relative flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
                 >
-                  <Smile size={16} />
-                  <span className="text-[9.5px] font-semibold">Sticker</span>
-                  {stickerConfig.enabled && stickerConfig.id && (
-                    <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#34D399]" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleToolSheet('music')}
-                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    musicOn || activeSheet === 'music'
-                      ? 'bg-[#581C87] border-[#F4D06F] text-[#FDE68A]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
-                >
-                  <Music size={16} />
-                  <span className="text-[9.5px] font-semibold">Music</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleToolSheet('more')}
-                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'more'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/80 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
-                >
-                  <MoreHorizontal size={16} />
-                  <span className="text-[9.5px] font-semibold">More</span>
-                </button>
-              </div>
-            ) : normalizedTabType === 'game_live' ? (
-              <div className="grid grid-cols-4 gap-2">
-                <button
-                  type="button"
-                  onClick={onTogglePreviewCam}
-                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    previewCamOn
-                      ? 'bg-[#3B0764] border-[#F4D06F]/80 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
-                >
-                  <Camera size={16} />
-                  <span className="text-[9.5px] font-semibold">Camera</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleToolSheet('background')}
-                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'background'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/80 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
-                >
-                  <ImageIcon size={16} />
-                  <span className="text-[9.5px] font-semibold">Background</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleToolSheet('filter')}
-                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'filter'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/80 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
-                >
-                  <Wand2 size={16} />
-                  <span className="text-[9.5px] font-semibold">Filter</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleToolSheet('more')}
-                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'more'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/80 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
-                >
-                  <MoreHorizontal size={16} />
-                  <span className="text-[9.5px] font-semibold">More</span>
-                </button>
-              </div>
-            ) : (
-              /* COMPACT 5-BUTTON TOOLBAR: Background | Filter | Effects | Sticker | More */
-              <div className="grid grid-cols-5 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => toggleToolSheet('background')}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'background'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/85 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
-                >
-                  <ImageIcon size={16} />
-                  <span className="text-[9.5px] font-semibold">Background</span>
-                  {needsCameraBg && (
-                    <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#38BDF8]" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleToolSheet('filter')}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'filter'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/85 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
-                >
-                  <Wand2 size={16} />
-                  <span className="text-[9.5px] font-semibold">Filter</span>
+                  <Wand2 size={20} />
+                  <span className="text-[11px] font-medium">Beauty</span>
                   {(committedBeauty.enabled || hasColorFilter) && (
-                    <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#E879F9]" />
+                    <span className="absolute top-0.5 right-3.5 w-1.5 h-1.5 rounded-full bg-cyan-400" />
                   )}
                 </button>
                 <button
                   type="button"
-                  onClick={() => toggleToolSheet('effects')}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'effects'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/85 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
+                  onClick={() => toggleToolSheet('magic')}
+                  className="relative flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
                 >
-                  <Sparkles size={16} />
-                  <span className="text-[9.5px] font-semibold">Effects</span>
-                  {effectConfig.enabled && effectConfig.id !== 'none' && (
-                    <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#F4D06F]" />
+                  <Sparkles size={20} />
+                  <span className="text-[11px] font-medium">Magic</span>
+                  {(effectConfig.enabled || stickerConfig.enabled || needsCameraBg) && (
+                    <span className="absolute top-0.5 right-3.5 w-1.5 h-1.5 rounded-full bg-fuchsia-400" />
                   )}
                 </button>
                 <button
                   type="button"
-                  onClick={() => toggleToolSheet('sticker')}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'sticker'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/85 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
+                  onClick={() => toggleToolSheet('settings')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
                 >
-                  <Smile size={16} />
-                  <span className="text-[9.5px] font-semibold">Sticker</span>
-                  {stickerConfig.enabled && stickerConfig.id && (
-                    <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#34D399]" />
+                  <Settings size={20} />
+                  <span className="text-[11px] font-medium">Settings</span>
+                </button>
+              </div>
+            )}
+
+            {normalizedTabType === 'standard_live' && (
+              <div className="grid grid-cols-5 gap-1">
+                <button
+                  type="button"
+                  onClick={onFlipPreviewCamera}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <SwitchCamera size={20} />
+                  <span className="text-[11px] font-medium">Flip</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('beauty')}
+                  className="relative flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Wand2 size={20} />
+                  <span className="text-[11px] font-medium">Beauty</span>
+                  {(committedBeauty.enabled || hasColorFilter) && (
+                    <span className="absolute top-0.5 right-3.5 w-1.5 h-1.5 rounded-full bg-cyan-400" />
                   )}
                 </button>
                 <button
                   type="button"
-                  onClick={() => toggleToolSheet('more')}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border cursor-pointer active:scale-95 transition-transform duration-75 ${
-                    activeSheet === 'more'
-                      ? 'bg-[#3B0764] border-[#F4D06F]/85 text-[#FFF7D6]'
-                      : 'bg-[#1B093F]/85 border-[#A855F7]/45 text-[#F3E8FF]'
-                  }`}
+                  onClick={() => toggleToolSheet('magic')}
+                  className="relative flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
                 >
-                  <MoreHorizontal size={16} />
-                  <span className="text-[9.5px] font-semibold">More</span>
+                  <Sparkles size={20} />
+                  <span className="text-[11px] font-medium">Magic</span>
+                  {(effectConfig.enabled || stickerConfig.enabled || needsCameraBg) && (
+                    <span className="absolute top-0.5 right-3.5 w-1.5 h-1.5 rounded-full bg-fuchsia-400" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('creator_center')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Award size={20} />
+                  <span className="text-[11px] font-medium truncate max-w-full">
+                    Creator Center
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStandardExpanded((v) => !v)}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  {standardExpanded ? (
+                    <ChevronDown size={20} />
+                  ) : (
+                    <ChevronUp size={20} />
+                  )}
+                  <span className="text-[11px] font-medium">Expand</span>
+                </button>
+              </div>
+            )}
+
+            {normalizedTabType === 'voice' && (
+              <div className="grid grid-cols-5 gap-1">
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('seats')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Users size={20} />
+                  <span className="text-[11px] font-medium">Seats</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('theme')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <ImageIcon size={20} />
+                  <span className="text-[11px] font-medium">Theme</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('mixer')}
+                  className="relative flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Music size={20} />
+                  <span className="text-[11px] font-medium">Mixer</span>
+                  {musicOn && (
+                    <span className="absolute top-0.5 right-3.5 w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('creator_center')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Award size={20} />
+                  <span className="text-[11px] font-medium truncate max-w-full">
+                    Creator Center
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('settings')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Settings size={20} />
+                  <span className="text-[11px] font-medium">Settings</span>
+                </button>
+              </div>
+            )}
+
+            {normalizedTabType === 'game_live' && (
+              <div className="grid grid-cols-5 gap-1">
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('tutorial')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Lightbulb size={20} />
+                  <span className="text-[11px] font-medium">Tutorial</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('events')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <CalendarDays size={20} />
+                  <span className="text-[11px] font-medium">Events</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('creator_center')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Award size={20} />
+                  <span className="text-[11px] font-medium truncate max-w-full">
+                    Creator Center
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareSetup}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Share2 size={20} />
+                  <span className="text-[11px] font-medium">Share</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleToolSheet('settings')}
+                  className="flex flex-col items-center gap-1 py-1 text-white/90 hover:text-white cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Settings size={20} />
+                  <span className="text-[11px] font-medium">Settings</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Primary Start Live Button */}
-          <div className="px-4">
+          {/* Primary Cyan Pill CTA: Go LIVE / OK */}
+          <div className="px-6">
             <button
               type="button"
               disabled={creatingRoom || (myAccount.isMuted && !isAdmin)}
               onClick={handleValidatedStartLive}
-              className="w-full h-11 sm:h-12 rounded-full bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#7E22CE] border border-[#E9D5FF]/75 shadow-[0_0_22px_rgba(168,85,247,0.65)] hover:brightness-110 text-sm sm:text-base font-extrabold text-white inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer active:scale-[0.98] transition-transform duration-75"
+              className="w-full h-12 rounded-full bg-gradient-to-r from-[#22D3EE] to-[#06B6D4] hover:brightness-105 text-[16px] font-extrabold text-slate-950 shadow-[0_6px_26px_rgba(34,211,238,0.42)] inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer active:scale-[0.98] transition-transform duration-75"
             >
               {creatingRoom ? (
                 <>
-                  <Loader2 size={17} className="animate-spin" />
-                  <span>Starting Live...</span>
+                  <Loader2 size={18} className="animate-spin" />
+                  <span>Starting LIVE...</span>
                 </>
               ) : (
-                <>
-                  <Radio size={17} />
-                  <span>Start Live</span>
-                </>
+                <span>
+                  {normalizedTabType === 'game_live' && !gameScreenStream
+                    ? 'OK'
+                    : 'Go LIVE'}
+                </span>
               )}
             </button>
           </div>
 
-          {/* Bottom 4-Tab Live Mode Switcher */}
+          {/* Bottom 4-Tab Dock with Active Dot Indicator */}
           <nav
             aria-label="Live Mode Switcher"
-            className="grid grid-cols-4 border-t border-[#A855F7]/40 bg-[#11042B]/96 pb-[env(safe-area-inset-bottom)]"
+            className="grid grid-cols-4 px-2 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           >
-            {STUDIO_TABS.map((tab) => {
-              const Icon = tab.icon;
+            {STUDIO_DOCK_TABS.map((tab) => {
               const isActive = normalizedTabType === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => onChangeRoomType(tab.id)}
-                  className={`flex flex-col items-center justify-center gap-1 py-2 px-1 border-t-2 cursor-pointer transition-colors duration-100 ${
-                    isActive
-                      ? 'border-[#FACC15] bg-gradient-to-b from-[#B45309]/55 via-[#6B21A8]/65 to-[#1E0542]/95 text-[#FEF08A]'
-                      : 'border-transparent text-[#DDD6FE]/85 hover:text-white'
-                  }`}
+                  className="flex flex-col items-center justify-center gap-1 py-1 cursor-pointer transition-colors"
                 >
-                  <Icon
-                    size={17}
-                    className={isActive ? 'text-[#FDE047]' : 'text-[#E9D5FF]'}
-                  />
-                  <span className="text-[9.5px] font-bold leading-none whitespace-nowrap">
+                  <span
+                    className={`text-[12px] whitespace-nowrap leading-none ${
+                      isActive
+                        ? 'font-extrabold text-white'
+                        : 'font-medium text-white/60 hover:text-white/90'
+                    }`}
+                  >
                     {tab.label}
                   </span>
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full transition-opacity ${
+                      isActive ? 'bg-white opacity-100' : 'opacity-0'
+                    }`}
+                  />
                 </button>
               );
             })}

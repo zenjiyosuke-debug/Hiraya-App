@@ -1,7 +1,7 @@
-import {
+import type {
   FaceLandmarker,
   FilesetResolver,
-  type NormalizedLandmark,
+  NormalizedLandmark,
 } from '@mediapipe/tasks-vision';
 import type {
   BeautyFilterConfig,
@@ -157,6 +157,7 @@ function isBenignTfliteLog(args: unknown[]): boolean {
 }
 
 async function createFaceLandmarkerWithDelegate(
+  FaceLandmarkerCtor: typeof FaceLandmarker,
   vision: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>,
   delegate: 'GPU' | 'CPU'
 ): Promise<FaceLandmarker> {
@@ -185,7 +186,7 @@ async function createFaceLandmarkerWithDelegate(
   console.error = filteredErr;
 
   try {
-    return await FaceLandmarker.createFromOptions(vision, {
+    return await FaceLandmarkerCtor.createFromOptions(vision, {
       baseOptions: {
         modelAssetPath: '/mediapipe/models/face_landmarker.task',
         delegate,
@@ -217,13 +218,23 @@ export async function acquireFaceLandmarker(): Promise<{
   if (!sharedLandmarkerPromise) {
     sharedLandmarkerPromise = (async () => {
       try {
-        const vision = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
+        const { FaceLandmarker: FaceLandmarkerCtor, FilesetResolver: FilesetResolverCtor } =
+          await import('@mediapipe/tasks-vision');
+        const vision = await FilesetResolverCtor.forVisionTasks('/mediapipe/wasm');
         try {
-          const gpuInstance = await createFaceLandmarkerWithDelegate(vision, 'GPU');
+          const gpuInstance = await createFaceLandmarkerWithDelegate(
+            FaceLandmarkerCtor,
+            vision,
+            'GPU'
+          );
           sharedLandmarkerInstance = gpuInstance;
           return gpuInstance;
         } catch {
-          const cpuInstance = await createFaceLandmarkerWithDelegate(vision, 'CPU');
+          const cpuInstance = await createFaceLandmarkerWithDelegate(
+            FaceLandmarkerCtor,
+            vision,
+            'CPU'
+          );
           sharedLandmarkerInstance = cpuInstance;
           return cpuInstance;
         }

@@ -872,6 +872,29 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y pr-1 no-scrollbar transition-[max-height] duration-200 ease-out"
           >
             <div className="min-h-full flex flex-col justify-end gap-1.5 pt-1">
+              {(room.setupConfig?.announcement ||
+                (room.setupConfig?.hashtags && room.setupConfig.hashtags.length > 0)) && (
+                <div className="pl-2.5 pr-4 py-1.5 rounded-xl bg-gradient-to-r from-[#2D0E5E]/78 via-[#1D0942]/58 to-transparent border-l-2 border-[#22D3EE]/85 max-w-[300px] sm:max-w-[340px] space-y-1">
+                  {room.setupConfig.announcement && (
+                    <p className="text-[11.5px] font-medium text-[#F5F3FF] leading-snug [text-shadow:0_1px_3px_rgba(6,2,18,0.9)]">
+                      <span className="font-extrabold text-[#67E8F9] mr-1">Notice:</span>
+                      {room.setupConfig.announcement}
+                    </p>
+                  )}
+                  {room.setupConfig.hashtags && room.setupConfig.hashtags.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {room.setupConfig.hashtags.slice(0, 4).map((tag) => (
+                        <span
+                          key={tag}
+                          className="text-[10px] font-semibold text-[#FDE68A]"
+                        >
+                          {tag.startsWith('#') ? tag : `#${tag}`}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               {messages.length === 0 ? (
                 <div className="px-1 py-0.5 max-w-[295px] sm:max-w-[335px] text-[12.5px] text-white/95 [text-shadow:0_1px_4px_rgba(6,2,18,0.92)] inline-flex items-center w-fit leading-[1.38]">
                   Welcome to <strong className="ml-1 text-[#FDE68A]">{room.title}</strong>!

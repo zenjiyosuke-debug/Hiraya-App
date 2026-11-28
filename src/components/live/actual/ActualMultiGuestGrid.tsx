@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Loader2,
   Lock,
@@ -19,9 +19,20 @@ import {
   GlassHeartPlusIcon,
   getMultiGuestGridLayout,
 } from '../MultiGuestStagePreview';
+import { MicWaveAvatarRing } from '../MicWaveAvatarRing';
+import type {
+  MicDecorId,
+  MultiGuestLayoutVariant,
+  VoiceWaveId,
+} from '../liveSetupTypes';
 import { SeatBeansPill } from './BeanBadge';
-import { YouTubeCleanPlayer } from './YouTubeCleanPlayer';
 import { AvatarFrameOrnament, SeatBoxFrameCorners } from './AvatarFrameOrnament';
+
+const YouTubeCleanPlayer = lazy(() =>
+  import('./YouTubeCleanPlayer').then((m) => ({
+    default: m.YouTubeCleanPlayer,
+  }))
+);
 
 type VoiceLevel = 0 | 1 | 2 | 3;
 
@@ -82,6 +93,10 @@ interface ActualMultiGuestGridProps {
   flippingCamera?: boolean;
   localFilterCss?: string;
   backdropGradient?: string;
+  layoutVariant?: MultiGuestLayoutVariant;
+  micDecorId?: MicDecorId;
+  voiceWaveId?: VoiceWaveId;
+  mirrorLocalCamera?: boolean;
   videoTracksByUid: Record<string, VideoTrack>;
   speakingLevels: Record<string, VoiceLevel>;
   networkStatusByUid?: Record<string, 'stable' | 'weak' | 'connecting'>;
@@ -116,7 +131,11 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   isLocalCameraOn,
   localFacingMode,
   localFilterCss,
-  backdropGradient = '',
+  backdropGradient: _backdropGradient = '',
+  layoutVariant = 'asymmetric',
+  micDecorId = 'heart',
+  voiceWaveId = 'none',
+  mirrorLocalCamera = true,
   videoTracksByUid,
   speakingLevels,
   networkStatusByUid = {},
@@ -170,7 +189,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   }, [members]);
 
   const safeGuestCount = Math.max(1, Math.min(12, room.maxSeats));
-  const layout = getMultiGuestGridLayout(safeGuestCount, isLandscape);
+  const layout = getMultiGuestGridLayout(safeGuestCount, isLandscape, layoutVariant);
   const hostLevel = memberByUid.get(room.hostUid)?.userLevel;
   const hostHasVideo = Boolean(
     hostVideoTrack && !hostVideoTrack.isMuted && (!isHost || isLocalCameraOn)
@@ -182,9 +201,9 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
     hostNetStatus === 'weak' || hostNetStatus === 'connecting';
   const hostAvatar =
     room.hostAvatar || room.coverUrl || '/hiraya-emblem.svg';
-  const denseTile = layout.cols >= 4;
+  const denseTile = layout.cols >= 4 && safeGuestCount !== 3;
   const isThreeSlot = safeGuestCount === 2;
-  const isSixBoxHero = safeGuestCount === 5;
+  const isSixBoxHero = safeGuestCount === 5 && layoutVariant !== 'equal';
   const [zoomedUid, setZoomedUid] = useState<string | null>(null);
   const tapTrackerRef = useRef<{ uid: string; at: number } | null>(null);
   const lastDoubleToggleAtRef = useRef<number>(0);
@@ -381,12 +400,14 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
       }}
       className={`${
         !isSpotlightActive ? layout.hostClass : ''
-      } relative overflow-hidden bg-[#160738]/14 min-w-0 min-h-0 w-full h-full cursor-pointer select-none touch-manipulation [contain:layout_paint] ${
-        isHostSpeaking
+      } relative overflow-hidden ${
+        hostHasVideo && hostVideoTrack ? 'bg-black/30' : 'bg-white/[0.06]'
+      } border-r border-b min-w-0 min-h-0 w-full h-full cursor-pointer select-none touch-manipulation [contain:layout_paint] ${
+        hostHasVideo && isHostSpeaking
           ? 'border border-[#34D399]'
           : isZoomedSelf
             ? 'border border-[#C084FC]'
-            : 'border border-white/25'
+            : 'border-white/14'
       }`}
     >
       <SeatBoxFrameCorners frameId={hostFrameId} compact={isStripCompact} />
@@ -396,31 +417,34 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
           <LiveTrackVideoSurface
             track={hostVideoTrack}
             isLocal={isHost}
-            mirror={isHost && localFacingMode === 'user'}
+            mirror={isHost && mirrorLocalCamera && localFacingMode === 'user'}
             filterCss={isHost ? localFilterCss : undefined}
           />
         </div>
       ) : (
         <div className="relative z-10 w-full h-full flex items-center justify-center p-1">
           <AvatarFrameOrnament frameId={hostFrameId} compact={isStripCompact}>
-            <img
-              src={hostAvatar}
-              alt={room.hostName}
-              decoding="async"
-              className={`${
-                isStripCompact
-                  ? 'w-7 h-7 sm:w-8 sm:h-8'
-                  : (isThreeSlot && !isZoomedSelf) || (denseTile && !isSixBoxHero)
-                    ? 'w-9 h-9 sm:w-11 sm:h-11'
-                    : isSixBoxHero || !layout.compactTile
-                      ? 'w-14 h-14 sm:w-18 sm:h-18'
-                      : 'w-11 h-11 sm:w-13 sm:h-13'
-              } rounded-full object-cover ${
-                isHostSpeaking
-                  ? 'ring-2 ring-[#34D399]'
-                  : 'ring-1 ring-white/30'
-              }`}
-            />
+            <MicWaveAvatarRing
+              voiceWaveId={voiceWaveId}
+              speaking={isHostSpeaking}
+              level={isHostSpeaking ? 2 : 0}
+              compact={isStripCompact || (isThreeSlot && !isZoomedSelf) || (denseTile && !isSixBoxHero)}
+            >
+              <img
+                src={hostAvatar}
+                alt={room.hostName}
+                decoding="async"
+                className={`${
+                  isStripCompact
+                    ? 'w-7 h-7 sm:w-8 sm:h-8'
+                    : (isThreeSlot && !isZoomedSelf) || (denseTile && !isSixBoxHero)
+                      ? 'w-9 h-9 sm:w-11 sm:h-11'
+                      : isSixBoxHero || !layout.compactTile
+                        ? 'w-14 h-14 sm:w-18 sm:h-18'
+                        : 'w-11 h-11 sm:w-13 sm:h-13'
+                } rounded-full object-cover ring-1 ring-white/35`}
+              />
+            </MicWaveAvatarRing>
           </AvatarFrameOrnament>
         </div>
       )}
@@ -564,8 +588,8 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               );
             }
           }}
-          className={`relative overflow-hidden flex flex-col items-center justify-center p-1 cursor-pointer select-none touch-manipulation min-w-0 min-h-0 w-full h-full bg-[#160738]/14 border-r border-b border-white/14 [contain:layout_paint] ${
-            isSpeaking
+          className={`relative overflow-hidden flex flex-col items-center justify-center p-1 cursor-pointer select-none touch-manipulation min-w-0 min-h-0 w-full h-full bg-white/[0.06] border-r border-b border-white/14 [contain:layout_paint] ${
+            isCamActive && isSpeaking
               ? 'ring-1 ring-inset ring-[#34D399]/80'
               : isZoomedSelf
                 ? 'ring-1 ring-inset ring-[#C084FC]/80'
@@ -578,30 +602,33 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
               <LiveTrackVideoSurface
                 track={videoTrack}
                 isLocal={isMe}
-                mirror={isMe && localFacingMode === 'user'}
+                mirror={isMe && mirrorLocalCamera && localFacingMode === 'user'}
                 filterCss={isMe ? localFilterCss : undefined}
               />
             </div>
           ) : (
             <AvatarFrameOrnament frameId={guestFrameId} compact={isStripCompact}>
-              <img
-                src={seatAvatar}
-                alt={seat.displayName}
-                decoding="async"
-                className={`relative z-10 rounded-full object-cover ${
-                  isStripCompact
-                    ? 'w-7 h-7 sm:w-8 sm:h-8'
-                    : (isThreeSlot && !isZoomedSelf) || denseTile
-                      ? 'w-8 h-8 sm:w-9 sm:h-9'
-                      : layout.compactTile
-                        ? 'w-10 h-10 sm:w-12 sm:h-12'
-                        : 'w-12 h-12 sm:w-14 sm:h-14'
-                } ${
-                  isSpeaking
-                    ? 'ring-2 ring-[#34D399]/80'
-                    : 'ring-1 ring-white/30'
-                }`}
-              />
+              <MicWaveAvatarRing
+                voiceWaveId={voiceWaveId}
+                speaking={isSpeaking}
+                level={voiceLevel}
+                compact={isStripCompact || (isThreeSlot && !isZoomedSelf) || denseTile}
+              >
+                <img
+                  src={seatAvatar}
+                  alt={seat.displayName}
+                  decoding="async"
+                  className={`relative z-10 rounded-full object-cover ${
+                    isStripCompact
+                      ? 'w-7 h-7 sm:w-8 sm:h-8'
+                      : (isThreeSlot && !isZoomedSelf) || denseTile
+                        ? 'w-8 h-8 sm:w-9 sm:h-9'
+                        : layout.compactTile
+                          ? 'w-10 h-10 sm:w-12 sm:h-12'
+                          : 'w-12 h-12 sm:w-14 sm:h-14'
+                  } ring-1 ring-white/35`}
+                />
+              </MicWaveAvatarRing>
             </AvatarFrameOrnament>
           )}
 
@@ -716,7 +743,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
       <div
         key={`guest-slot-${idx}`}
         data-seat-slot-box="true"
-        className="relative overflow-hidden flex flex-col items-center justify-center p-1 select-none min-w-0 min-h-0 w-full h-full bg-[#160738]/12 hover:bg-[#240B56]/24 border-r border-b border-white/14"
+        className="relative overflow-hidden flex flex-col items-center justify-center p-1 select-none min-w-0 min-h-0 w-full h-full bg-white/[0.06] hover:bg-white/[0.12] border-r border-b border-white/14"
       >
         <span
           className={`absolute ${
@@ -764,6 +791,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
           className="w-full h-full flex items-center justify-center cursor-pointer disabled:cursor-default active:scale-[0.97] transition-transform duration-75"
         >
           <GlassHeartPlusIcon
+            decorId={micDecorId}
             locked={isLocked}
             size={
               isStripCompact
@@ -792,21 +820,23 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
             data-youtube-spotlight-box="true"
             className="relative w-full aspect-video bg-black overflow-hidden shrink-0"
           >
-            <YouTubeCleanPlayer
-              key={activeYouTubeVideo.videoId}
-              videoId={activeYouTubeVideo.videoId}
-              title={activeYouTubeVideo.title}
-              canControl={canControlYouTube}
-              canPlaybackControl={isHost}
-              syncedIsPlaying={activeYouTubeVideo.isPlaying}
-              syncedPositionSec={activeYouTubeVideo.positionSec}
-              syncedUpdatedAtMs={activeYouTubeVideo.updatedAtMs}
-              syncedStartedAtMs={activeYouTubeVideo.startedAtMs}
-              onHostPlaybackChange={onHostYouTubePlaybackChange}
-              onPlaybackProgress={onYouTubePlaybackProgress}
-              onOpenSearch={onOpenYouTubeSearch}
-              onClose={onCloseYouTube}
-            />
+            <Suspense fallback={null}>
+              <YouTubeCleanPlayer
+                key={activeYouTubeVideo.videoId}
+                videoId={activeYouTubeVideo.videoId}
+                title={activeYouTubeVideo.title}
+                canControl={canControlYouTube}
+                canPlaybackControl={isHost}
+                syncedIsPlaying={activeYouTubeVideo.isPlaying}
+                syncedPositionSec={activeYouTubeVideo.positionSec}
+                syncedUpdatedAtMs={activeYouTubeVideo.updatedAtMs}
+                syncedStartedAtMs={activeYouTubeVideo.startedAtMs}
+                onHostPlaybackChange={onHostYouTubePlaybackChange}
+                onPlaybackProgress={onYouTubePlaybackProgress}
+                onOpenSearch={onOpenYouTubeSearch}
+                onClose={onCloseYouTube}
+              />
+            </Suspense>
           </div>
         )}
 

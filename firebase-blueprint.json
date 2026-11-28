@@ -516,6 +516,10 @@
         "coverUrl": { "type": "string", "maxLength": 131072 },
         "category": { "type": "string", "maxLength": 64 },
         "activeEventTitle": { "type": "string", "maxLength": 120 },
+        "setupConfig": {
+          "type": "object",
+          "description": "Synced live setup visual configuration (theme, backdrop, multi-guest/audio layout, mic decor, voice wave, announcement, hashtags, game) visible to all joining viewers."
+        },
         "pkBattleId": { "type": "string", "maxLength": 128 },
         "diamondScore": { "type": "integer" },
         "heartCount": { "type": "integer" },

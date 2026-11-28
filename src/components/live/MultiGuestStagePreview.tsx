@@ -1,8 +1,11 @@
-import { type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import {
+  Crown,
+  Heart,
   Lock,
   Mic,
   MicOff,
+  Plus,
   RefreshCw,
   Sofa,
   SwitchCamera,
@@ -12,11 +15,15 @@ import {
 import type { MemberDirectoryProfile, UserAccount } from '../../types/community';
 import type { FaceAnchors } from './beautyEngine';
 import { LiveEffectStickerOverlay } from './LiveEffectStickerOverlay';
-import type {
-  CameraFacingMode,
-  LiveAccessMode,
-  LiveEffectConfig,
-  LiveStickerConfig,
+import { MicWaveAvatarRing } from './MicWaveAvatarRing';
+import {
+  type CameraFacingMode,
+  type LiveAccessMode,
+  type LiveEffectConfig,
+  type LiveStickerConfig,
+  type MicDecorId,
+  type MultiGuestLayoutVariant,
+  type VoiceWaveId,
 } from './liveSetupTypes';
 
 export interface GridPlacement {
@@ -47,13 +54,13 @@ export function computeGridRowSlices(rowCounts: readonly number[]): GridRowSlice
 
 export function getMultiGuestGridLayout(
   guestCount: number,
-  _isLandscape: boolean
+  _isLandscape: boolean,
+  layoutVariant: MultiGuestLayoutVariant = 'asymmetric'
 ): GridPlacement {
   const count = Math.max(1, Math.min(12, guestCount));
 
   switch (count) {
     case 1:
-      // 2 total boxes (1 Host + 1 Guest)
       return {
         gridClass: 'grid-cols-2 grid-rows-1',
         hostClass: 'col-span-1 row-span-1',
@@ -65,7 +72,6 @@ export function getMultiGuestGridLayout(
         visualRatio: '2 / 1',
       };
     case 2:
-      // 3 total boxes (1 Host + 2 Guests)
       return {
         gridClass: 'grid-cols-3 grid-rows-1',
         hostClass: 'col-span-1 row-span-1',
@@ -77,7 +83,20 @@ export function getMultiGuestGridLayout(
         visualRatio: '12 / 5',
       };
     case 3:
-      // 4 total boxes (1 Host + 3 Guests) -> 2x2 equal grid
+      if (layoutVariant === 'asymmetric') {
+        // Video-exact default 4-seat split: Large Host left (3 cols x 3 rows) + 3 stacked Guest slots right
+        return {
+          gridClass: 'grid-cols-4 grid-rows-3',
+          hostClass: 'col-span-3 row-span-3',
+          compactTile: false,
+          cols: 4,
+          rows: 3,
+          rowCounts: [2, 2],
+          equalBoxes: false,
+          visualRatio: '4 / 3',
+        };
+      }
+      // Video 00:34: 2x2 Equal Grid
       return {
         gridClass: 'grid-cols-2 grid-rows-2',
         hostClass: 'col-span-1 row-span-1',
@@ -89,7 +108,6 @@ export function getMultiGuestGridLayout(
         visualRatio: '1 / 1',
       };
     case 4:
-      // 5 total boxes (legacy 1 Host + 4 Guests) -> 3x2 grid with 2x1 Host
       return {
         gridClass: 'grid-cols-3 grid-rows-2',
         hostClass: 'col-span-2 row-span-1',
@@ -101,7 +119,18 @@ export function getMultiGuestGridLayout(
         visualRatio: '6 / 5',
       };
     case 5:
-      // 6 total boxes (1 Host + 5 Guests) -> 3x3 asymmetric grid: Host 2x2 top-left, 1 & 2 right, 3..5 bottom
+      if (layoutVariant === 'equal') {
+        return {
+          gridClass: 'grid-cols-3 grid-rows-2',
+          hostClass: 'col-span-1 row-span-1',
+          compactTile: false,
+          cols: 3,
+          rows: 2,
+          rowCounts: [3, 3],
+          equalBoxes: true,
+          visualRatio: '6 / 5',
+        };
+      }
       return {
         gridClass: 'grid-cols-3 grid-rows-3',
         hostClass: 'col-span-2 row-span-2',
@@ -113,7 +142,6 @@ export function getMultiGuestGridLayout(
         visualRatio: '1 / 1',
       };
     case 6:
-      // 7 total boxes (legacy 1 Host + 6 Guests) -> 4x2 grid with 2x1 Host
       return {
         gridClass: 'grid-cols-4 grid-rows-2',
         hostClass: 'col-span-2 row-span-1',
@@ -125,7 +153,6 @@ export function getMultiGuestGridLayout(
         visualRatio: '4 / 3',
       };
     case 7:
-      // 8 total boxes (1 Host + 7 Guests) -> 4x2 equal grid
       return {
         gridClass: 'grid-cols-4 grid-rows-2',
         hostClass: 'col-span-1 row-span-1',
@@ -137,7 +164,6 @@ export function getMultiGuestGridLayout(
         visualRatio: '4 / 3',
       };
     case 8:
-      // 9 total boxes (1 Host + 8 Guests) -> 3x3 equal grid
       return {
         gridClass: 'grid-cols-3 grid-rows-3',
         hostClass: 'col-span-1 row-span-1',
@@ -149,7 +175,6 @@ export function getMultiGuestGridLayout(
         visualRatio: '1 / 1',
       };
     case 9:
-      // 10 total boxes (1 Host + 9 Guests) -> 4x3 grid with 2x1 Host + 1..9
       return {
         gridClass: 'grid-cols-4 grid-rows-3',
         hostClass: 'col-span-2 row-span-1',
@@ -161,7 +186,6 @@ export function getMultiGuestGridLayout(
         visualRatio: '4 / 3',
       };
     case 10:
-      // 11 total boxes (legacy 1 Host + 10 Guests) -> 4x3 grid with 2x1 Host + 1..10
       return {
         gridClass: 'grid-cols-4 grid-rows-3',
         hostClass: 'col-span-2 row-span-1',
@@ -173,7 +197,6 @@ export function getMultiGuestGridLayout(
         visualRatio: '4 / 3',
       };
     case 11:
-      // 12 total boxes (1 Host + 11 Guests) -> 4x3 equal grid
       return {
         gridClass: 'grid-cols-4 grid-rows-3',
         hostClass: 'col-span-1 row-span-1',
@@ -186,7 +209,6 @@ export function getMultiGuestGridLayout(
       };
     case 12:
     default:
-      // 13 total boxes (legacy 1 Host + 12 Guests) -> 5x3 grid with 2x1 Host + 1..12
       return {
         gridClass: 'grid-cols-5 grid-rows-3',
         hostClass: 'col-span-2 row-span-1',
@@ -203,28 +225,69 @@ export function getMultiGuestGridLayout(
 export function GlassHeartPlusIcon({
   size = 44,
   locked = false,
+  decorId = 'plus',
 }: {
   size?: number;
   locked?: boolean;
+  decorId?: MicDecorId;
 }) {
-  const iconSize = Math.max(18, Math.round(size * 0.5));
+  const iconSize = Math.max(16, Math.round(size * 0.46));
 
   if (locked) {
     return (
       <Lock
-        size={Math.max(15, Math.round(size * 0.42))}
+        size={Math.max(15, Math.round(size * 0.4))}
         strokeWidth={1.75}
         className="text-[#FDA4AF]/75 select-none pointer-events-none"
       />
     );
   }
 
+  if (decorId === 'sofa') {
+    return (
+      <Sofa
+        size={iconSize}
+        strokeWidth={1.65}
+        className="text-white/80 select-none pointer-events-none"
+      />
+    );
+  }
+
+  if (decorId === 'heart') {
+    return (
+      <span className="relative inline-flex items-center justify-center pointer-events-none select-none">
+        <Heart
+          size={iconSize + 2}
+          strokeWidth={1.75}
+          className="text-[#F472B6]/85 fill-[#F472B6]/20"
+        />
+        <Plus
+          size={Math.max(10, Math.round(iconSize * 0.45))}
+          strokeWidth={2.5}
+          className="absolute text-white"
+        />
+      </span>
+    );
+  }
+
+  if (decorId === 'crown') {
+    return (
+      <Crown
+        size={iconSize}
+        strokeWidth={1.75}
+        className="text-[#FDE047]/85 select-none pointer-events-none"
+      />
+    );
+  }
+
   return (
-    <Sofa
-      size={iconSize}
-      strokeWidth={1.65}
-      className="text-white/75 select-none pointer-events-none"
-    />
+    <span className="w-8 h-8 rounded-full bg-white/10 border border-white/15 flex items-center justify-center pointer-events-none select-none">
+      <Plus
+        size={Math.max(15, Math.round(iconSize * 0.72))}
+        strokeWidth={2.1}
+        className="text-white/80"
+      />
+    </span>
   );
 }
 
@@ -242,6 +305,10 @@ interface MultiGuestStagePreviewProps {
   previewError: string | null;
   previewMicLevel: number;
   previewFacingMode: CameraFacingMode;
+  mirrorCamera?: boolean;
+  layoutVariant?: MultiGuestLayoutVariant;
+  micDecorId?: MicDecorId;
+  voiceWaveId?: VoiceWaveId;
   onTogglePreviewCam: () => void;
   onFlipPreviewCamera: () => void;
   onRetryPreview?: () => void;
@@ -256,7 +323,7 @@ interface MultiGuestStagePreviewProps {
   roomCoverUrl: string;
 }
 
-export function MultiGuestStagePreview({
+export const MultiGuestStagePreview = memo(function MultiGuestStagePreview({
   myAccount,
   maxSeats,
   isLandscape,
@@ -268,6 +335,10 @@ export function MultiGuestStagePreview({
   previewError,
   previewMicLevel,
   previewFacingMode,
+  mirrorCamera = true,
+  layoutVariant = 'asymmetric',
+  micDecorId = 'plus',
+  voiceWaveId = 'aqua_ring',
   onTogglePreviewCam,
   onFlipPreviewCamera,
   onRetryPreview,
@@ -278,25 +349,25 @@ export function MultiGuestStagePreview({
   videoAspect,
   effectConfig,
   stickerConfig,
-  backdropGradient,
   roomCoverUrl,
 }: MultiGuestStagePreviewProps) {
   const safeGuestCount = Math.max(1, Math.min(12, maxSeats));
-  const layout = getMultiGuestGridLayout(safeGuestCount, isLandscape);
+  const layout = getMultiGuestGridLayout(safeGuestCount, isLandscape, layoutVariant);
   const hostName = myAccount.displayName || myAccount.username || 'Host';
   const hostAvatar =
     myAccount.profilePicture || roomCoverUrl || '/hiraya-emblem.svg';
   const micActive = previewMicLevel > 12;
-  const denseTile = layout.cols >= 4;
+  const denseTile = layout.cols >= 4 && safeGuestCount !== 3;
   const isThreeSlot = safeGuestCount === 2;
-  const isSixBoxHero = safeGuestCount === 5;
+  const isSixBoxHero = safeGuestCount === 5 && layoutVariant !== 'equal';
 
   const renderHostTile = () => (
     <div
       key="host-box"
-      className={`${layout.hostClass} relative overflow-hidden bg-[#160738]/14 border border-white/80 min-w-0 min-h-0 w-full h-full`}
+      className={`${layout.hostClass} relative overflow-hidden ${
+        previewCamOn && !previewError ? 'bg-black/30' : 'bg-white/[0.06]'
+      } border-r border-b border-white/20 min-w-0 min-h-0 w-full h-full`}
     >
-
       {previewCamOn && !previewError ? (
         <div className="relative z-10 w-full h-full">
           {hostCameraSurface}
@@ -304,30 +375,38 @@ export function MultiGuestStagePreview({
             effectConfig={effectConfig}
             stickerConfig={stickerConfig}
             anchorsRef={anchorsRef}
-            mirror={previewFacingMode === 'user'}
+            mirror={mirrorCamera && previewFacingMode === 'user'}
             videoAspect={videoAspect}
             className="z-20"
           />
         </div>
       ) : (
         <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-1.5">
-          <img
-            src={hostAvatar}
-            alt={hostName}
-            className={`${
-              isThreeSlot || (denseTile && !isSixBoxHero)
-                ? 'w-9 h-9 sm:w-11 sm:h-11'
-                : isSixBoxHero || !layout.compactTile
-                  ? 'w-14 h-14 sm:w-18 sm:h-18'
-                  : 'w-11 h-11 sm:w-13 sm:h-13'
-            } rounded-full object-cover ring-1 ring-white/55`}
-          />
+          <MicWaveAvatarRing
+            voiceWaveId={voiceWaveId}
+            speaking={micActive}
+            preview={voiceWaveId !== 'none'}
+            level={previewMicLevel}
+            compact={isThreeSlot || (denseTile && !isSixBoxHero)}
+          >
+            <img
+              src={hostAvatar}
+              alt={hostName}
+              className={`${
+                isThreeSlot || (denseTile && !isSixBoxHero)
+                  ? 'w-9 h-9 sm:w-11 sm:h-11'
+                  : isSixBoxHero || !layout.compactTile
+                    ? 'w-14 h-14 sm:w-18 sm:h-18'
+                    : 'w-11 h-11 sm:w-13 sm:h-13'
+              } rounded-full object-cover`}
+            />
+          </MicWaveAvatarRing>
           {previewError && onRetryPreview ? (
             <button
               type="button"
               onClick={onRetryPreview}
               aria-label="Retry Camera"
-              className="mt-1 w-6 h-6 rounded-full bg-[#7C3AED] text-white flex items-center justify-center cursor-pointer"
+              className="mt-1.5 w-6 h-6 rounded-full bg-[#06B6D4] text-[#04131A] flex items-center justify-center cursor-pointer"
             >
               <RefreshCw size={11} />
             </button>
@@ -337,7 +416,7 @@ export function MultiGuestStagePreview({
                 type="button"
                 onClick={onTogglePreviewCam}
                 aria-label="Turn Camera On"
-                className="mt-1 w-6 h-6 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center cursor-pointer"
+                className="mt-1.5 w-6 h-6 rounded-full bg-black/50 border border-white/25 text-white flex items-center justify-center cursor-pointer"
               >
                 <Video size={11} />
               </button>
@@ -346,16 +425,17 @@ export function MultiGuestStagePreview({
         </div>
       )}
 
-      {/* Top-Left Stage Badge + Top-Right Quick Cam Controls */}
-      <div className="absolute top-1 left-1 right-1 z-30 flex items-center justify-between gap-1 pointer-events-none">
+      {/* Top-Left Access Badge + Top-Right Quick Cam Controls */}
+      <div className="absolute top-1.5 left-1.5 right-1.5 z-30 flex items-center justify-between gap-1 pointer-events-none">
         <button
           type="button"
           onClick={onOpenMore}
           title={`${roomTitle || hostName} (${accessMode})`}
           aria-label={`Host (${accessMode})`}
-          className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/45 border border-white/15 text-[9px] font-bold text-[#FDE68A] cursor-pointer"
+          className="pointer-events-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/45 border border-white/15 text-[9px] font-bold text-white/95 cursor-pointer"
         >
-          <span>Host</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-[#22D3EE]" />
+          <span>{accessMode === 'private' ? 'Private' : 'Host'}</span>
         </button>
 
         <div className="flex items-center gap-1 pointer-events-auto">
@@ -363,44 +443,44 @@ export function MultiGuestStagePreview({
             type="button"
             onClick={onTogglePreviewCam}
             aria-label={previewCamOn ? 'Turn Camera Off' : 'Turn Camera On'}
-            className="w-5.5 h-5.5 rounded-full bg-black/50 text-white hover:text-[#F4D06F] flex items-center justify-center cursor-pointer"
+            className="w-6 h-6 rounded-full bg-black/45 text-white hover:text-[#22D3EE] flex items-center justify-center cursor-pointer"
           >
             {previewCamOn ? (
-              <Video size={10} />
+              <Video size={11} />
             ) : (
-              <VideoOff size={10} className="text-[#FDA4AF]" />
+              <VideoOff size={11} className="text-[#FDA4AF]" />
             )}
           </button>
           <button
             type="button"
             onClick={onFlipPreviewCamera}
             aria-label="Flip Front or Back Camera"
-            className="w-5.5 h-5.5 rounded-full bg-black/50 text-white hover:text-[#F4D06F] flex items-center justify-center cursor-pointer"
+            className="w-6 h-6 rounded-full bg-black/45 text-white hover:text-[#22D3EE] flex items-center justify-center cursor-pointer"
           >
-            <SwitchCamera size={10} />
+            <SwitchCamera size={11} />
           </button>
         </div>
       </div>
 
       {/* Bottom-Left Host Label + Bottom-Right Mic Status */}
-      <div className="absolute bottom-1 left-1 right-1 z-30 flex items-center justify-between gap-1 pointer-events-none">
+      <div className="absolute bottom-1.5 left-1.5 right-1.5 z-30 flex items-center justify-between gap-1 pointer-events-none">
         <div className="inline-flex items-center gap-1 min-w-0">
-          <span className="px-1.5 py-0 rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#0D9488] text-[8.5px] font-extrabold text-white shrink-0">
+          <span className="px-1.5 py-0 rounded-full bg-[#22D3EE]/90 text-[8.5px] font-extrabold text-[#04131A] shrink-0">
             Host
           </span>
-          <span className="text-[9.5px] font-semibold text-white truncate drop-shadow">
+          <span className="text-[10px] font-semibold text-white truncate drop-shadow">
             {hostName}
           </span>
         </div>
 
         <span
           aria-label="Host Microphone Active"
-          className={`w-4.5 h-4.5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+          className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
             previewError
               ? 'bg-rose-500/80 text-white'
               : micActive
-                ? 'bg-[#10B981]/90 text-[#041D13]'
-                : 'bg-black/55 text-[#E9D5FF]'
+                ? 'bg-[#22D3EE] text-[#04131A]'
+                : 'bg-black/45 text-white/90'
           }`}
         >
           {previewError ? <MicOff size={9} /> : <Mic size={9} />}
@@ -420,11 +500,9 @@ export function MultiGuestStagePreview({
         type="button"
         onClick={() => onOpenInviteSlot(slotIdx)}
         aria-label={
-          guest
-            ? `Seat ${slotIdx + 1}: ${guest.displayName}`
-            : `Seat ${slotIdx + 1}`
+          guest ? `Seat ${slotIdx + 1}: ${guest.displayName}` : `Seat ${slotIdx + 1}`
         }
-        className="relative overflow-hidden flex items-center justify-center p-1 cursor-pointer active:scale-[0.98] transition-transform duration-75 min-w-0 min-h-0 w-full h-full bg-[#160738]/12 hover:bg-[#240B56]/24 border-r border-b border-white/14"
+        className="relative overflow-hidden flex items-center justify-center p-1 cursor-pointer active:scale-[0.98] transition-colors duration-75 min-w-0 min-h-0 w-full h-full bg-white/[0.06] hover:bg-white/[0.12] border-r border-b border-white/14"
       >
         {guest ? (
           <>
@@ -454,13 +532,14 @@ export function MultiGuestStagePreview({
           </>
         ) : (
           <>
-            <span className="absolute top-1 left-1.5 text-[10px] font-medium text-white/60 tabular-nums">
+            <span className="absolute top-1 left-1.5 text-[10px] font-medium text-white/55 tabular-nums">
               {slotIdx + 1}
             </span>
 
             <GlassHeartPlusIcon
+              decorId={micDecorId}
               size={
-                isThreeSlot ? 32 : denseTile ? 36 : layout.compactTile ? 40 : 46
+                isThreeSlot ? 32 : denseTile ? 36 : layout.compactTile ? 40 : 44
               }
             />
           </>
@@ -492,11 +571,11 @@ export function MultiGuestStagePreview({
                   height: `min(100cqh, calc(100cqw / (${layout.visualRatio})))`,
                 }
               : {
-                  width: `min(100cqw, calc(min(100cqh, 48dvh) * (${layout.visualRatio})))`,
-                  height: `min(100cqh, 48dvh, calc(100cqw / (${layout.visualRatio})))`,
+                  width: `min(100cqw, calc(min(100cqh, 46dvh) * (${layout.visualRatio})))`,
+                  height: `min(100cqh, 46dvh, calc(100cqw / (${layout.visualRatio})))`,
                 }
         }
-        className={`relative overflow-hidden bg-[#160736]/20 border-t border-l border-white/14 grid ${layout.gridClass}`}
+        className={`relative overflow-hidden bg-black/20 border-t border-l border-white/14 grid ${layout.gridClass}`}
       >
         {renderHostTile()}
         {Array.from({ length: safeGuestCount }, (_, slotIdx) =>
@@ -505,4 +584,4 @@ export function MultiGuestStagePreview({
       </div>
     </div>
   );
-}
+});

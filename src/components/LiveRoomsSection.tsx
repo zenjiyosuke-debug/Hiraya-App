@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   memo,
   useCallback,
   useEffect,
@@ -69,6 +71,7 @@ import {
   Send,
   ShieldCheck,
   Smile,
+  Sofa,
   Sparkles,
   SwitchCamera,
   Swords,
@@ -132,6 +135,7 @@ import {
   updateLiveRoomPeakViewers,
   updateLiveRoomSeatNetworkStatus,
   updateLiveRoomSeatState,
+  updateLiveRoomSetup,
   updateLiveRoomYouTubeVideo,
   upsertLiveRoomViewer,
   type YouTubeSearchVideoItem,
@@ -156,38 +160,36 @@ import { auth } from '../firebase';
 import { uploadLiveCover } from '../services/storageService';
 import { NeonCorners } from './NeonCorners';
 import {
-  LiveSetupStudio,
   STAGE_EFFECTS,
   STAGE_STICKERS,
   VIDEO_FILTERS,
   createDefaultStudioSettings,
-  type LiveAccessMode,
-  type StudioAppliedSettings,
-} from './live/LiveSetupStudio';
-import {
+  extractRoomSetupConfig,
   MULTI_GUEST_STEP_SEATS,
   NEUTRAL_BEAUTY_VALUES,
   loadPersistedLiveSetup,
+  resolveRoomVisualSetup,
   savePersistedLiveSetup,
+  type LiveAccessMode,
+  type MicDecorId,
+  type StudioAppliedSettings,
+  type VoiceWaveId,
 } from './live/liveSetupTypes';
+import { MicWaveAvatarRing } from './live/MicWaveAvatarRing';
 import {
   COLOR_FILTER_PRESETS,
   resolveColorFilterPreset,
 } from './live/camera/presetRegistry';
 import type { BeforeAfterMode, FaceAnchors } from './live/beautyEngine';
 import { LiveEffectStickerOverlay } from './live/LiveEffectStickerOverlay';
-import {
-  LiveStreamMediaProcessor,
-  acquireCameraVideoTrack,
-} from './live/actual/LiveStreamMediaProcessor';
+import type { LiveStreamMediaProcessor } from './live/actual/LiveStreamMediaProcessor';
+import { acquireCameraVideoTrack } from './live/actual/cameraUtils';
 import {
   ActualLiveHeader,
   type ViewerAvatarStackItem,
 } from './live/actual/ActualLiveHeader';
 import { LiveNetworkIndicator } from './live/actual/LiveNetworkIndicator';
-import { ViewerListAndProfileModal } from './live/actual/ViewerListAndProfileModal';
 import { ActualMultiGuestGrid } from './live/actual/ActualMultiGuestGrid';
-import { YouTubeCleanPlayer } from './live/actual/YouTubeCleanPlayer';
 import { PublicPrivateJoinModal } from './live/actual/PublicPrivateJoinModal';
 import { BeanIcon, SeatBeansPill } from './live/actual/BeanBadge';
 import {
@@ -202,19 +204,13 @@ import {
   type LiveTimerDisplayState,
   type PostLiveSummaryData,
 } from './live/actual/ActualLiveChatAndToolbar';
-import {
-  ThreeLineMenuSheet,
-  type ThreeLineMenuTab,
-} from './live/actual/ThreeLineMenuSheet';
+import type { ThreeLineMenuTab } from './live/actual/ThreeLineMenuSheet';
 import type {
   LiveAnimationToolItem,
   LiveStickerItem,
   MicFramePresetId,
   StageFlyingSticker,
 } from './live/actual/liveOverlaysTypes';
-import { LivePkBattleModal } from './live/actual/LivePkBattleModal';
-import { LiveRankingSheet } from './live/actual/LiveRankingSheet';
-import { LiveTasksShowdownSheet } from './live/actual/LiveTasksShowdownSheet';
 import {
   LiveGuestActionSheet,
   type LiveGuestActionTarget,
@@ -222,11 +218,49 @@ import {
 import { LiveSelfControlSheet } from './live/actual/LiveSelfControlSheet';
 import { LiveStickersSheet } from './live/actual/LiveStickersSheet';
 import { StageStickerEffectsLayer } from './live/actual/StageStickerEffectsLayer';
-import {
-  RoseBouquetOverlay,
-  type GiftVideoEffectType,
-  type RoseBouquetGiftEvent,
+import type {
+  GiftVideoEffectType,
+  RoseBouquetGiftEvent,
 } from './live/RoseBouquetOverlay';
+
+const LiveSetupStudio = lazy(() =>
+  import('./live/LiveSetupStudio').then((m) => ({ default: m.LiveSetupStudio }))
+);
+const ViewerListAndProfileModal = lazy(() =>
+  import('./live/actual/ViewerListAndProfileModal').then((m) => ({
+    default: m.ViewerListAndProfileModal,
+  }))
+);
+const YouTubeCleanPlayer = lazy(() =>
+  import('./live/actual/YouTubeCleanPlayer').then((m) => ({
+    default: m.YouTubeCleanPlayer,
+  }))
+);
+const ThreeLineMenuSheet = lazy(() =>
+  import('./live/actual/ThreeLineMenuSheet').then((m) => ({
+    default: m.ThreeLineMenuSheet,
+  }))
+);
+const LivePkBattleModal = lazy(() =>
+  import('./live/actual/LivePkBattleModal').then((m) => ({
+    default: m.LivePkBattleModal,
+  }))
+);
+const LiveRankingSheet = lazy(() =>
+  import('./live/actual/LiveRankingSheet').then((m) => ({
+    default: m.LiveRankingSheet,
+  }))
+);
+const LiveTasksShowdownSheet = lazy(() =>
+  import('./live/actual/LiveTasksShowdownSheet').then((m) => ({
+    default: m.LiveTasksShowdownSheet,
+  }))
+);
+const RoseBouquetOverlay = lazy(() =>
+  import('./live/RoseBouquetOverlay').then((m) => ({
+    default: m.RoseBouquetOverlay,
+  }))
+);
 import {
   LIVE_AMBIENT_TRACKS,
   addPhoneMusicFiles,
@@ -604,6 +638,8 @@ interface LiveSeatTileProps {
   isLocked?: boolean;
   canToggleLock?: boolean;
   micFrameId?: string;
+  micDecorId?: MicDecorId;
+  voiceWaveId?: VoiceWaveId;
   variant?: 'card' | 'borderless' | 'multi_card' | 'voice_circle' | 'mini';
   onTakeSeat: (seatIndex: number) => void;
   onKickSeat: (seatIndex: number) => void;
@@ -628,6 +664,8 @@ const LiveSeatTile = memo(function LiveSeatTile({
   isLocked = false,
   canToggleLock = false,
   micFrameId: _micFrameId,
+  micDecorId = 'heart',
+  voiceWaveId = 'none',
   variant = 'borderless',
   onTakeSeat,
   onKickSeat,
@@ -658,29 +696,34 @@ const LiveSeatTile = memo(function LiveSeatTile({
           <div className="relative flex flex-col items-center">
             <SeatBeansPill count={beansCount} compact className="mb-1 relative z-20" />
             <div className="relative" data-stage-uid={seat.uid}>
-              <button
-                type="button"
-                onClick={() => onTapUser?.(seat.uid)}
-                aria-label={`View ${seat.displayName} controls`}
-                className={`relative w-13 h-13 sm:w-15 sm:h-15 rounded-full overflow-hidden flex items-center justify-center cursor-pointer touch-manipulation ${
-                  isSpeaking
-                    ? 'ring-2 ring-[#34D399]'
-                    : isMe
+              <MicWaveAvatarRing
+                voiceWaveId={voiceWaveId}
+                speaking={isSpeaking}
+                level={voiceLevel}
+                compact
+              >
+                <button
+                  type="button"
+                  onClick={() => onTapUser?.(seat.uid)}
+                  aria-label={`View ${seat.displayName} controls`}
+                  className={`relative w-13 h-13 sm:w-15 sm:h-15 rounded-full overflow-hidden flex items-center justify-center cursor-pointer touch-manipulation ${
+                    isMe
                       ? 'ring-1 ring-[#F4D06F]/80'
                       : 'ring-1 ring-white/25'
-                } bg-[#240B52]/85`}
-              >
-                <img
-                  src={seat.avatarUrl || '/hiraya-emblem.svg'}
-                  alt={`Seat ${seatDisplayNumber}`}
-                  className="w-full h-full object-cover"
-                />
-                {isSeatConnecting && (
-                  <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
-                    <Loader2 size={14} className="text-[#FBBF24] animate-spin" />
-                  </div>
-                )}
-              </button>
+                  } bg-[#240B52]/85`}
+                >
+                  <img
+                    src={seat.avatarUrl || '/hiraya-emblem.svg'}
+                    alt={`Seat ${seatDisplayNumber}`}
+                    className="w-full h-full object-cover"
+                  />
+                  {isSeatConnecting && (
+                    <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
+                      <Loader2 size={14} className="text-[#FBBF24] animate-spin" />
+                    </div>
+                  )}
+                </button>
+              </MicWaveAvatarRing>
 
               {canKick && (
                 <button
@@ -697,7 +740,7 @@ const LiveSeatTile = memo(function LiveSeatTile({
               )}
             </div>
 
-            <span className="-mt-1.5 relative z-10 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#1C073E]/90 text-[9px] font-extrabold text-[#F4D06F] tabular-nums shadow-[0_0_10px_rgba(124,58,237,0.45)]">
+            <span className="-mt-1.5 relative z-20 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#1C073E]/90 text-[9px] font-extrabold text-[#F4D06F] tabular-nums shadow-[0_0_10px_rgba(124,58,237,0.45)]">
               {isRoomAdmin && (
                 <ShieldCheck size={8} className="text-[#34D399] shrink-0" />
               )}
@@ -720,7 +763,17 @@ const LiveSeatTile = memo(function LiveSeatTile({
                   : 'bg-[#21094A]/80 shadow-[0_0_16px_rgba(168,85,247,0.4)] text-white cursor-pointer disabled:opacity-50 disabled:cursor-default active:scale-95'
               }`}
             >
-              {isLocked ? <Lock size={15} /> : <Plus size={18} />}
+              {isLocked ? (
+                <Lock size={15} />
+              ) : micDecorId === 'sofa' ? (
+                <Sofa size={16} />
+              ) : micDecorId === 'heart' ? (
+                <Heart size={16} className="text-rose-300" />
+              ) : micDecorId === 'crown' ? (
+                <Crown size={16} className="text-amber-300" />
+              ) : (
+                <Plus size={18} />
+              )}
             </button>
 
             {canToggleLock && onToggleLock && (
@@ -754,14 +807,14 @@ const LiveSeatTile = memo(function LiveSeatTile({
   const containerClasses =
     variant === 'mini'
       ? `relative rounded-lg overflow-hidden w-[58px] h-[68px] shrink-0 flex flex-col justify-between select-none transition-colors duration-100 touch-manipulation ${
-          isSpeaking
+          isCamActive && isSpeaking
             ? 'ring-1 ring-inset ring-[#34D399]/85 bg-[#121C22]/85'
             : seat
             ? 'bg-[#1D0844]/75 border border-white/14'
             : 'bg-[#140530]/65 hover:bg-[#250954]/80 border border-white/10'
         }`
       : `relative rounded-lg overflow-hidden h-full min-h-[112px] flex flex-col justify-between select-none transition-colors duration-100 touch-manipulation ${
-          isSpeaking
+          isCamActive && isSpeaking
             ? 'ring-1 ring-inset ring-[#34D399]/85 bg-[#121C22]/80'
             : seat
             ? 'bg-[#1D0844]/70 border border-white/14'
@@ -857,19 +910,22 @@ const LiveSeatTile = memo(function LiveSeatTile({
       {seat ? (
         !isCamActive ? (
           <div className="relative z-10 flex items-center justify-center flex-1 px-1">
-            <img
-              src={seat.avatarUrl || '/hiraya-emblem.svg'}
-              alt={`Seat ${seatDisplayNumber}`}
-              className={`relative z-10 ${
-                variant === 'mini' ? 'w-8 h-8' : 'w-12 h-12 sm:w-14 sm:h-14'
-              } rounded-full object-cover transition-shadow duration-150 ${
-                isSpeaking
-                  ? 'ring-2 ring-[#34D399] tno-voice-ring'
-                  : isMe
-                    ? 'ring-1 ring-[#F4D06F]'
-                    : 'ring-1 ring-white/30'
-              }`}
-            />
+            <MicWaveAvatarRing
+              voiceWaveId={voiceWaveId}
+              speaking={isSpeaking}
+              level={voiceLevel}
+              compact={variant === 'mini'}
+            >
+              <img
+                src={seat.avatarUrl || '/hiraya-emblem.svg'}
+                alt={`Seat ${seatDisplayNumber}`}
+                className={`relative z-10 ${
+                  variant === 'mini' ? 'w-8 h-8' : 'w-12 h-12 sm:w-14 sm:h-14'
+                } rounded-full object-cover ${
+                  isMe ? 'ring-1 ring-[#F4D06F]' : 'ring-1 ring-white/30'
+                }`}
+              />
+            </MicWaveAvatarRing>
           </div>
         ) : (
           <div className="flex-1" />
@@ -893,6 +949,12 @@ const LiveSeatTile = memo(function LiveSeatTile({
           >
             {isLocked ? (
               <Lock size={variant === 'mini' ? 10 : 14} />
+            ) : micDecorId === 'sofa' ? (
+              <Sofa size={variant === 'mini' ? 11 : 15} />
+            ) : micDecorId === 'heart' ? (
+              <Heart size={variant === 'mini' ? 11 : 15} className="text-rose-300" />
+            ) : micDecorId === 'crown' ? (
+              <Crown size={variant === 'mini' ? 11 : 15} className="text-amber-300" />
             ) : (
               <Plus size={variant === 'mini' ? 12 : 16} />
             )}
@@ -2987,7 +3049,19 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           colorFilter: st.colorFilter,
           legacyFilterId: st.filterId,
         };
-        const proc = new LiveStreamMediaProcessor(processorSettings);
+        const { LiveStreamMediaProcessor: ProcessorCtor } = await import(
+          './live/actual/LiveStreamMediaProcessor'
+        );
+        if (
+          livekitRoomRef.current !== room ||
+          (room.state as ConnectionState) === ConnectionState.Disconnected
+        ) {
+          if (preAcquiredVideoTrack && preAcquiredVideoTrack.readyState === 'live') {
+            preAcquiredVideoTrack.stop();
+          }
+          return undefined;
+        }
+        const proc = new ProcessorCtor(processorSettings);
         mediaProcessorRef.current = proc;
 
         const rawTrack =
@@ -4862,6 +4936,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       .toString(36)
       .slice(2, 7)}`;
 
+    const initialSetupConfig = extractRoomSetupConfig({
+      ...studioSettings,
+      hashtags: newRoomType === 'standard_live' ? studioSettings.hashtags : undefined,
+    });
+
     const newRoomDoc: LiveRoom = {
       id: presetRoomId,
       title: effectiveTitle,
@@ -4874,9 +4953,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       accessMode: liveAccessMode,
       isRestricted: isAdmin ? newRoomRestricted : false,
       isActive: true,
-      coverUrl: newRoomCoverUrl || myAccount.profilePicture,
+      coverUrl: newRoomCoverUrl,
       category: newRoomCategory,
       activeEventTitle: newRoomEventTitle,
+      setupConfig: initialSetupConfig,
       heartCount: 0,
       peakViewers: 1,
       createdAt: null,
@@ -4905,10 +4985,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
           clampedSeats,
           {
             roomId: presetRoomId,
-            coverUrl: newRoomCoverUrl || myAccount.profilePicture,
+            coverUrl: newRoomCoverUrl,
             category: newRoomCategory,
             activeEventTitle: newRoomEventTitle,
             accessMode: liveAccessMode,
+            setupConfig: initialSetupConfig,
           }
         ),
         auth.currentUser?.getIdToken().catch(() => null) ?? Promise.resolve(null),
@@ -8100,6 +8181,46 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const isHostMicOn = isHost ? isMicEnabled : hostRemoteMicOn;
   const isHostSpeaking = hostVoiceLevel > 0 && isHostMicOn;
 
+  const effectiveRoomSetup = useMemo(
+    () =>
+      activeRoom
+        ? resolveRoomVisualSetup(activeRoom, isHost ? studioSettings : undefined)
+        : null,
+    [activeRoom, isHost, studioSettings]
+  );
+
+  const hasCustomBackdropImage = Boolean(
+    activeRoom?.coverUrl && activeRoom.coverUrl !== activeRoom.hostAvatar
+  );
+  const syncedBackdropImageUrl = hasCustomBackdropImage
+    ? activeRoom?.coverUrl || ''
+    : effectiveRoomSetup?.backdropImageUrl || '';
+
+  const handleUpdateLiveStudioSettings = useCallback(
+    (
+      updater:
+        | StudioAppliedSettings
+        | ((prev: StudioAppliedSettings) => StudioAppliedSettings)
+    ) => {
+      setStudioSettings((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        if (isHost && activeRoomRef.current) {
+          const prevCfg = extractRoomSetupConfig(prev);
+          const nextCfg = extractRoomSetupConfig(next);
+          if (JSON.stringify(prevCfg) !== JSON.stringify(nextCfg)) {
+            const roomId = activeRoomRef.current.id;
+            setActiveRoom((curr) =>
+              curr && curr.id === roomId ? { ...curr, setupConfig: nextCfg } : curr
+            );
+            void updateLiveRoomSetup(roomId, nextCfg).catch(() => {});
+          }
+        }
+        return next;
+      });
+    },
+    [isHost]
+  );
+
   const anyoneSpeaking = Object.values(speakingLevels).some((lvl) => lvl > 0);
   const pkTotal =
     (activePkBattle?.challengerScore ?? 0) + (activePkBattle?.opponentScore ?? 0);
@@ -8273,26 +8394,49 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             className="relative w-full h-[112px] bg-[#090218] overflow-hidden cursor-pointer"
           >
             {isMultiGuestStage ? (
-              <div className="w-full h-full p-1 grid grid-cols-2 grid-rows-2 gap-0.5">
+              <div className={`relative w-full h-full p-1 grid grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden ${effectiveRoomSetup?.backdropGradient || ''}`}>
+                {syncedBackdropImageUrl && (
+                  <img
+                    src={syncedBackdropImageUrl}
+                    alt=""
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-85"
+                  />
+                )}
                 {/* Mini Host Tile */}
                 <div
-                  className={`relative rounded-lg overflow-hidden bg-[#160634] border ${
-                    isHostSpeaking ? 'border-[#34D399]' : 'border-[#C084FC]/45'
+                  className={`relative rounded-lg overflow-hidden bg-black/30 border ${
+                    hostVideoTrack && !hostVideoTrack.isMuted && isHostSpeaking
+                      ? 'border-[#34D399]'
+                      : 'border-[#C084FC]/45'
                   }`}
                 >
                   {hostVideoTrack && !hostVideoTrack.isMuted ? (
                     <LiveSeatVideo
                       track={hostVideoTrack}
                       isLocal={isHost}
-                      mirror={isHost && !isScreenSharing && cameraFacingMode === 'user'}
+                      mirror={
+                        isHost &&
+                        !isScreenSharing &&
+                        (studioSettings.mirrorCamera ?? true) &&
+                        cameraFacingMode === 'user'
+                      }
                     />
                   ) : (
-                    <div className="relative w-full h-full flex items-center justify-center bg-[#150633] overflow-hidden">
-                      <img
-                        src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                        alt={activeRoom.hostName}
-                        className="relative z-10 w-8 h-8 rounded-full object-cover ring-1 ring-[#F4D06F]/80"
-                      />
+                    <div className="relative w-full h-full flex items-center justify-center bg-black/25 overflow-hidden">
+                      <MicWaveAvatarRing
+                        voiceWaveId={effectiveRoomSetup?.voiceWaveId}
+                        speaking={isHostSpeaking}
+                        level={hostVoiceLevel}
+                        compact
+                      >
+                        <img
+                          src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                          alt={activeRoom.hostName}
+                          className="relative z-10 w-8 h-8 rounded-full object-cover ring-1 ring-[#F4D06F]/80"
+                        />
+                      </MicWaveAvatarRing>
                     </div>
                   )}
                   <span className="absolute bottom-0.5 left-0.5 px-1 rounded bg-black/75 text-[7px] font-extrabold text-[#F4D06F]">
@@ -8304,12 +8448,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 {Array.from({ length: Math.min(3, Math.max(1, activeRoom.maxSeats)) }, (_, idx) => {
                   const seat = seatByIndex.get(idx);
                   const track = seat ? videoTracksByUid[seat.uid] : undefined;
-                  const speaking = seat ? (speakingLevels[seat.uid] ?? 0) > 0 && seat.isMicOn : false;
+                  const seatHasCam = Boolean(track && !track.isMuted);
+                  const seatLevel = seat ? speakingLevels[seat.uid] ?? 0 : 0;
+                  const speaking = Boolean(seat && seatLevel > 0 && seat.isMicOn);
                   return (
                     <div
                       key={`mini-seat-${idx}`}
-                      className={`relative rounded-lg overflow-hidden bg-[#150633] border flex items-center justify-center ${
-                        speaking ? 'border-[#34D399]' : 'border-white/10'
+                      className={`relative rounded-lg overflow-hidden bg-black/25 border flex items-center justify-center ${
+                        seatHasCam && speaking ? 'border-[#34D399]' : 'border-white/15'
                       }`}
                     >
                       {seat ? (
@@ -8318,15 +8464,26 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             <LiveSeatVideo
                               track={track}
                               isLocal={seat.uid === myAccount.uid}
-                              mirror={seat.uid === myAccount.uid && cameraFacingMode === 'user'}
+                              mirror={
+                                seat.uid === myAccount.uid &&
+                                (studioSettings.mirrorCamera ?? true) &&
+                                cameraFacingMode === 'user'
+                              }
                             />
                           ) : (
-                            <div className="relative w-full h-full flex items-center justify-center bg-[#150633] overflow-hidden">
-                              <img
-                                src={seat.avatarUrl || '/hiraya-emblem.svg'}
-                                alt={seat.displayName}
-                                className="relative z-10 w-7 h-7 rounded-full object-cover ring-1 ring-[#C084FC]/70"
-                              />
+                            <div className="relative w-full h-full flex items-center justify-center bg-black/20 overflow-hidden">
+                              <MicWaveAvatarRing
+                                voiceWaveId={effectiveRoomSetup?.voiceWaveId}
+                                speaking={speaking}
+                                level={seatLevel}
+                                compact
+                              >
+                                <img
+                                  src={seat.avatarUrl || '/hiraya-emblem.svg'}
+                                  alt={seat.displayName}
+                                  className="relative z-10 w-7 h-7 rounded-full object-cover ring-1 ring-[#C084FC]/70"
+                                />
+                              </MicWaveAvatarRing>
                             </div>
                           )}
                           <span className="absolute bottom-0.5 inset-x-0.5 px-1 rounded bg-black/70 text-[7px] font-semibold text-white truncate text-center">
@@ -8343,33 +8500,52 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 })}
               </div>
             ) : activeRoom.roomType === 'voice' ? (
-              <div className="w-full h-full p-1.5 bg-[radial-gradient(circle_at_50%_30%,rgba(168,85,247,0.35),transparent_70%),#0E0425] flex flex-col items-center justify-center gap-1.5">
-                <div
-                  className={`relative p-0.5 rounded-full ${
-                    isHostSpeaking
-                      ? 'bg-[#34D399] shadow-[0_0_12px_rgba(52,211,153,0.75)]'
-                      : 'bg-gradient-to-b from-[#E879F9] to-[#7C3AED]'
-                  }`}
+              <div
+                className={`relative w-full h-full p-1.5 overflow-hidden ${
+                  effectiveRoomSetup?.backdropGradient ||
+                  'bg-[radial-gradient(circle_at_50%_30%,rgba(168,85,247,0.35),transparent_70%),#0E0425]'
+                } flex flex-col items-center justify-center gap-1.5`}
+              >
+                {syncedBackdropImageUrl && (
+                  <img
+                    src={syncedBackdropImageUrl}
+                    alt=""
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-85"
+                  />
+                )}
+                <MicWaveAvatarRing
+                  voiceWaveId={effectiveRoomSetup?.voiceWaveId}
+                  speaking={isHostSpeaking}
+                  level={hostVoiceLevel}
+                  compact
                 >
                   <img
                     src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
                     alt={activeRoom.hostName}
                     className="w-9 h-9 rounded-full object-cover border border-[#12042B]"
                   />
-                </div>
+                </MicWaveAvatarRing>
                 <div className="flex items-center justify-center gap-1 max-w-full">
                   {Array.from({ length: Math.min(4, Math.max(1, activeRoom.maxSeats)) }, (_, idx) => {
                     const seat = seatByIndex.get(idx);
-                    const speaking = seat ? (speakingLevels[seat.uid] ?? 0) > 0 && seat.isMicOn : false;
+                    const seatLevel = seat ? speakingLevels[seat.uid] ?? 0 : 0;
+                    const speaking = Boolean(seat && seatLevel > 0 && seat.isMicOn);
                     return seat ? (
-                      <img
+                      <MicWaveAvatarRing
                         key={`mini-voice-${idx}`}
-                        src={seat.avatarUrl || '/hiraya-emblem.svg'}
-                        alt={seat.displayName}
-                        className={`w-6 h-6 rounded-full object-cover border ${
-                          speaking ? 'border-[#34D399]' : 'border-[#C084FC]/60'
-                        }`}
-                      />
+                        voiceWaveId={effectiveRoomSetup?.voiceWaveId}
+                        speaking={speaking}
+                        level={seatLevel}
+                        compact
+                      >
+                        <img
+                          src={seat.avatarUrl || '/hiraya-emblem.svg'}
+                          alt={seat.displayName}
+                          className="w-6 h-6 rounded-full object-cover border border-white/25"
+                        />
+                      </MicWaveAvatarRing>
                     ) : (
                       <div
                         key={`mini-voice-${idx}`}
@@ -8514,11 +8690,25 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               : '-z-50 opacity-0 pointer-events-none'
           }`}
         >
-          {/* Ambient Outer Royal Violet Backdrop (fixed stage height so keyboard never shifts background) */}
+          {/* Ambient Outer Synced Stage Backdrop (fixed stage height so keyboard never shifts background) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none fixed inset-x-0 top-0 h-[var(--hiraya-stage-h)] z-0 bg-[radial-gradient(ellipse_115%_85%_at_50%_15%,rgba(139,92,246,0.22),transparent_72%),linear-gradient(180deg,#230B52_0%,#19083E_48%,#10042A_100%)]"
-          />
+            className={`pointer-events-none fixed inset-x-0 top-0 h-[var(--hiraya-stage-h)] z-0 overflow-hidden ${
+              effectiveRoomSetup?.backdropGradient ||
+              'bg-[radial-gradient(ellipse_115%_85%_at_50%_15%,rgba(139,92,246,0.22),transparent_72%),linear-gradient(180deg,#230B52_0%,#19083E_48%,#10042A_100%)]'
+            }`}
+          >
+            {syncedBackdropImageUrl && activeRoom.roomType !== 'game_live' && (
+              <img
+                src={syncedBackdropImageUrl}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                decoding="async"
+                className="w-full h-full object-cover opacity-35"
+              />
+            )}
+          </div>
 
           {/* Full-Screen Live Viewport (Matches LiveSetupStudio Portrait & Landscape Widths) */}
           <div
@@ -8540,10 +8730,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             )}
 
             {/* Synced Gift Video Overlay */}
-            <RoseBouquetOverlay
-              activeGift={giftAnimQueue[0] ?? null}
-              onComplete={handleGiftAnimComplete}
-            />
+            <Suspense fallback={null}>
+              <RoseBouquetOverlay
+                activeGift={giftAnimQueue[0] ?? null}
+                onComplete={handleGiftAnimComplete}
+              />
+            </Suspense>
 
             {/* Unclipped Flying & Reacting Stage Sticker Overlay */}
             <StageStickerEffectsLayer
@@ -8648,7 +8840,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     <LiveSeatVideo
                       track={hostVideoTrack}
                       isLocal={isHost}
-                      mirror={isHost && cameraFacingMode === 'user'}
+                      mirror={
+                        isHost &&
+                        (studioSettings.mirrorCamera ?? true) &&
+                        cameraFacingMode === 'user'
+                      }
                       filterCss={
                         isHost && !usingMediaPipeline
                           ? studioSettings.filterCss
@@ -8662,22 +8858,26 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     />
                   </>
                 ) : (
-                  <div className="relative w-full h-full flex flex-col items-center justify-center pb-36 bg-[#150633] overflow-hidden">
-                    <img
-                      src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                      alt=""
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-25 scale-105"
-                      style={
-                        studioSettings.filterCss && studioSettings.filterCss !== 'none'
-                          ? { filter: studioSettings.filterCss }
-                          : undefined
-                      }
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-[#0D0322]/45"
-                    />
+                  <div
+                    className={`relative w-full h-full flex flex-col items-center justify-center pb-36 overflow-hidden ${
+                      effectiveRoomSetup?.backdropGradient || 'bg-[#150633]'
+                    }`}
+                  >
+                    {syncedBackdropImageUrl && (
+                      <img
+                        src={syncedBackdropImageUrl}
+                        alt=""
+                        aria-hidden="true"
+                        referrerPolicy="no-referrer"
+                        decoding="async"
+                        className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-90 scale-[1.01]"
+                        style={
+                          studioSettings.filterCss && studioSettings.filterCss !== 'none'
+                            ? { filter: studioSettings.filterCss }
+                            : undefined
+                        }
+                      />
+                    )}
                     <button
                       type="button"
                       data-stage-uid={activeRoom.hostUid}
@@ -8685,18 +8885,33 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       aria-label={`Open actions for ${activeRoom.hostName}`}
                       className="relative z-10 flex flex-col items-center cursor-pointer active:scale-95 transition-transform"
                     >
-                      <img
-                        src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                        alt={activeRoom.hostName}
-                        className={`w-24 h-24 rounded-full object-cover border-2 ${
-                          isHostSpeaking ? 'border-[#34D399]' : 'border-white/35'
-                        }`}
-                      />
-                      <span className="mt-2 px-3 py-0.5 rounded-full bg-black/45 text-[11px] font-bold text-[#F5D0FE]">
+                      <MicWaveAvatarRing
+                        voiceWaveId={effectiveRoomSetup?.voiceWaveId}
+                        speaking={isHostSpeaking}
+                        level={hostVoiceLevel}
+                      >
+                        <img
+                          src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                          alt={activeRoom.hostName}
+                          className="w-24 h-24 rounded-full object-cover border-2 border-white/60 shadow-2xl"
+                        />
+                      </MicWaveAvatarRing>
+                      <span className="mt-2.5 px-3 py-0.5 rounded-full bg-black/45 text-[11px] font-bold text-[#F5D0FE]">
                         {activeRoom.hostName}
                       </span>
                     </button>
                   </div>
+                )}
+
+                {isHost && (studioSettings.fillLight ?? 'off') !== 'off' && (
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 z-15 transition-opacity duration-200 ${
+                      studioSettings.fillLight === 'warm'
+                        ? 'shadow-[inset_0_0_85px_36px_rgba(253,224,71,0.5)] bg-amber-200/10'
+                        : 'shadow-[inset_0_0_85px_36px_rgba(255,255,255,0.55)] bg-white/10'
+                    }`}
+                  />
                 )}
 
                 {!usingMediaPipeline && studioSettings.effectId === 'hearts' && (
@@ -8745,17 +8960,24 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             )}
 
             {activeRoom.roomType === 'voice' && (
-              <div className={`absolute inset-x-0 top-0 h-[var(--hiraya-stage-h)] z-0 overflow-hidden ${studioSettings.backdropGradient}`}>
-                {activeRoom.coverUrl && (
+              <div
+                className={`absolute inset-x-0 top-0 h-[var(--hiraya-stage-h)] z-0 overflow-hidden ${
+                  effectiveRoomSetup?.backdropGradient || studioSettings.backdropGradient
+                }`}
+              >
+                {syncedBackdropImageUrl && (
                   <img
-                    src={activeRoom.coverUrl}
-                    alt="Voice Room Backdrop"
-                    className="absolute inset-0 w-full h-full object-cover opacity-70"
+                    src={syncedBackdropImageUrl}
+                    alt=""
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-95"
                   />
                 )}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#1A083E]/22 via-[#160738]/26 to-[#11052B]/38"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/65"
                 />
                 {(studioSettings.effectConfig?.enabled ||
                   studioSettings.stickerConfig?.enabled) && (
@@ -8814,16 +9036,38 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               activeRoom.roomType === 'camera') && (
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-x-0 top-0 h-[var(--hiraya-stage-h)] z-0 overflow-hidden ${studioSettings.backdropGradient}`}
+                className={`pointer-events-none absolute inset-x-0 top-0 h-[var(--hiraya-stage-h)] z-0 overflow-hidden ${
+                  effectiveRoomSetup?.backdropGradient || studioSettings.backdropGradient
+                }`}
               >
-                {activeRoom.coverUrl && (
+                {(activeRoom.roomType === 'game_live'
+                  ? hasCustomBackdropImage
+                  : Boolean(syncedBackdropImageUrl)) && (
                   <img
-                    src={activeRoom.coverUrl}
+                    src={
+                      activeRoom.roomType === 'game_live'
+                        ? activeRoom.coverUrl
+                        : syncedBackdropImageUrl
+                    }
                     alt=""
-                    className="w-full h-full object-cover opacity-70"
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    className="w-full h-full object-cover opacity-95"
                   />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-b from-[#1A083E]/22 via-[#160738]/26 to-[#11052B]/38" />
+                <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/65" />
+                {isHost &&
+                  activeRoom.roomType !== 'game_live' &&
+                  (studioSettings.fillLight ?? 'off') !== 'off' && (
+                    <div
+                      className={`pointer-events-none absolute inset-0 z-10 transition-opacity duration-200 ${
+                        studioSettings.fillLight === 'warm'
+                          ? 'shadow-[inset_0_0_85px_36px_rgba(253,224,71,0.5)] bg-amber-200/10'
+                          : 'shadow-[inset_0_0_85px_36px_rgba(255,255,255,0.55)] bg-white/10'
+                      }`}
+                    />
+                  )}
               </div>
             )}
 
@@ -9051,7 +9295,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     localFilterCss={
                       usingMediaPipeline ? undefined : studioSettings.filterCss
                     }
-                    backdropGradient={studioSettings.backdropGradient}
+                    backdropGradient={effectiveRoomSetup?.backdropGradient}
+                    layoutVariant={effectiveRoomSetup?.multiGuestLayout}
+                    micDecorId={effectiveRoomSetup?.micDecorId}
+                    voiceWaveId={effectiveRoomSetup?.voiceWaveId}
+                    mirrorLocalCamera={studioSettings.mirrorCamera ?? true}
                     videoTracksByUid={videoTracksByUid}
                     speakingLevels={speakingLevels}
                     beansByUid={roomBeansByUid}
@@ -9080,21 +9328,23 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 <div className="relative w-full h-full">
                   {activeYouTubeVideo && (
                     <div className="mx-2.5 mt-1 relative aspect-video rounded-md overflow-hidden bg-black ring-1 ring-inset ring-[#C084FC]/80 shadow-[0_10px_28px_rgba(0,0,0,0.65)] z-20">
-                      <YouTubeCleanPlayer
-                        key={activeYouTubeVideo.videoId}
-                        videoId={activeYouTubeVideo.videoId}
-                        title={activeYouTubeVideo.title}
-                        canControl={canControlYouTube}
-                        canPlaybackControl={isHost}
-                        syncedIsPlaying={activeYouTubeVideo.isPlaying}
-                        syncedPositionSec={activeYouTubeVideo.positionSec}
-                        syncedUpdatedAtMs={activeYouTubeVideo.updatedAtMs}
-                        syncedStartedAtMs={activeYouTubeVideo.startedAtMs}
-                        onHostPlaybackChange={handleHostYouTubePlaybackSync}
-                        onPlaybackProgress={handleYouTubePlaybackProgress}
-                        onOpenSearch={handleOpenYouTubeSearch}
-                        onClose={handleCloseYouTubeSync}
-                      />
+                      <Suspense fallback={null}>
+                        <YouTubeCleanPlayer
+                          key={activeYouTubeVideo.videoId}
+                          videoId={activeYouTubeVideo.videoId}
+                          title={activeYouTubeVideo.title}
+                          canControl={canControlYouTube}
+                          canPlaybackControl={isHost}
+                          syncedIsPlaying={activeYouTubeVideo.isPlaying}
+                          syncedPositionSec={activeYouTubeVideo.positionSec}
+                          syncedUpdatedAtMs={activeYouTubeVideo.updatedAtMs}
+                          syncedStartedAtMs={activeYouTubeVideo.startedAtMs}
+                          onHostPlaybackChange={handleHostYouTubePlaybackSync}
+                          onPlaybackProgress={handleYouTubePlaybackProgress}
+                          onOpenSearch={handleOpenYouTubeSearch}
+                          onClose={handleCloseYouTubeSync}
+                        />
+                      </Suspense>
                     </div>
                   )}
                   {activeRoom.maxSeats > 0 && (
@@ -9137,6 +9387,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             isLocked={lockedSeatsSet.has(idx)}
                             canToggleLock={isHost}
                             micFrameId={seat ? micFrameByUid[seat.uid] : undefined}
+                            micDecorId={effectiveRoomSetup?.micDecorId}
+                            voiceWaveId={effectiveRoomSetup?.voiceWaveId}
                             variant="mini"
                             onTakeSeat={handleTakeSeat}
                             onKickSeat={handleKickSeat}
@@ -9158,21 +9410,23 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 >
                   {activeYouTubeVideo && (
                     <div className="w-full shrink-0 mb-2 relative aspect-video rounded-md overflow-hidden bg-black ring-1 ring-inset ring-[#C084FC]/80 shadow-[0_8px_24px_rgba(0,0,0,0.65)]">
-                      <YouTubeCleanPlayer
-                        key={activeYouTubeVideo.videoId}
-                        videoId={activeYouTubeVideo.videoId}
-                        title={activeYouTubeVideo.title}
-                        canControl={canControlYouTube}
-                        canPlaybackControl={isHost}
-                        syncedIsPlaying={activeYouTubeVideo.isPlaying}
-                        syncedPositionSec={activeYouTubeVideo.positionSec}
-                        syncedUpdatedAtMs={activeYouTubeVideo.updatedAtMs}
-                        syncedStartedAtMs={activeYouTubeVideo.startedAtMs}
-                        onHostPlaybackChange={handleHostYouTubePlaybackSync}
-                        onPlaybackProgress={handleYouTubePlaybackProgress}
-                        onOpenSearch={handleOpenYouTubeSearch}
-                        onClose={handleCloseYouTubeSync}
-                      />
+                      <Suspense fallback={null}>
+                        <YouTubeCleanPlayer
+                          key={activeYouTubeVideo.videoId}
+                          videoId={activeYouTubeVideo.videoId}
+                          title={activeYouTubeVideo.title}
+                          canControl={canControlYouTube}
+                          canPlaybackControl={isHost}
+                          syncedIsPlaying={activeYouTubeVideo.isPlaying}
+                          syncedPositionSec={activeYouTubeVideo.positionSec}
+                          syncedUpdatedAtMs={activeYouTubeVideo.updatedAtMs}
+                          syncedStartedAtMs={activeYouTubeVideo.startedAtMs}
+                          onHostPlaybackChange={handleHostYouTubePlaybackSync}
+                          onPlaybackProgress={handleYouTubePlaybackProgress}
+                          onOpenSearch={handleOpenYouTubeSearch}
+                          onClose={handleCloseYouTubeSync}
+                        />
+                      </Suspense>
                     </div>
                   )}
                   <div className="relative flex flex-col items-center justify-center shrink-0 mb-2">
@@ -9180,33 +9434,35 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       count={roomBeansByUid[activeRoom.hostUid] ?? 0}
                       className="mb-1 relative z-20"
                     />
-                    <button
-                      type="button"
-                      data-stage-uid={activeRoom.hostUid}
-                      onClick={() => handleOpenUserActionSheet(activeRoom.hostUid)}
-                      aria-label={`Open actions for ${activeRoom.hostName}`}
-                      className={`relative p-0.5 rounded-full transition-colors duration-75 cursor-pointer touch-manipulation ${
-                        isHostSpeaking
-                          ? 'ring-2 ring-[#34D399]'
-                          : 'ring-1 ring-white/35'
-                      }`}
+                    <MicWaveAvatarRing
+                      voiceWaveId={effectiveRoomSetup?.voiceWaveId}
+                      speaking={isHostSpeaking}
+                      level={hostVoiceLevel}
                     >
-                      <div className="relative rounded-full overflow-hidden">
-                        <img
-                          src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                          alt={activeRoom.hostName}
-                          className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover bg-[#12042B]"
-                        />
-                        {(networkStatusByUid[activeRoom.hostUid] === 'weak' ||
-                          networkStatusByUid[activeRoom.hostUid] === 'connecting' ||
-                          activeRoom.hostNetworkStatus === 'connecting' ||
-                          activeRoom.hostNetworkStatus === 'weak') && (
-                          <div className="absolute inset-0 bg-black/65 flex items-center justify-center">
-                            <Loader2 size={16} className="text-[#FBBF24] animate-spin" />
-                          </div>
-                        )}
-                      </div>
-                    </button>
+                      <button
+                        type="button"
+                        data-stage-uid={activeRoom.hostUid}
+                        onClick={() => handleOpenUserActionSheet(activeRoom.hostUid)}
+                        aria-label={`Open actions for ${activeRoom.hostName}`}
+                        className="relative p-0.5 rounded-full transition-colors duration-75 cursor-pointer touch-manipulation ring-1 ring-white/45"
+                      >
+                        <div className="relative rounded-full overflow-hidden">
+                          <img
+                            src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                            alt={activeRoom.hostName}
+                            className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover bg-[#12042B]"
+                          />
+                          {(networkStatusByUid[activeRoom.hostUid] === 'weak' ||
+                            networkStatusByUid[activeRoom.hostUid] === 'connecting' ||
+                            activeRoom.hostNetworkStatus === 'connecting' ||
+                            activeRoom.hostNetworkStatus === 'weak') && (
+                            <div className="absolute inset-0 bg-black/65 flex items-center justify-center">
+                              <Loader2 size={16} className="text-[#FBBF24] animate-spin" />
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    </MicWaveAvatarRing>
                     <span className="-mt-3 relative z-20 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] shadow-[0_0_14px_rgba(168,85,247,0.75)] text-[10px] font-extrabold text-white">
                       {isHostMicOn && <Mic size={10} className="text-[#34D399]" />}
                       <Crown size={10} className="text-[#F4D06F]" />
@@ -9221,51 +9477,149 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     </div>
                   </div>
 
-                  <div className="w-full grid grid-cols-4 gap-y-3 gap-x-2 px-1">
-                    {Array.from({ length: activeRoom.maxSeats }, (_, idx) => {
-                      const seat = seatByIndex.get(idx);
-                      const voiceLevel: VoiceLevel = seat
-                        ? speakingLevels[seat.uid] ?? 0
-                        : 0;
-                      const canKick =
-                        Boolean(seat) &&
-                        seat?.uid !== myAccount.uid &&
-                        isHost;
-                      return (
-                        <LiveSeatTile
-                          key={idx}
-                          seatIndex={idx}
-                          seat={seat}
-                          roomType={activeRoom.roomType}
-                          myUid={myAccount.uid}
-                          isLocalCameraOn={false}
-                          localFacingMode={cameraFacingMode}
-                          voiceLevel={voiceLevel}
-                          beansCount={seat ? roomBeansByUid[seat.uid] ?? 0 : 0}
-                          networkStatus={seat ? networkStatusByUid[seat.uid] : undefined}
-                          isRoomAdmin={Boolean(
-                            seat && activeRoom.adminIds?.includes(seat.uid)
-                          )}
-                          canKick={canKick}
-                          canTakeEmptySeat={
-                            isHost
-                              ? !lockedSeatsSet.has(idx)
-                              : !(myAccount.isMuted && !isAdmin)
-                          }
-                          isLocked={lockedSeatsSet.has(idx)}
-                          canToggleLock={isHost}
-                          micFrameId={seat ? micFrameByUid[seat.uid] : undefined}
-                          variant="voice_circle"
-                          onTakeSeat={
-                            isHost ? () => handleOpenInviteModal() : handleTakeSeat
-                          }
-                          onKickSeat={handleKickSeat}
-                          onToggleLock={handleToggleLockSeat}
-                          onTapUser={handleOpenUserActionSheet}
-                        />
-                      );
-                    })}
-                  </div>
+                  {effectiveRoomSetup?.audioLayout === 'audio_9_pyramid' &&
+                  activeRoom.maxSeats === 8 ? (
+                    <div className="w-full flex flex-col items-center gap-3 px-1">
+                      <div className="flex items-center justify-center gap-4">
+                        {[0, 1, 2].map((idx) => {
+                          const seat = seatByIndex.get(idx);
+                          const voiceLevel: VoiceLevel = seat
+                            ? speakingLevels[seat.uid] ?? 0
+                            : 0;
+                          const canKick =
+                            Boolean(seat) && seat?.uid !== myAccount.uid && isHost;
+                          return (
+                            <LiveSeatTile
+                              key={idx}
+                              seatIndex={idx}
+                              seat={seat}
+                              roomType={activeRoom.roomType}
+                              myUid={myAccount.uid}
+                              isLocalCameraOn={false}
+                              localFacingMode={cameraFacingMode}
+                              voiceLevel={voiceLevel}
+                              beansCount={seat ? roomBeansByUid[seat.uid] ?? 0 : 0}
+                              networkStatus={seat ? networkStatusByUid[seat.uid] : undefined}
+                              isRoomAdmin={Boolean(
+                                seat && activeRoom.adminIds?.includes(seat.uid)
+                              )}
+                              canKick={canKick}
+                              canTakeEmptySeat={
+                                isHost
+                                  ? !lockedSeatsSet.has(idx)
+                                  : !(myAccount.isMuted && !isAdmin)
+                              }
+                              isLocked={lockedSeatsSet.has(idx)}
+                              canToggleLock={isHost}
+                              micFrameId={seat ? micFrameByUid[seat.uid] : undefined}
+                              micDecorId={effectiveRoomSetup.micDecorId}
+                              voiceWaveId={effectiveRoomSetup.voiceWaveId}
+                              variant="voice_circle"
+                              onTakeSeat={
+                                isHost ? () => handleOpenInviteModal() : handleTakeSeat
+                              }
+                              onKickSeat={handleKickSeat}
+                              onToggleLock={handleToggleLockSeat}
+                              onTapUser={handleOpenUserActionSheet}
+                            />
+                          );
+                        })}
+                      </div>
+                      <div className="w-full grid grid-cols-5 gap-1.5">
+                        {[3, 4, 5, 6, 7].map((idx) => {
+                          const seat = seatByIndex.get(idx);
+                          const voiceLevel: VoiceLevel = seat
+                            ? speakingLevels[seat.uid] ?? 0
+                            : 0;
+                          const canKick =
+                            Boolean(seat) && seat?.uid !== myAccount.uid && isHost;
+                          return (
+                            <LiveSeatTile
+                              key={idx}
+                              seatIndex={idx}
+                              seat={seat}
+                              roomType={activeRoom.roomType}
+                              myUid={myAccount.uid}
+                              isLocalCameraOn={false}
+                              localFacingMode={cameraFacingMode}
+                              voiceLevel={voiceLevel}
+                              beansCount={seat ? roomBeansByUid[seat.uid] ?? 0 : 0}
+                              networkStatus={seat ? networkStatusByUid[seat.uid] : undefined}
+                              isRoomAdmin={Boolean(
+                                seat && activeRoom.adminIds?.includes(seat.uid)
+                              )}
+                              canKick={canKick}
+                              canTakeEmptySeat={
+                                isHost
+                                  ? !lockedSeatsSet.has(idx)
+                                  : !(myAccount.isMuted && !isAdmin)
+                              }
+                              isLocked={lockedSeatsSet.has(idx)}
+                              canToggleLock={isHost}
+                              micFrameId={seat ? micFrameByUid[seat.uid] : undefined}
+                              micDecorId={effectiveRoomSetup.micDecorId}
+                              voiceWaveId={effectiveRoomSetup.voiceWaveId}
+                              variant="voice_circle"
+                              onTakeSeat={
+                                isHost ? () => handleOpenInviteModal() : handleTakeSeat
+                              }
+                              onKickSeat={handleKickSeat}
+                              onToggleLock={handleToggleLockSeat}
+                              onTapUser={handleOpenUserActionSheet}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="w-full grid grid-cols-4 gap-y-3 gap-x-2 px-1">
+                      {Array.from({ length: activeRoom.maxSeats }, (_, idx) => {
+                        const seat = seatByIndex.get(idx);
+                        const voiceLevel: VoiceLevel = seat
+                          ? speakingLevels[seat.uid] ?? 0
+                          : 0;
+                        const canKick =
+                          Boolean(seat) &&
+                          seat?.uid !== myAccount.uid &&
+                          isHost;
+                        return (
+                          <LiveSeatTile
+                            key={idx}
+                            seatIndex={idx}
+                            seat={seat}
+                            roomType={activeRoom.roomType}
+                            myUid={myAccount.uid}
+                            isLocalCameraOn={false}
+                            localFacingMode={cameraFacingMode}
+                            voiceLevel={voiceLevel}
+                            beansCount={seat ? roomBeansByUid[seat.uid] ?? 0 : 0}
+                            networkStatus={seat ? networkStatusByUid[seat.uid] : undefined}
+                            isRoomAdmin={Boolean(
+                              seat && activeRoom.adminIds?.includes(seat.uid)
+                            )}
+                            canKick={canKick}
+                            canTakeEmptySeat={
+                              isHost
+                                ? !lockedSeatsSet.has(idx)
+                                : !(myAccount.isMuted && !isAdmin)
+                            }
+                            isLocked={lockedSeatsSet.has(idx)}
+                            canToggleLock={isHost}
+                            micFrameId={seat ? micFrameByUid[seat.uid] : undefined}
+                            micDecorId={effectiveRoomSetup?.micDecorId}
+                            voiceWaveId={effectiveRoomSetup?.voiceWaveId}
+                            variant="voice_circle"
+                            onTakeSeat={
+                              isHost ? () => handleOpenInviteModal() : handleTakeSeat
+                            }
+                            onKickSeat={handleKickSeat}
+                            onToggleLock={handleToggleLockSeat}
+                            onTapUser={handleOpenUserActionSheet}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -9280,14 +9634,19 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         mirror={false}
                         fit="contain"
                       />
-                    ) : activeRoom.coverUrl ? (
+                    ) : hasCustomBackdropImage ? (
                       <img
                         src={activeRoom.coverUrl}
                         alt={activeRoom.title}
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full bg-[radial-gradient(circle_at_55%_40%,rgba(56,189,248,0.25),transparent_60%),radial-gradient(circle_at_30%_75%,rgba(168,85,247,0.38),transparent_62%),linear-gradient(155deg,#0B102E_0%,#140836_55%,#09031C_100%)] flex flex-col items-center justify-center p-4 text-center">
+                      <div
+                        className={`w-full h-full ${
+                          effectiveRoomSetup?.backdropGradient ||
+                          'bg-[radial-gradient(circle_at_55%_40%,rgba(56,189,248,0.25),transparent_60%),radial-gradient(circle_at_30%_75%,rgba(168,85,247,0.38),transparent_62%),linear-gradient(155deg,#0B102E_0%,#140836_55%,#09031C_100%)]'
+                        } flex flex-col items-center justify-center p-4 text-center`}
+                      >
                         <div className="w-12 h-12 rounded-2xl bg-[#1C1042]/90 border border-[#C084FC]/45 flex items-center justify-center mb-2">
                           <Monitor size={22} className="text-[#E879F9]" />
                         </div>
@@ -9307,16 +9666,22 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       </div>
                     )}
 
-                    {/* Top-Left LIVE + Eye Count Badge inside Game Frame */}
-                    <div className="absolute top-2 left-2 z-20 inline-flex items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E11D48] text-[9.5px] font-extrabold text-white shadow">
+                    {/* Top-Left LIVE + Eye Count + Game Title Badge inside Game Frame */}
+                    <div className="absolute top-2 left-2 z-20 inline-flex items-center gap-1.5 max-w-[56%]">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E11D48] text-[9.5px] font-extrabold text-white shadow shrink-0">
                         <span className="w-1.5 h-1.5 rounded-full bg-white" />
                         LIVE
                       </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/60 text-[10px] font-bold text-white tabular-nums">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/60 text-[10px] font-bold text-white tabular-nums shrink-0">
                         <Eye size={10} />
                         {formatCompactCount(participantCount)}
                       </span>
+                      {effectiveRoomSetup?.selectedGame && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1D0B44]/80 border border-[#C084FC]/45 text-[9.5px] font-bold text-[#E9D5FF] truncate">
+                          <Gamepad2 size={10} className="text-[#67E8F9] shrink-0" />
+                          <span className="truncate">{effectiveRoomSetup.selectedGame}</span>
+                        </span>
+                      )}
                     </div>
 
                     {/* Squad Guest Pills (Top-Right inside Game Frame) */}
@@ -9427,7 +9792,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       }}
                       aria-label={`Open actions for ${activeRoom.hostName}`}
                       className={`absolute bottom-2 left-2 z-20 w-24 h-20 sm:w-28 sm:h-24 rounded-xl overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.88)] bg-[#14072C] cursor-pointer border ${
-                        isHostSpeaking
+                        hostVideoTrack && isHostSpeaking
                           ? 'border-[#34D399] ring-1 ring-[#34D399]/70'
                           : 'border-white/20'
                       }`}
@@ -9436,7 +9801,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         <LiveSeatVideo
                           track={hostVideoTrack}
                           isLocal={isHost}
-                          mirror={isHost && cameraFacingMode === 'user'}
+                          mirror={
+                            isHost &&
+                            (studioSettings.mirrorCamera ?? true) &&
+                            cameraFacingMode === 'user'
+                          }
                           filterCss={
                             isHost && !usingMediaPipeline
                               ? studioSettings.filterCss
@@ -9455,15 +9824,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             aria-hidden="true"
                             className="pointer-events-none absolute inset-0 bg-[#0D0322]/45"
                           />
-                          <img
-                            src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
-                            alt={activeRoom.hostName}
-                            className={`relative z-10 w-12 h-12 rounded-full object-cover ${
-                              isHostSpeaking
-                                ? 'ring-2 ring-[#34D399]'
-                                : 'ring-1 ring-white/30'
-                            }`}
-                          />
+                          <MicWaveAvatarRing
+                            voiceWaveId={effectiveRoomSetup?.voiceWaveId}
+                            speaking={isHostSpeaking}
+                            level={hostVoiceLevel}
+                            compact
+                          >
+                            <img
+                              src={activeRoom.hostAvatar || '/hiraya-emblem.svg'}
+                              alt={activeRoom.hostName}
+                              className="relative z-10 w-12 h-12 rounded-full object-cover ring-1 ring-white/30"
+                            />
+                          </MicWaveAvatarRing>
                         </div>
                       )}
                       {(networkStatusByUid[activeRoom.hostUid] === 'weak' ||
@@ -9501,14 +9873,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             </div>
 
             {/* 4. EXPANDABLE ACTION DRAWERS */}
-            <LivePkBattleModal
-              open={pkModalOpen && isHost}
-              activeRoom={activeRoom}
-              rooms={rooms}
-              pkBusy={pkBusy}
-              onClose={() => setPkModalOpen(false)}
-              onChallengePk={handleChallengePk}
-            />
+            {pkModalOpen && isHost && (
+              <Suspense fallback={null}>
+                <LivePkBattleModal
+                  open={pkModalOpen && isHost}
+                  activeRoom={activeRoom}
+                  rooms={rooms}
+                  pkBusy={pkBusy}
+                  onClose={() => setPkModalOpen(false)}
+                  onChallengePk={handleChallengePk}
+                />
+              </Suspense>
+            )}
 
             {inviteModalOpen && isHost && (
               <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-3.5 space-y-2.5 max-h-[42vh] overflow-y-auto shadow-[0_-10px_30px_rgba(30,16,60,0.2)]">
@@ -10194,169 +10570,185 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             </div>
 
             {/* 6. ACTUAL LIVE SHEETS & DIALOGS */}
-            <ThreeLineMenuSheet
-              open={threeLineMenuOpen}
-              initialTab={threeLineMenuTab}
-              room={activeRoom}
-              myAccount={myAccount}
-              isHost={isHost}
-              isSeatedGuest={Boolean(mySeat)}
-              isMutedAccount={Boolean(myAccount.isMuted && !isAdmin)}
-              isCameraCapable={isCameraCapableRoom(activeRoom.roomType)}
-              isMicEnabled={isMicEnabled}
-              isCameraEnabled={isCameraEnabled}
-              flippingCamera={flippingCamera}
-              isSpeakerMuted={isSpeakerMuted}
-              audioPlaybackBlocked={audioPlaybackBlocked}
-              seats={seats}
-              seatRequests={seatRequests}
-              viewers={roomViewers}
-              members={members}
-              togglingAdminUid={togglingAdminUid}
-              lockedSeatsSet={lockedSeatsSet}
-              updatingSeatCount={updatingSeatCount}
-              updatingLock={updatingLock}
-              viewerCount={effectiveViewerCount}
-              heartCount={displayedHeartCount}
-              studioSettings={studioSettings}
-              beforeAfterMode={beforeAfterMode}
-              activeMusicId={activeMusicId}
-              uploadingCustomBg={uploadingCustomBg}
-              onClose={() => {
-                setThreeLineMenuOpen(false);
-                setThreeLineMenuTab('hub');
-              }}
-              onToggleMic={handleToggleMic}
-              onToggleCamera={handleToggleCamera}
-              onFlipCamera={handleFlipCamera}
-              onToggleSpeaker={() => setIsSpeakerMuted((m) => !m)}
-              onEnableAudioPlayback={handleEnableAudioPlayback}
-              onShareRoom={() => void handleShareRoom()}
-              onChangeStudioSettings={setStudioSettings}
-              onChangeBeforeAfterMode={setBeforeAfterMode}
-              onUploadCustomBackground={handleUploadCustomBackground}
-              onRemoveCustomBackground={handleRemoveCustomBackground}
-              onAdjustMaxSeats={handleAdjustSeatCount}
-              onApproveSeatRequest={handleApproveSeatRequest}
-              onKickSeat={handleKickSeat}
-              onToggleLockSeat={handleToggleLockSeat}
-              onTakeEmptySeat={handleTakeSeat}
-              onRequestPrivateSeat={() =>
-                openJoinPromptForRoom(activeRoom, 'private_request')
-              }
-              onToggleRoomAdmin={handleToggleRoomAdmin}
-              onUpdateRoomDetails={handleUpdateRoomDetails}
-              onToggleAmbientTrack={handleToggleAmbientTrack}
-              onOpenInviteModal={handleOpenInviteModal}
-              onOpenPkModal={handleOpenPkModalSheet}
-              onMinimize={onMinimize}
-              liveTimer={liveTimerDisplay}
-              onStartTimer={handleStartLiveTimer}
-              onPauseResumeTimer={handlePauseResumeLiveTimer}
-              onClearTimer={handleClearLiveTimer}
-              phoneMusic={phoneMusic}
-              onPickPhoneMusicFiles={handlePickPhoneMusicFiles}
-              onPlayPhoneMusicTrack={handlePlayPhoneMusicTrack}
-              onTogglePhoneMusicPlayPause={handleTogglePhoneMusicPlayPause}
-              onNextPhoneMusicTrack={handleNextPhoneMusicTrack}
-              onPrevPhoneMusicTrack={handlePrevPhoneMusicTrack}
-              onSeekPhoneMusic={handleSeekPhoneMusic}
-              onChangePhoneMusicVolume={handleChangePhoneMusicVolume}
-              onTogglePhoneMusicLoop={handleTogglePhoneMusicLoop}
-              onRemovePhoneMusicTrack={handleRemovePhoneMusicTrack}
-              onStopPhoneMusic={handleStopPhoneMusic}
-              onTogglePhoneMusicMonitor={handleTogglePhoneMusicMonitorMuted}
-              canControlYouTube={canControlYouTube}
-              activeYouTubeVideo={activeYouTubeVideo}
-              onSelectYouTubeVideo={handleSelectYouTubeVideo}
-              onStopYouTubeVideo={handleStopYouTubeVideo}
-              onOpenSelfControl={handleOpenSelfControlSheet}
-            />
+            {threeLineMenuOpen && (
+              <Suspense fallback={null}>
+                <ThreeLineMenuSheet
+                  open={threeLineMenuOpen}
+                  initialTab={threeLineMenuTab}
+                  room={activeRoom}
+                  myAccount={myAccount}
+                  isHost={isHost}
+                  isSeatedGuest={Boolean(mySeat)}
+                  isMutedAccount={Boolean(myAccount.isMuted && !isAdmin)}
+                  isCameraCapable={isCameraCapableRoom(activeRoom.roomType)}
+                  isMicEnabled={isMicEnabled}
+                  isCameraEnabled={isCameraEnabled}
+                  flippingCamera={flippingCamera}
+                  isSpeakerMuted={isSpeakerMuted}
+                  audioPlaybackBlocked={audioPlaybackBlocked}
+                  seats={seats}
+                  seatRequests={seatRequests}
+                  viewers={roomViewers}
+                  members={members}
+                  togglingAdminUid={togglingAdminUid}
+                  lockedSeatsSet={lockedSeatsSet}
+                  updatingSeatCount={updatingSeatCount}
+                  updatingLock={updatingLock}
+                  viewerCount={effectiveViewerCount}
+                  heartCount={displayedHeartCount}
+                  studioSettings={studioSettings}
+                  beforeAfterMode={beforeAfterMode}
+                  activeMusicId={activeMusicId}
+                  uploadingCustomBg={uploadingCustomBg}
+                  onClose={() => {
+                    setThreeLineMenuOpen(false);
+                    setThreeLineMenuTab('hub');
+                  }}
+                  onToggleMic={handleToggleMic}
+                  onToggleCamera={handleToggleCamera}
+                  onFlipCamera={handleFlipCamera}
+                  onToggleSpeaker={() => setIsSpeakerMuted((m) => !m)}
+                  onEnableAudioPlayback={handleEnableAudioPlayback}
+                  onShareRoom={() => void handleShareRoom()}
+                  onChangeStudioSettings={handleUpdateLiveStudioSettings}
+                  onChangeBeforeAfterMode={setBeforeAfterMode}
+                  onUploadCustomBackground={handleUploadCustomBackground}
+                  onRemoveCustomBackground={handleRemoveCustomBackground}
+                  onAdjustMaxSeats={handleAdjustSeatCount}
+                  onApproveSeatRequest={handleApproveSeatRequest}
+                  onKickSeat={handleKickSeat}
+                  onToggleLockSeat={handleToggleLockSeat}
+                  onTakeEmptySeat={handleTakeSeat}
+                  onRequestPrivateSeat={() =>
+                    openJoinPromptForRoom(activeRoom, 'private_request')
+                  }
+                  onToggleRoomAdmin={handleToggleRoomAdmin}
+                  onUpdateRoomDetails={handleUpdateRoomDetails}
+                  onToggleAmbientTrack={handleToggleAmbientTrack}
+                  onOpenInviteModal={handleOpenInviteModal}
+                  onOpenPkModal={handleOpenPkModalSheet}
+                  onMinimize={onMinimize}
+                  liveTimer={liveTimerDisplay}
+                  onStartTimer={handleStartLiveTimer}
+                  onPauseResumeTimer={handlePauseResumeLiveTimer}
+                  onClearTimer={handleClearLiveTimer}
+                  phoneMusic={phoneMusic}
+                  onPickPhoneMusicFiles={handlePickPhoneMusicFiles}
+                  onPlayPhoneMusicTrack={handlePlayPhoneMusicTrack}
+                  onTogglePhoneMusicPlayPause={handleTogglePhoneMusicPlayPause}
+                  onNextPhoneMusicTrack={handleNextPhoneMusicTrack}
+                  onPrevPhoneMusicTrack={handlePrevPhoneMusicTrack}
+                  onSeekPhoneMusic={handleSeekPhoneMusic}
+                  onChangePhoneMusicVolume={handleChangePhoneMusicVolume}
+                  onTogglePhoneMusicLoop={handleTogglePhoneMusicLoop}
+                  onRemovePhoneMusicTrack={handleRemovePhoneMusicTrack}
+                  onStopPhoneMusic={handleStopPhoneMusic}
+                  onTogglePhoneMusicMonitor={handleTogglePhoneMusicMonitorMuted}
+                  canControlYouTube={canControlYouTube}
+                  activeYouTubeVideo={activeYouTubeVideo}
+                  onSelectYouTubeVideo={handleSelectYouTubeVideo}
+                  onStopYouTubeVideo={handleStopYouTubeVideo}
+                  onOpenSelfControl={handleOpenSelfControlSheet}
+                />
+              </Suspense>
+            )}
 
-            <ViewerListAndProfileModal
-              open={viewerModalOpen}
-              initialProfileUid={viewerProfileUid}
-              room={activeRoom}
-              myAccount={myAccount}
-              viewers={roomViewers}
-              viewersLoading={viewersLoading}
-              viewersError={viewersError}
-              seats={seats}
-              members={members}
-              follows={follows}
-              giftTransactions={giftTransactions}
-              livekitViewerUids={livekitViewerUids}
-              onClose={() => {
-                setViewerModalOpen(false);
-                setViewerProfileUid(null);
-              }}
-              onStartDirectMessage={onStartDirectMessage}
-              onOpenGiftToUser={(uid) => {
-                setGiftReceiverUid(uid);
-                closeLiveOverlays('gift');
-                setGiftDrawerOpen(true);
-              }}
-              onFollowNotification={(name, nowFollowing) =>
-                setPermissionError(
-                  nowFollowing ? `Following ${name}!` : `Unfollowed ${name}.`
-                )
-              }
-              onOpenInviteModal={() => {
-                setViewerModalOpen(false);
-                handleOpenInviteModal();
-              }}
-              onKickSeat={handleKickSeat}
-              onAdjustMaxSeats={handleAdjustSeatCount}
-              onUpdateRoomDetails={handleUpdateRoomDetails}
-            />
+            {viewerModalOpen && (
+              <Suspense fallback={null}>
+                <ViewerListAndProfileModal
+                  open={viewerModalOpen}
+                  initialProfileUid={viewerProfileUid}
+                  room={activeRoom}
+                  myAccount={myAccount}
+                  viewers={roomViewers}
+                  viewersLoading={viewersLoading}
+                  viewersError={viewersError}
+                  seats={seats}
+                  members={members}
+                  follows={follows}
+                  giftTransactions={giftTransactions}
+                  livekitViewerUids={livekitViewerUids}
+                  onClose={() => {
+                    setViewerModalOpen(false);
+                    setViewerProfileUid(null);
+                  }}
+                  onStartDirectMessage={onStartDirectMessage}
+                  onOpenGiftToUser={(uid) => {
+                    setGiftReceiverUid(uid);
+                    closeLiveOverlays('gift');
+                    setGiftDrawerOpen(true);
+                  }}
+                  onFollowNotification={(name, nowFollowing) =>
+                    setPermissionError(
+                      nowFollowing ? `Following ${name}!` : `Unfollowed ${name}.`
+                    )
+                  }
+                  onOpenInviteModal={() => {
+                    setViewerModalOpen(false);
+                    handleOpenInviteModal();
+                  }}
+                  onKickSeat={handleKickSeat}
+                  onAdjustMaxSeats={handleAdjustSeatCount}
+                  onUpdateRoomDetails={handleUpdateRoomDetails}
+                />
+              </Suspense>
+            )}
 
-            <LiveRankingSheet
-              open={rankingSheetOpen}
-              activeRoom={activeRoom}
-              rooms={rooms}
-              members={members}
-              giftTransactions={giftTransactions}
-              myAccount={myAccount}
-              onClose={() => setRankingSheetOpen(false)}
-              onOpenGiftToHost={() => {
-                setRankingSheetOpen(false);
-                setGiftReceiverUid(activeRoom.hostUid);
-                closeLiveOverlays('gift');
-                setGiftDrawerOpen(true);
-              }}
-              onTapUserProfile={(uid) => {
-                setRankingSheetOpen(false);
-                handleTapUserProfile(uid);
-              }}
-            />
+            {rankingSheetOpen && (
+              <Suspense fallback={null}>
+                <LiveRankingSheet
+                  open={rankingSheetOpen}
+                  activeRoom={activeRoom}
+                  rooms={rooms}
+                  members={members}
+                  giftTransactions={giftTransactions}
+                  myAccount={myAccount}
+                  onClose={() => setRankingSheetOpen(false)}
+                  onOpenGiftToHost={() => {
+                    setRankingSheetOpen(false);
+                    setGiftReceiverUid(activeRoom.hostUid);
+                    closeLiveOverlays('gift');
+                    setGiftDrawerOpen(true);
+                  }}
+                  onTapUserProfile={(uid) => {
+                    setRankingSheetOpen(false);
+                    handleTapUserProfile(uid);
+                  }}
+                />
+              </Suspense>
+            )}
 
-            <LiveTasksShowdownSheet
-              open={tasksSheetOpen}
-              room={activeRoom}
-              rooms={rooms}
-              members={members}
-              seats={seats}
-              giftTransactions={giftTransactions}
-              heartCount={displayedHeartCount}
-              myAccount={myAccount}
-              isSeatedGuest={Boolean(mySeat)}
-              isHost={isHost}
-              onClose={() => setTasksSheetOpen(false)}
-              onOpenGiftDrawer={() => {
-                setTasksSheetOpen(false);
-                closeLiveOverlays('gift');
-                setGiftDrawerOpen(true);
-              }}
-              onSendHeartTap={handleSendHeartTap}
-              onJoinOpenSeat={() => {
-                setTasksSheetOpen(false);
-                handleQuickTakeSeat();
-              }}
-              onTapUserProfile={(uid) => {
-                setTasksSheetOpen(false);
-                handleTapUserProfile(uid);
-              }}
-            />
+            {tasksSheetOpen && (
+              <Suspense fallback={null}>
+                <LiveTasksShowdownSheet
+                  open={tasksSheetOpen}
+                  room={activeRoom}
+                  rooms={rooms}
+                  members={members}
+                  seats={seats}
+                  giftTransactions={giftTransactions}
+                  heartCount={displayedHeartCount}
+                  myAccount={myAccount}
+                  isSeatedGuest={Boolean(mySeat)}
+                  isHost={isHost}
+                  onClose={() => setTasksSheetOpen(false)}
+                  onOpenGiftDrawer={() => {
+                    setTasksSheetOpen(false);
+                    closeLiveOverlays('gift');
+                    setGiftDrawerOpen(true);
+                  }}
+                  onSendHeartTap={handleSendHeartTap}
+                  onJoinOpenSeat={() => {
+                    setTasksSheetOpen(false);
+                    handleQuickTakeSeat();
+                  }}
+                  onTapUserProfile={(uid) => {
+                    setTasksSheetOpen(false);
+                    handleTapUserProfile(uid);
+                  }}
+                />
+              </Suspense>
+            )}
 
             <LiveGuestActionSheet
               open={Boolean(guestActionTarget)}
@@ -10643,80 +11035,88 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             </div>
           </section>
         ) : (
-          <LiveSetupStudio
-            myAccount={myAccount}
-            wallet={wallet}
-            events={events}
-            members={members}
-            notifications={notifications}
-            isAdmin={isAdmin}
-            roomType={newRoomType}
-            onChangeRoomType={(nextType) => {
-              setNewRoomType(nextType);
-              if (nextType === 'multi_guest' || nextType === 'voice') {
-                setNewRoomMaxSeats((cur) =>
-                  (MULTI_GUEST_STEP_SEATS as readonly number[]).includes(cur)
-                    ? cur
-                    : MODE_META[nextType].defaultSeats
-                );
-              } else {
-                setNewRoomMaxSeats(MODE_META[nextType].defaultSeats);
-              }
-            }}
-            roomTitle={newRoomTitle}
-            onChangeRoomTitle={setNewRoomTitle}
-            roomCategory={newRoomCategory}
-            onChangeRoomCategory={setNewRoomCategory}
-            roomEventTitle={newRoomEventTitle}
-            onChangeRoomEventTitle={setNewRoomEventTitle}
-            roomCoverUrl={newRoomCoverUrl}
-            onChangeRoomCoverUrl={setNewRoomCoverUrl}
-            onUploadCoverFile={handleUploadCoverFile}
-            uploadingCover={uploadingCover}
-            maxSeats={newRoomMaxSeats}
-            maxAllowedSeats={MODE_META[newRoomType].maxAllowed}
-            onChangeMaxSeats={setNewRoomMaxSeats}
-            accessMode={liveAccessMode}
-            onChangeAccessMode={(mode) => {
-              setLiveAccessMode(mode);
-              setStudioSettings((prev) => ({ ...prev, accessMode: mode }));
-            }}
-            restricted={newRoomRestricted}
-            onChangeRestricted={setNewRoomRestricted}
-            previewVideoRef={previewVideoRef}
-            previewStream={previewStream}
-            previewCamOn={previewCamOn}
-            onTogglePreviewCam={() => setPreviewCamOn((v) => !v)}
-            previewFacingMode={previewFacingMode}
-            onFlipPreviewCamera={() =>
-              setPreviewFacingMode((m) => (m === 'user' ? 'environment' : 'user'))
+          <Suspense
+            fallback={
+              <section className="fixed inset-0 z-50 bg-[#0A031C] flex items-center justify-center">
+                <Loader2 size={24} className="animate-spin text-cyan-400" />
+              </section>
             }
-            previewMicLevel={0}
-            previewError={previewError}
-            onRetryPreview={() => setPreviewRetryNonce((n) => n + 1)}
-            gameScreenStream={gameScreenStream}
-            gameScreenError={gameScreenError}
-            canCaptureScreen={canCaptureScreen}
-            onRequestGameScreen={handleRequestGameScreen}
-            onStopGameScreen={stopGameScreenPreview}
-            invitedGuestUids={invitedGuestUids}
-            onAssignInvitedGuest={handleAssignInvitedGuest}
-            studioSettings={studioSettings}
-            onChangeStudioSettings={setStudioSettings}
-            creatingRoom={creatingRoom}
-            roomError={roomError}
-            onStartLive={handleCreateRoom}
-            onClose={() => {
-              if (onBackFromLiveSetup) {
-                onBackFromLiveSetup();
-              } else {
-                onMinimize();
+          >
+            <LiveSetupStudio
+              myAccount={myAccount}
+              wallet={wallet}
+              events={events}
+              members={members}
+              notifications={notifications}
+              isAdmin={isAdmin}
+              roomType={newRoomType}
+              onChangeRoomType={(nextType) => {
+                setNewRoomType(nextType);
+                if (nextType === 'multi_guest' || nextType === 'voice') {
+                  setNewRoomMaxSeats((cur) =>
+                    (MULTI_GUEST_STEP_SEATS as readonly number[]).includes(cur)
+                      ? cur
+                      : MODE_META[nextType].defaultSeats
+                  );
+                } else {
+                  setNewRoomMaxSeats(MODE_META[nextType].defaultSeats);
+                }
+              }}
+              roomTitle={newRoomTitle}
+              onChangeRoomTitle={setNewRoomTitle}
+              roomCategory={newRoomCategory}
+              onChangeRoomCategory={setNewRoomCategory}
+              roomEventTitle={newRoomEventTitle}
+              onChangeRoomEventTitle={setNewRoomEventTitle}
+              roomCoverUrl={newRoomCoverUrl}
+              onChangeRoomCoverUrl={setNewRoomCoverUrl}
+              onUploadCoverFile={handleUploadCoverFile}
+              uploadingCover={uploadingCover}
+              maxSeats={newRoomMaxSeats}
+              maxAllowedSeats={MODE_META[newRoomType].maxAllowed}
+              onChangeMaxSeats={setNewRoomMaxSeats}
+              accessMode={liveAccessMode}
+              onChangeAccessMode={(mode) => {
+                setLiveAccessMode(mode);
+                setStudioSettings((prev) => ({ ...prev, accessMode: mode }));
+              }}
+              restricted={newRoomRestricted}
+              onChangeRestricted={setNewRoomRestricted}
+              previewVideoRef={previewVideoRef}
+              previewStream={previewStream}
+              previewCamOn={previewCamOn}
+              onTogglePreviewCam={() => setPreviewCamOn((v) => !v)}
+              previewFacingMode={previewFacingMode}
+              onFlipPreviewCamera={() =>
+                setPreviewFacingMode((m) => (m === 'user' ? 'environment' : 'user'))
               }
-            }}
-            onNavigateWallet={onNavigateWallet}
-            onNavigateProfile={onNavigateProfile}
-            onNavigateNotification={onNavigateNotification}
-          />
+              previewMicLevel={0}
+              previewError={previewError}
+              onRetryPreview={() => setPreviewRetryNonce((n) => n + 1)}
+              gameScreenStream={gameScreenStream}
+              gameScreenError={gameScreenError}
+              canCaptureScreen={canCaptureScreen}
+              onRequestGameScreen={handleRequestGameScreen}
+              onStopGameScreen={stopGameScreenPreview}
+              invitedGuestUids={invitedGuestUids}
+              onAssignInvitedGuest={handleAssignInvitedGuest}
+              studioSettings={studioSettings}
+              onChangeStudioSettings={setStudioSettings}
+              creatingRoom={creatingRoom}
+              roomError={roomError}
+              onStartLive={handleCreateRoom}
+              onClose={() => {
+                if (onBackFromLiveSetup) {
+                  onBackFromLiveSetup();
+                } else {
+                  onMinimize();
+                }
+              }}
+              onNavigateWallet={onNavigateWallet}
+              onNavigateProfile={onNavigateProfile}
+              onNavigateNotification={onNavigateNotification}
+            />
+          </Suspense>
         )
       )}
     </>

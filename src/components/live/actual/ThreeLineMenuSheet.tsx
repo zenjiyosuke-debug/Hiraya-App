@@ -2425,9 +2425,13 @@ function ThreeLineMenuSheetContent({
                               : 'border-[#EDE9FE] bg-white hover:border-[#C084FC]'
                           }`}
                         >
-                          <div
-                            className="w-full h-11 rounded-xl mb-1.5 border border-black/10"
-                            style={{ background: b.previewSwatch }}
+                          <img
+                            src={b.thumbUrl}
+                            alt={b.label}
+                            referrerPolicy="no-referrer"
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-20 rounded-xl object-cover mb-1.5 border border-black/10"
                           />
                           <p className="text-[10.5px] font-bold text-[#1E103C] truncate">
                             {b.label}

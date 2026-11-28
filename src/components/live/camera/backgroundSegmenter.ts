@@ -1,4 +1,4 @@
-import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
+import type { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
 
 export type SegmenterStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -21,6 +21,7 @@ function isBenignTfliteLog(args: unknown[]): boolean {
 }
 
 async function createSegmenterWithDelegate(
+  ImageSegmenterCtor: typeof ImageSegmenter,
   vision: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>,
   delegate: 'GPU' | 'CPU'
 ): Promise<ImageSegmenter> {
@@ -43,7 +44,7 @@ async function createSegmenterWithDelegate(
   };
 
   try {
-    return await ImageSegmenter.createFromOptions(vision, {
+    return await ImageSegmenterCtor.createFromOptions(vision, {
       baseOptions: {
         modelAssetPath: '/mediapipe/models/selfie_segmenter.tflite',
         delegate,
@@ -70,13 +71,23 @@ export async function acquireBackgroundSegmenter(): Promise<{
   if (!sharedSegmenterPromise) {
     sharedSegmenterPromise = (async () => {
       try {
-        const vision = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
+        const { FilesetResolver: FilesetResolverCtor, ImageSegmenter: ImageSegmenterCtor } =
+          await import('@mediapipe/tasks-vision');
+        const vision = await FilesetResolverCtor.forVisionTasks('/mediapipe/wasm');
         try {
-          const gpu = await createSegmenterWithDelegate(vision, 'GPU');
+          const gpu = await createSegmenterWithDelegate(
+            ImageSegmenterCtor,
+            vision,
+            'GPU'
+          );
           sharedSegmenterInstance = gpu;
           return gpu;
         } catch {
-          const cpu = await createSegmenterWithDelegate(vision, 'CPU');
+          const cpu = await createSegmenterWithDelegate(
+            ImageSegmenterCtor,
+            vision,
+            'CPU'
+          );
           sharedSegmenterInstance = cpu;
           return cpu;
         }

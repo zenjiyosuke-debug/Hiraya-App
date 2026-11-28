@@ -1227,6 +1227,145 @@
   will-change: transform, opacity;
 }
 
+@keyframes hiraya-wave-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.88;
+  }
+  75% {
+    transform: scale(1.36);
+    opacity: 0.16;
+  }
+  100% {
+    transform: scale(1.44);
+    opacity: 0;
+  }
+}
+
+@keyframes hiraya-wave-ripple-outer {
+  0% {
+    transform: scale(1.04);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.56);
+    opacity: 0;
+  }
+}
+
+@keyframes hiraya-wave-beat {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.13);
+    opacity: 1;
+  }
+}
+
+@keyframes hiraya-wave-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hiraya-wave-ripple-1 {
+  animation: hiraya-wave-ripple 1.25s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.hiraya-wave-ripple-2 {
+  animation: hiraya-wave-ripple-outer 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.42s infinite;
+}
+
+.hiraya-wave-beat {
+  animation: hiraya-wave-beat 0.9s ease-in-out infinite;
+}
+
+.hiraya-wave-beat-preview {
+  animation: hiraya-wave-beat 2.2s ease-in-out infinite;
+}
+
+.hiraya-wave-orbit {
+  animation: hiraya-wave-orbit 4.2s linear infinite;
+}
+
+.hiraya-wave-orbit-fast {
+  animation: hiraya-wave-orbit 2.1s linear infinite;
+}
+
+@keyframes hiraya-spectrum-bar-a {
+  0%,
+  100% {
+    transform: scaleY(0.38);
+    opacity: 0.68;
+  }
+  40% {
+    transform: scaleY(1.15);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleY(0.62);
+    opacity: 0.85;
+  }
+}
+
+@keyframes hiraya-spectrum-bar-b {
+  0%,
+  100% {
+    transform: scaleY(0.92);
+    opacity: 0.92;
+  }
+  45% {
+    transform: scaleY(0.34);
+    opacity: 0.6;
+  }
+  75% {
+    transform: scaleY(1.2);
+    opacity: 1;
+  }
+}
+
+@keyframes hiraya-spectrum-bar-c {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+    opacity: 0.78;
+  }
+  30% {
+    transform: scaleY(1.22);
+    opacity: 1;
+  }
+  65% {
+    transform: scaleY(0.4);
+    opacity: 0.65;
+  }
+}
+
+.hiraya-spectrum-band-0 {
+  transform-origin: center bottom;
+  animation: hiraya-spectrum-bar-a 0.78s ease-in-out infinite;
+}
+
+.hiraya-spectrum-band-1 {
+  transform-origin: center bottom;
+  animation: hiraya-spectrum-bar-b 0.66s ease-in-out 0.14s infinite;
+}
+
+.hiraya-spectrum-band-2 {
+  transform-origin: center bottom;
+  animation: hiraya-spectrum-bar-c 0.84s ease-in-out 0.28s infinite;
+}
+
+.hiraya-spectrum-band-3 {
+  transform-origin: center bottom;
+  animation: hiraya-spectrum-bar-a 0.72s ease-in-out 0.42s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -1290,6 +1429,16 @@
   .hiraya-stk-rocket-shake,
   .hiraya-stk-wave-hand,
   .hiraya-seat-sticker-pop,
+  .hiraya-wave-ripple-1,
+  .hiraya-wave-ripple-2,
+  .hiraya-wave-beat,
+  .hiraya-wave-beat-preview,
+  .hiraya-wave-orbit,
+  .hiraya-wave-orbit-fast,
+  .hiraya-spectrum-band-0,
+  .hiraya-spectrum-band-1,
+  .hiraya-spectrum-band-2,
+  .hiraya-spectrum-band-3,
   .tno-panel-enter,
   .tno-modal-backdrop,
   .tno-modal-enter {

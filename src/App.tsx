@@ -713,7 +713,6 @@ export default function App() {
 
     let secondaryUnsubs: Array<() => void> = [];
     const deferredTimer = window.setTimeout(() => {
-      void import('./components/LiveRoomsSection');
       secondaryUnsubs = [
         subscribeGroupMessages(groupChatLimit, setGroupMessages, () => {}),
         subscribeLeadershipRoster(setLeadershipDocs, () => {}),
@@ -1090,12 +1089,6 @@ export default function App() {
     },
     [syncSectionUrl, hasActiveLiveRoom]
   );
-
-  useEffect(() => {
-    if (liveRooms.length > 0) {
-      void import('./components/LiveRoomsSection');
-    }
-  }, [liveRooms.length]);
 
   const handleOpenRoomFromAny = useCallback(
     (roomId: string, preferredMode: 'live' | 'voice' | 'video' = 'live') => {

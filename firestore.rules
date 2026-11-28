@@ -1069,6 +1069,23 @@ service cloud.firestore {
         && yv.startedAtMs is int && yv.startedAtMs >= 0;
     }
 
+    function isValidLiveRoomSetupConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasOnly([
+          'themeId', 'backgroundId', 'multiGuestLayout', 'audioLayout',
+          'micDecorId', 'voiceWaveId', 'announcement', 'hashtags', 'selectedGame'
+        ])
+        && (!('themeId' in cfg) || (cfg.themeId is string && cfg.themeId.size() <= 40))
+        && (!('backgroundId' in cfg) || (cfg.backgroundId is string && cfg.backgroundId.size() <= 48))
+        && (!('multiGuestLayout' in cfg) || cfg.multiGuestLayout in ['asymmetric', 'equal'])
+        && (!('audioLayout' in cfg) || cfg.audioLayout in ['audio_9_standard', 'audio_9_pyramid', 'audio_9_circle', 'audio_12_classic'])
+        && (!('micDecorId' in cfg) || cfg.micDecorId in ['plus', 'sofa', 'heart', 'crown'])
+        && (!('voiceWaveId' in cfg) || cfg.voiceWaveId in ['none', 'aqua_ring', 'sky_equalizer', 'violet_pulse', 'amber_flame', 'gold_halo', 'sunset_crimson', 'pink_neon', 'cosmic_star', 'ruby_velvet', 'gold_crown_halo'])
+        && (!('announcement' in cfg) || (cfg.announcement is string && cfg.announcement.size() <= 280))
+        && (!('hashtags' in cfg) || (cfg.hashtags is list && cfg.hashtags.size() <= 8 && (cfg.hashtags.size() == 0 || (cfg.hashtags[0] is string && cfg.hashtags[0].size() <= 36))))
+        && (!('selectedGame' in cfg) || (cfg.selectedGame is string && cfg.selectedGame.size() <= 80));
+    }
+
     function isValidLiveRoom(data, roomId) {
       return data.keys().hasAll([
           'id', 'title', 'roomType', 'hostUid', 'hostName',
@@ -1079,7 +1096,7 @@ service cloud.firestore {
           'id', 'title', 'roomType', 'hostUid', 'hostName',
           'hostAvatar', 'hostBigoId', 'maxSeats', 'lockedSeats', 'accessMode',
           'isRestricted', 'isActive', 'coverUrl', 'category', 'activeEventTitle',
-          'pkBattleId', 'diamondScore', 'heartCount', 'peakViewers',
+          'setupConfig', 'pkBattleId', 'diamondScore', 'heartCount', 'peakViewers',
           'adminIds', 'hostNetworkStatus', 'youtubeVideo',
           'createdAt', 'updatedAt'
         ])
@@ -1098,6 +1115,7 @@ service cloud.firestore {
         && (!('coverUrl' in data) || isValidImageString(data.coverUrl, 131072))
         && (!('category' in data) || (data.category is string && data.category.size() <= 64))
         && (!('activeEventTitle' in data) || (data.activeEventTitle is string && data.activeEventTitle.size() <= 120))
+        && (!('setupConfig' in data) || data.setupConfig == null || isValidLiveRoomSetupConfig(data.setupConfig))
         && (!('pkBattleId' in data) || (data.pkBattleId is string && data.pkBattleId.size() <= 128))
         && (!('diamondScore' in data) || (data.diamondScore is int && data.diamondScore >= 0))
         && (!('heartCount' in data) || (data.heartCount is int && data.heartCount >= 0))
@@ -1202,7 +1220,7 @@ service cloud.firestore {
           (
             isApprovedMember()
             && existing().hostUid == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'maxSeats', 'lockedSeats', 'accessMode', 'isActive', 'isRestricted', 'coverUrl', 'category', 'pkBattleId', 'diamondScore', 'heartCount', 'peakViewers', 'adminIds', 'hostNetworkStatus', 'youtubeVideo', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'maxSeats', 'lockedSeats', 'accessMode', 'isActive', 'isRestricted', 'coverUrl', 'category', 'activeEventTitle', 'setupConfig', 'pkBattleId', 'diamondScore', 'heartCount', 'peakViewers', 'adminIds', 'hostNetworkStatus', 'youtubeVideo', 'updatedAt'])
           )
           || (
             isApprovedMember()
