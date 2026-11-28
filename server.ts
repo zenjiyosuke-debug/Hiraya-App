@@ -19,6 +19,12 @@ import {
   handlePaymongoWebhook,
   verifyPaymongoCheckoutReturn,
 } from './server/paymongoService.ts';
+import {
+  parseRankingCategory,
+  parseRankingPeriod,
+  rankingEngine,
+} from './server/rankingService.ts';
+import { economyEngine } from './server/economyService.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -35,6 +41,7 @@ function createGzipMiddleware() {
       req.method === 'HEAD' ||
       Boolean(req.headers.range) ||
       req.path === '/api/paymongo/webhook' ||
+      req.path === '/api/rankings/stream' ||
       BINARY_MEDIA_EXT_RE.test(req.path)
     ) {
       next();
@@ -321,6 +328,263 @@ async function startServer() {
     }
   });
 
+  // -------------------------------------------------------------------------
+  // Multi-Category Live Ranking Endpoints (Region Room, Popularity, Rich)
+  // -------------------------------------------------------------------------
+  app.get('/api/rankings/leaderboard', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await rankingEngine.getLeaderboard(identity, {
+        category: Array.isArray(req.query.category) ? req.query.category[0] : req.query.category,
+        period: Array.isArray(req.query.period) ? req.query.period[0] : req.query.period,
+        roomId: Array.isArray(req.query.roomId) ? req.query.roomId[0] : req.query.roomId,
+        regionId: Array.isArray(req.query.regionId) ? req.query.regionId[0] : req.query.regionId,
+        limit: Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit,
+      });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/rankings/history', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await rankingEngine.getHistory(identity, {
+        category: Array.isArray(req.query.category) ? req.query.category[0] : req.query.category,
+        period: Array.isArray(req.query.period) ? req.query.period[0] : req.query.period,
+        roomId: Array.isArray(req.query.roomId) ? req.query.roomId[0] : req.query.roomId,
+        regionId: Array.isArray(req.query.regionId) ? req.query.regionId[0] : req.query.regionId,
+        limit: Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit,
+      });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/rankings/rules', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await verifyBearerIdentity(req.headers.authorization);
+      res.json(rankingEngine.getRulesPayload());
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.put('/api/rankings/rules', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const updated = await rankingEngine.updateRulesConfig(identity, req.body ?? {});
+      res.json({ rules: updated });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rankings/badges', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const uids = Array.isArray(req.body?.uids) ? req.body.uids.map(String) : [identity.uid];
+      const result = await rankingEngine.getBadgesForUsers(identity, uids);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rankings/record-gift', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await rankingEngine.recordVerifiedGift(identity, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rankings/record-engagement', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await rankingEngine.recordEngagement(identity, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rankings/reverse-gift', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await rankingEngine.reverseGiftTransaction(identity, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rankings/adjust', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await rankingEngine.applyAdminScoreAdjustment(identity, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/rankings/audit-logs', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const rawLimit = Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit;
+      const limit = rawLimit ? Number(rawLimit) : 30;
+      const result = await rankingEngine.getAuditLogs(identity, limit);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/rankings/stream', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const category = parseRankingCategory(
+        Array.isArray(req.query.category) ? req.query.category[0] : req.query.category
+      );
+      const period = parseRankingPeriod(
+        Array.isArray(req.query.period) ? req.query.period[0] : req.query.period
+      );
+      const roomId = String(
+        (Array.isArray(req.query.roomId) ? req.query.roomId[0] : req.query.roomId) || ''
+      ).trim();
+      const regionId = String(
+        (Array.isArray(req.query.regionId) ? req.query.regionId[0] : req.query.regionId) || 'room'
+      ).trim();
+
+      const initialSnapshot = await rankingEngine.getLeaderboard(identity, {
+        category,
+        period,
+        roomId,
+        regionId,
+        limit: 100,
+      });
+
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders?.();
+
+      const writeEvent = (eventName: string, data: unknown) => {
+        if (res.writableEnded) return;
+        res.write(`event: ${eventName}\n`);
+        res.write(`data: ${JSON.stringify(data)}\n\n`);
+      };
+
+      writeEvent('leaderboard_update', initialSnapshot);
+
+      const unsubscribe = rankingEngine.registerSseSubscriber(
+        identity.uid,
+        { category, period, roomId, regionId },
+        writeEvent
+      );
+
+      const heartbeat = setInterval(() => {
+        if (!res.writableEnded) {
+          res.write(`: heartbeat ${Date.now()}\n\n`);
+        }
+      }, 25_000);
+
+      req.on('close', () => {
+        clearInterval(heartbeat);
+        unsubscribe();
+        if (!res.writableEnded) {
+          res.end();
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Atomic Economy, Daily Task & Real-Time Heat Score Endpoints
+  // -------------------------------------------------------------------------
+  app.post('/api/economy/send-gift', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await economyEngine.sendGiftAtomic(identity, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/economy/claim-mission', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await economyEngine.claimMissionAtomic(identity, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/rooms/heat-list', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const rawLimit = Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit;
+      const result = await economyEngine.getLiveHeatList(
+        identity,
+        rawLimit ? Number(rawLimit) : 50
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/rooms/:roomId/daily-tasks', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
+      const result = await economyEngine.getRoomDailyTaskState(identity, String(roomId || ''));
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rooms/:roomId/heat-event', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
+      const result = await economyEngine.recordHeatEvent(
+        identity,
+        String(roomId || ''),
+        req.body ?? {}
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rooms/:roomId/daily-tasks/claim', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
+      const result = await economyEngine.claimRoomDailyTaskReward(
+        identity,
+        String(roomId || ''),
+        req.body ?? {}
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Central API error handler
   app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {
@@ -394,6 +658,8 @@ async function startServer() {
       }
     });
   }
+
+  rankingEngine.startBackgroundRolloverLoop();
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`HIRAYA Platform Server listening on port ${PORT}`);

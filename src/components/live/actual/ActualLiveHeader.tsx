@@ -52,6 +52,7 @@ interface ActualLiveHeaderProps {
   onCloseOrExit: () => void;
   onOpenRoomSettings?: () => void;
   onOpenRankingSheet?: () => void;
+  activeRankBadgeLabel?: string;
   onOpenTasksSheet?: () => void;
   taskProgressLabel?: string;
   onOpenSeatAdjust?: () => void;
@@ -181,6 +182,7 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
   onCloseOrExit,
   onOpenRoomSettings,
   onOpenRankingSheet,
+  activeRankBadgeLabel,
   onOpenTasksSheet,
   taskProgressLabel = '0/50',
 }: ActualLiveHeaderProps) {
@@ -312,7 +314,7 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/32 hover:bg-black/48 border border-white/12 text-[10.5px] font-semibold text-white/95 whitespace-nowrap cursor-pointer shrink-0"
           >
             <Flame size={11} className="text-[#F59E0B] shrink-0" />
-            <span>Hourly Rank</span>
+            <span>{activeRankBadgeLabel || 'Live Rank'}</span>
             <ChevronRight size={10} className="text-white/60 shrink-0" />
           </button>
 

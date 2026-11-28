@@ -31,10 +31,12 @@ import type {
   LiveRoomSeat,
   LiveRoomViewer,
   MemberDirectoryProfile,
+  RankingBadgeSummary,
   UserAccount,
 } from '../../../types/community';
 import { BeanIcon } from './BeanBadge';
 import { toggleFollowUser } from '../../../services/communityService';
+import { fetchUserRankingBadges } from '../../../services/rankingService';
 
 import { getPeriodStartMs } from '../../../utils/missionTracking';
 import { MULTI_GUEST_STAGE_PRESETS, type LiveAccessMode } from '../liveSetupTypes';
@@ -82,6 +84,7 @@ interface ViewerListAndProfileModalProps {
   members: MemberDirectoryProfile[];
   follows: FollowRelation[];
   giftTransactions?: GiftTransaction[];
+  rankingBadgesByUid?: Record<string, RankingBadgeSummary[]>;
   livekitViewerUids: string[];
   onClose: () => void;
   onStartDirectMessage?: (member: MemberDirectoryProfile) => Promise<void> | void;
@@ -212,6 +215,7 @@ function ViewerListAndProfileModalContent({
   members,
   follows,
   giftTransactions = [],
+  rankingBadgesByUid,
   livekitViewerUids,
   onClose,
   onStartDirectMessage,
@@ -237,6 +241,27 @@ function ViewerListAndProfileModalContent({
   const [savingSetting, setSavingSetting] = useState(false);
   const [roomLayoutChoice, setRoomLayoutChoice] = useState<'square' | 'floating'>('square');
   const [freeSpeakingMode, setFreeSpeakingMode] = useState(true);
+  const [fetchedBadgesByUid, setFetchedBadgesByUid] = useState<
+    Record<string, RankingBadgeSummary[]>
+  >({});
+
+  useEffect(() => {
+    if (!selectedUid) return;
+    if (rankingBadgesByUid?.[selectedUid] || fetchedBadgesByUid[selectedUid]) {
+      return;
+    }
+    let cancelled = false;
+    void fetchUserRankingBadges([selectedUid]).then((res) => {
+      if (cancelled || !res[selectedUid]) return;
+      setFetchedBadgesByUid((prev) => ({
+        ...prev,
+        [selectedUid]: res[selectedUid],
+      }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedUid, rankingBadgesByUid, fetchedBadgesByUid]);
 
   const isHost = myAccount.uid === room.hostUid;
 
@@ -831,6 +856,27 @@ function ViewerListAndProfileModalContent({
                       VIP {selectedEntry.vipLevel}
                     </span>
                   )}
+                  {(
+                    rankingBadgesByUid?.[selectedEntry.uid] ??
+                    fetchedBadgesByUid[selectedEntry.uid] ??
+                    []
+                  )
+                    .slice(0, 3)
+                    .map((badge) => (
+                      <span
+                        key={`${badge.category}_${badge.period}_${badge.periodKey}_${badge.badgeKey}`}
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-extrabold border ${
+                          badge.rank === 1
+                            ? 'bg-amber-50 border-amber-300 text-amber-800'
+                            : badge.rank === 2
+                              ? 'bg-slate-100 border-slate-300 text-slate-800'
+                              : 'bg-orange-50 border-orange-300 text-orange-800'
+                        }`}
+                      >
+                        <Trophy size={10} />
+                        {badge.label}
+                      </span>
+                    ))}
                 </div>
 
                 {/* 4-Column Stats Row: Followers | Following | Beans | Diamonds */}
@@ -1289,6 +1335,20 @@ function ViewerListAndProfileModalContent({
                         {g.vipLevel > 0 && (
                           <span className="px-1.5 py-0 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 text-[8.5px] font-extrabold text-slate-950 tabular-nums">
                             VIP {g.vipLevel}
+                          </span>
+                        )}
+                        {(
+                          rankingBadgesByUid?.[g.uid]?.[0] ??
+                          fetchedBadgesByUid[g.uid]?.[0]
+                        ) && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full bg-amber-50 border border-amber-200 text-[8.5px] font-extrabold text-amber-800">
+                            <Trophy size={8} />
+                            {
+                              (
+                                rankingBadgesByUid?.[g.uid]?.[0] ??
+                                fetchedBadgesByUid[g.uid]?.[0]
+                              )?.label
+                            }
                           </span>
                         )}
                       </div>

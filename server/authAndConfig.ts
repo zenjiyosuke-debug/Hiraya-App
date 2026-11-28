@@ -492,6 +492,297 @@ export async function upsertFirestoreDocumentWithServiceAccount(
   return true;
 }
 
+export interface FirestoreRestWriteOp {
+  update?: {
+    name: string;
+    fields: Record<string, unknown>;
+  };
+  updateMask?: {
+    fieldPaths: string[];
+  };
+  currentDocument?: {
+    exists?: boolean;
+    updateTime?: string;
+  };
+  updateTransforms?: Array<{
+    fieldPath: string;
+    increment?: { integerValue?: string; doubleValue?: number };
+    setToServerValue?: 'REQUEST_TIME';
+  }>;
+  transform?: {
+    document: string;
+    fieldTransforms: Array<{
+      fieldPath: string;
+      increment?: { integerValue?: string; doubleValue?: number };
+      setToServerValue?: 'REQUEST_TIME';
+    }>;
+  };
+}
+
+export function firestoreDocFieldsToJs(
+  fields: Record<string, unknown> | undefined
+): Record<string, unknown> {
+  if (!fields) return {};
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    out[k] = firestoreValueToJs(v);
+  }
+  return out;
+}
+
+function getFirestoreDbRootUrl(): string {
+  const { projectId, firestoreDatabaseId } = getFirebaseServerConfig();
+  if (!projectId) {
+    throw new HttpError(
+      503,
+      'Firebase project configuration is missing on the server.',
+      ['FIREBASE_PROJECT_ID']
+    );
+  }
+  const dbId = firestoreDatabaseId || '(default)';
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/${encodeURIComponent(dbId)}`;
+}
+
+export async function beginFirestoreTransaction(
+  accessToken: string,
+  readOnly = false
+): Promise<string> {
+  const url = `${getFirestoreDbRootUrl()}/documents:beginTransaction`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      options: readOnly ? { readOnly: {} } : { readWrite: {} },
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new HttpError(500, `Unable to start Firestore transaction: ${errText || res.status}`);
+  }
+  const json = (await res.json()) as { transaction?: string };
+  if (!json.transaction) {
+    throw new HttpError(500, 'Firestore beginTransaction response missing token.');
+  }
+  return json.transaction;
+}
+
+export async function batchGetFirestoreDocuments(
+  docPaths: string[],
+  accessToken: string,
+  transactionId?: string
+): Promise<Map<string, Record<string, unknown> | null>> {
+  const result = new Map<string, Record<string, unknown> | null>();
+  if (docPaths.length === 0) return result;
+
+  const url = `${getFirestoreDbRootUrl()}/documents:batchGet`;
+  const nameToPath = new Map<string, string>();
+  const documents: string[] = [];
+  for (const p of docPaths) {
+    const name = getFirestoreDocName(p);
+    nameToPath.set(name, p);
+    documents.push(name);
+    result.set(p, null);
+  }
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      documents,
+      ...(transactionId ? { transaction: transactionId } : {}),
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new HttpError(500, `Firestore batchGet failed: ${errText || res.status}`);
+  }
+
+  const rows = (await res.json()) as Array<{
+    found?: { name?: string; fields?: Record<string, unknown> };
+    missing?: string;
+  }>;
+  if (!Array.isArray(rows)) return result;
+
+  for (const row of rows) {
+    if (row.found?.name) {
+      const matched = nameToPath.get(row.found.name);
+      if (matched) {
+        result.set(matched, firestoreDocFieldsToJs(row.found.fields));
+      }
+    }
+  }
+  return result;
+}
+
+export async function commitFirestoreWrites(
+  writes: FirestoreRestWriteOp[],
+  accessToken: string,
+  transactionId?: string
+): Promise<void> {
+  const url = `${getFirestoreDbRootUrl()}/documents:commit`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      writes,
+      ...(transactionId ? { transaction: transactionId } : {}),
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    if (res.status === 409 || res.status === 412 || errText.includes('ABORTED') || errText.includes('FAILED_PRECONDITION')) {
+      throw new HttpError(409, `Concurrent state conflict: ${errText || res.status}`);
+    }
+    throw new HttpError(500, `Firestore commit failed: ${errText || res.status}`);
+  }
+}
+
+export async function rollbackFirestoreTransaction(
+  transactionId: string,
+  accessToken: string
+): Promise<void> {
+  const url = `${getFirestoreDbRootUrl()}/documents:rollback`;
+  await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ transaction: transactionId }),
+  }).catch(() => {});
+}
+
+export async function runFirestoreAtomicTransaction<T>(
+  fn: (ctx: {
+    accessToken: string;
+    transactionId: string;
+    batchGet: (paths: string[]) => Promise<Map<string, Record<string, unknown> | null>>;
+    commit: (writes: FirestoreRestWriteOp[]) => Promise<void>;
+  }) => Promise<T>
+): Promise<T> {
+  const accessToken = await getServiceAccountAccessToken();
+  if (!accessToken) {
+    throw new HttpError(
+      503,
+      'Firebase service account credentials are required on the server for atomic transactions.',
+      ['FIREBASE_SERVICE_ACCOUNT_JSON']
+    );
+  }
+
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const transactionId = await beginFirestoreTransaction(accessToken, false);
+    let committed = false;
+    try {
+      const value = await fn({
+        accessToken,
+        transactionId,
+        batchGet: (paths) => batchGetFirestoreDocuments(paths, accessToken, transactionId),
+        commit: async (writes) => {
+          await commitFirestoreWrites(writes, accessToken, transactionId);
+          committed = true;
+        },
+      });
+      if (!committed) {
+        await rollbackFirestoreTransaction(transactionId, accessToken);
+      }
+      return value;
+    } catch (err) {
+      if (!committed) {
+        await rollbackFirestoreTransaction(transactionId, accessToken);
+      }
+      lastErr = err;
+      const isConflict = err instanceof HttpError && err.status === 409;
+      if (isConflict && attempt < 2) {
+        await new Promise((r) => setTimeout(r, 40 * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new HttpError(500, 'Atomic transaction failed.');
+}
+
+export async function getFirestoreAuthToken(fallbackBearerToken?: string): Promise<string | null> {
+  const saToken = await getServiceAccountAccessToken().catch(() => null);
+  if (saToken) return saToken;
+  return fallbackBearerToken ? fallbackBearerToken.trim() : null;
+}
+
+export async function runFirestoreCollectionQuery(
+  collectionId: string,
+  bearerToken: string,
+  options?: {
+    orderByField?: string;
+    direction?: 'ASCENDING' | 'DESCENDING';
+    limit?: number;
+  }
+): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
+  const { projectId, firestoreDatabaseId } = getFirebaseServerConfig();
+  if (!projectId) return [];
+  const dbId = firestoreDatabaseId || '(default)';
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/${encodeURIComponent(dbId)}/documents:runQuery`;
+
+  const structuredQuery: Record<string, unknown> = {
+    from: [{ collectionId }],
+    limit: options?.limit ?? 200,
+  };
+  if (options?.orderByField) {
+    structuredQuery.orderBy = [
+      {
+        field: { fieldPath: options.orderByField },
+        direction: options.direction ?? 'DESCENDING',
+      },
+    ];
+  }
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${bearerToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ structuredQuery }),
+  });
+
+  if (!res.ok) {
+    return [];
+  }
+
+  const rows = (await res.json()) as Array<{
+    document?: { name?: string; fields?: Record<string, unknown> };
+  }>;
+  if (!Array.isArray(rows)) return [];
+
+  const out: Array<{ id: string; data: Record<string, unknown> }> = [];
+  for (const row of rows) {
+    if (!row.document?.fields) continue;
+    const nameParts = String(row.document.name || '').split('/');
+    const docId = decodeURIComponent(nameParts[nameParts.length - 1] || '');
+    const data: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(row.document.fields)) {
+      data[k] = firestoreValueToJs(v);
+    }
+    if (docId) {
+      out.push({ id: docId, data });
+    }
+  }
+  return out;
+}
+
 export interface AuthorizedMemberProfile {
   uid: string;
   username: string;

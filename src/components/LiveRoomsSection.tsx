@@ -103,6 +103,9 @@ import type {
   MemberDirectoryProfile,
   NotificationItem,
   PkBattle,
+  RankingBadgeSummary,
+  RankingCategory,
+  RankingPeriod,
   UserAccount,
   VirtualGiftItem,
   WalletAccount,
@@ -157,6 +160,11 @@ import {
   createNotificationRecord,
   toggleFollowUser,
 } from '../services/communityService';
+import {
+  fetchUserRankingBadges,
+  reportEngagementToRankings,
+  reportVerifiedGiftToRankings,
+} from '../services/rankingService';
 import { auth } from '../firebase';
 import { uploadLiveCover } from '../services/storageService';
 import { NeonCorners } from './NeonCorners';
@@ -1451,6 +1459,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const [viewerModalOpen, setViewerModalOpen] = useState(false);
   const [viewerProfileUid, setViewerProfileUid] = useState<string | null>(null);
   const [rankingSheetOpen, setRankingSheetOpen] = useState(false);
+  const [rankingSheetTab, setRankingSheetTab] =
+    useState<RankingCategory>('region_room');
+  const [rankingSheetPeriod, setRankingSheetPeriod] =
+    useState<RankingPeriod>('hourly');
+  const [rankingBadgesByUid, setRankingBadgesByUid] = useState<
+    Record<string, RankingBadgeSummary[]>
+  >({});
   const [tasksSheetOpen, setTasksSheetOpen] = useState(false);
   const [guestActionTargetUid, setGuestActionTargetUid] = useState<string | null>(null);
   const [selfControlOpen, setSelfControlOpen] = useState(false);
@@ -3346,6 +3361,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       heartFlushTimerRef.current = null;
     }
     await incrementLiveRoomHearts(targetRoomId, count);
+    void reportEngagementToRankings({
+      roomId: targetRoomId,
+      eventType: 'heart',
+      count,
+      eventId: `heart_${targetRoomId}_${Date.now()}`,
+    });
     liveRoomVolatileStore.setHeartState(
       liveRoomVolatileStore.getHeartTapCount(),
       Math.max(0, liveRoomVolatileStore.getUnflushedHearts() - count)
@@ -4831,6 +4852,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     enableProcessedCamera,
   ]);
 
+  const trackedUniqueViewerRef = useRef<Set<string>>(new Set());
+
   const enterLiveRoom = useCallback(
     (found: LiveRoom) => {
       const me = myAccountRef.current;
@@ -4851,6 +4874,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       autoJoinTargetRef.current = found.id;
       void auth.currentUser?.getIdToken().catch(() => null);
       void connectToLiveKitRoom(found, isMine);
+
+      if (!isMine && me?.uid && found.id) {
+        const hourBucket = Math.floor(Date.now() / 3_600_000);
+        const dedupeKey = `${found.id}_${hourBucket}`;
+        if (!trackedUniqueViewerRef.current.has(dedupeKey)) {
+          trackedUniqueViewerRef.current.add(dedupeKey);
+          void reportEngagementToRankings({
+            roomId: found.id,
+            eventType: 'unique_viewer',
+          });
+        }
+      }
 
       // Only Open / Public rooms auto-prompt after 3 seconds; Invitation (private) rooms stay as viewers until request & host approval
       if (
@@ -7306,6 +7341,38 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     closeLiveOverlays('ranking');
     setRankingSheetOpen(true);
   }, [closeLiveOverlays]);
+
+  const refreshRoomRankingBadges = useCallback(async () => {
+    const room = activeRoomRef.current;
+    const me = myAccountRef.current;
+    if (!room || !me) return;
+    const candidateUids = Array.from(
+      new Set(
+        [
+          room.hostUid,
+          me.uid,
+          ...seats.map((s) => s.uid),
+          ...roomViewers.slice(0, 20).map((v) => v.uid),
+        ].filter(Boolean)
+      )
+    );
+    if (candidateUids.length === 0) return;
+    const badges = await fetchUserRankingBadges(candidateUids);
+    if (Object.keys(badges).length > 0) {
+      setRankingBadgesByUid(badges);
+    }
+  }, [seats, roomViewers]);
+
+  useEffect(() => {
+    if (!activeRoom?.id || !myAccount?.uid) {
+      setRankingBadgesByUid({});
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void refreshRoomRankingBadges();
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [activeRoom?.id, myAccount?.uid, refreshRoomRankingBadges]);
   const handleOpenTasksSheet = useCallback(() => {
     closeLiveOverlays('tasks');
     setTasksSheetOpen(true);
@@ -7793,6 +7860,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         text: clean,
         type: 'chat',
       }).catch(() => {});
+      void reportEngagementToRankings({
+        roomId: currentRoom.id,
+        eventType: 'chat_engagement',
+        count: 1,
+        eventId: `chat_${currentRoom.id}_${me.uid}_${Date.now()}`,
+      });
     },
     [publishRoomPacket]
   );
@@ -8002,6 +8075,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
       // Deduplicate confirmed tx.id BEFORE broadcasting so sender never replays or double-counts beans
       seenGiftKeysRef.current.add(tx.id);
+      void reportVerifiedGiftToRankings(tx.id).then(() => {
+        void refreshRoomRankingBadges();
+      });
       setLiveGiftBeansMap((prev) => {
         const next = { ...prev };
         delete next[optimisticKey];
@@ -9036,6 +9112,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 }
                 onOpenRoomSettings={handleOpenRoomSettingsSheet}
                 onOpenRankingSheet={handleOpenRankingSheet}
+                activeRankBadgeLabel={
+                  rankingBadgesByUid[activeRoom.hostUid]?.[0]
+                    ? `Top ${rankingBadgesByUid[activeRoom.hostUid][0].rank} · ${rankingBadgesByUid[activeRoom.hostUid][0].label}`
+                    : undefined
+                }
                 onOpenTasksSheet={handleOpenTasksSheet}
                 taskProgressLabel={headerTaskProgressLabel}
                 onOpenSeatAdjust={handleOpenSeatAdjustSheet}
@@ -10404,6 +10485,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               messages={mergedMessages}
               members={members}
               viewers={roomViewers}
+              rankingBadgesByUid={rankingBadgesByUid}
               recentGiftToasts={recentGiftToasts}
               floatingGiftBanner={floatingGiftBanner}
               giftCountBadge={giftCountBadge}
@@ -10538,6 +10620,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   members={members}
                   follows={follows}
                   giftTransactions={giftTransactions}
+                  rankingBadgesByUid={rankingBadgesByUid}
                   livekitViewerUids={livekitViewerUids}
                   onClose={() => {
                     setViewerModalOpen(false);
@@ -10569,21 +10652,33 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               <Suspense fallback={null}>
                 <LiveRankingSheet
                   open={rankingSheetOpen}
+                  initialTab={rankingSheetTab}
+                  initialPeriod={rankingSheetPeriod}
                   activeRoom={activeRoom}
                   rooms={rooms}
                   members={members}
                   giftTransactions={giftTransactions}
                   myAccount={myAccount}
                   onClose={() => setRankingSheetOpen(false)}
+                  onTabChange={setRankingSheetTab}
+                  onPeriodChange={setRankingSheetPeriod}
                   onOpenGiftToHost={() => {
                     setRankingSheetOpen(false);
                     setGiftReceiverUid(activeRoom.hostUid);
                     closeLiveOverlays('gift');
                     setGiftDrawerOpen(true);
                   }}
+                  onSendHeartReaction={handleSendHeartTap}
                   onTapUserProfile={(uid) => {
                     setRankingSheetOpen(false);
                     handleTapUserProfile(uid);
+                  }}
+                  onJoinHostRoom={(roomId) => {
+                    const target = rooms.find((r) => r.id === roomId);
+                    if (target) {
+                      setRankingSheetOpen(false);
+                      void enterLiveRoom(target);
+                    }
                   }}
                 />
               </Suspense>

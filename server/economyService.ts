@@ -1,0 +1,1359 @@
+import crypto from 'node:crypto';
+import {
+  fetchFirestoreDocument,
+  getFirestoreAuthToken,
+  getFirestoreDocName,
+  HttpError,
+  runFirestoreAtomicTransaction,
+  runFirestoreCollectionQuery,
+  toFirestoreFields,
+  verifyApprovedMemberProfile,
+  type AuthorizedMemberProfile,
+  type FirestoreRestWriteOp,
+  type VerifiedMemberIdentity,
+} from './authAndConfig.ts';
+import { rankingEngine } from './rankingService.ts';
+import { getAuthoritativeManilaWindow, sanitizeScopeSegment } from '../src/utils/rankingBadges.ts';
+
+export interface AuthoritativeGiftSpec {
+  id: string;
+  name: string;
+  icon: string;
+  diamonds: number;
+  creatorShare: number;
+}
+
+export interface AuthoritativeMissionSpec {
+  id: string;
+  title: string;
+  category: 'daily' | 'weekly' | 'creator';
+  targetCount: number;
+  rewardDiamonds: number;
+  rewardXp: number;
+}
+
+export const AUTHORITATIVE_VIRTUAL_GIFTS: ReadonlyMap<string, AuthoritativeGiftSpec> = new Map(
+  [
+    { id: 'gift_rose', name: 'Pinoy Rose', icon: '🌹', diamonds: 10, creatorShare: 7 },
+    { id: 'gift_heart', name: 'Kilig Heart', icon: '💜', diamonds: 25, creatorShare: 18 },
+    { id: 'gift_mic', name: 'Golden Mic', icon: '🎤', diamonds: 50, creatorShare: 35 },
+    { id: 'gift_rose_bouquet', name: 'Rose Bouquet', icon: '💐', diamonds: 99, creatorShare: 70 },
+    { id: 'gift_star', name: 'Lucky Star', icon: '🌟', diamonds: 120, creatorShare: 85 },
+    { id: 'gift_perfume', name: 'Manila Glam', icon: '✨', diamonds: 300, creatorShare: 210 },
+    { id: 'gift_crown', name: 'HIRAYA Crown', icon: '👑', diamonds: 700, creatorShare: 500 },
+    { id: 'gift_castle', name: 'Emerald Palace', icon: '🏰', diamonds: 1500, creatorShare: 1050 },
+    { id: 'gift_supercar', name: 'Super Car', icon: '🏎️', diamonds: 2500, creatorShare: 1750 },
+  ].map((g) => [g.id, g])
+);
+
+export const AUTHORITATIVE_MISSIONS: ReadonlyMap<string, AuthoritativeMissionSpec> = new Map(
+  [
+    {
+      id: 'daily_live_watch',
+      title: 'Watch Live for 30 min',
+      category: 'daily' as const,
+      targetCount: 30,
+      rewardDiamonds: 50,
+      rewardXp: 120,
+    },
+    {
+      id: 'daily_send_gifts',
+      title: 'Send 3 Gifts',
+      category: 'daily' as const,
+      targetCount: 3,
+      rewardDiamonds: 100,
+      rewardXp: 250,
+    },
+    {
+      id: 'weekly_follow_creators',
+      title: 'Follow 5 Creators',
+      category: 'weekly' as const,
+      targetCount: 5,
+      rewardDiamonds: 50,
+      rewardXp: 150,
+    },
+    {
+      id: 'creator_go_live',
+      title: 'Host a HIRAYA Room',
+      category: 'creator' as const,
+      targetCount: 1,
+      rewardDiamonds: 80,
+      rewardXp: 300,
+    },
+  ].map((m) => [m.id, m])
+);
+
+export const HEAT_WEIGHTS = {
+  chatMessage: 10,
+  guestSeatJoin: 50,
+  roomShare: 20,
+} as const;
+
+export const HEAT_COOLDOWN_MS = {
+  chat: 5_000,
+  share: 10_000,
+} as const;
+
+export const ROOM_REWARD_DIAMONDS = 25;
+export const PARTICIPANT_REWARD_DIAMONDS = 15;
+export const ROOM_REWARD_STARS_REQUIRED = 50;
+export const PARTICIPANT_REWARD_STARS_REQUIRED = 30;
+
+const VALID_ID_RE = /^[a-zA-Z0-9_-]{2,128}$/;
+
+function computeLevelFromXp(xp: number): number {
+  const safeXp = Math.max(0, Math.round(Number(xp) || 0));
+  return Math.max(1, Math.min(999, 1 + Math.floor(safeXp / 300)));
+}
+
+function computeDailyTaskStars(params: {
+  beansReceived: number;
+  uniqueGiversCount: number;
+  uniqueGuestsCount: number;
+  heartCount: number;
+}): number {
+  const beansStars =
+    params.beansReceived >= 100
+      ? 15
+      : Math.floor((Math.max(0, params.beansReceived) / 100) * 15);
+  const giverStars =
+    params.uniqueGiversCount >= 3 ? 15 : Math.max(0, params.uniqueGiversCount) * 5;
+  const guestStars =
+    params.uniqueGuestsCount >= 2 ? 10 : Math.max(0, params.uniqueGuestsCount) * 5;
+  const heartStars =
+    params.heartCount >= 30
+      ? 10
+      : Math.floor((Math.max(0, params.heartCount) / 30) * 10);
+  return Math.min(50, Math.max(0, beansStars + giverStars + guestStars + heartStars));
+}
+
+function getManilaMissionEntryId(
+  uid: string,
+  mission: AuthoritativeMissionSpec,
+  nowMs: number
+): string {
+  const suffix =
+    mission.category === 'weekly'
+      ? `w_${getAuthoritativeManilaWindow('weekly', nowMs).periodKey}`
+      : `d_${getAuthoritativeManilaWindow('daily', nowMs).periodKey}`;
+  return sanitizeScopeSegment(`${uid}_${mission.id}_${suffix}`, 'mission');
+}
+
+export interface AtomicTxContext {
+  batchGet: (paths: string[]) => Promise<Map<string, Record<string, unknown> | null>>;
+  commit: (writes: FirestoreRestWriteOp[]) => Promise<void>;
+}
+
+export interface EconomyEngineDeps {
+  nowFn?: () => number;
+  verifyMember: (identity: VerifiedMemberIdentity) => Promise<AuthorizedMemberProfile>;
+  getAuthToken: (fallbackBearer?: string) => Promise<string | null>;
+  fetchDoc: (path: string, bearer: string) => Promise<Record<string, unknown> | null>;
+  queryCollection: (
+    collectionId: string,
+    bearer: string,
+    options?: {
+      orderByField?: string;
+      direction?: 'ASCENDING' | 'DESCENDING';
+      limit?: number;
+    }
+  ) => Promise<Array<{ id: string; data: Record<string, unknown> }>>;
+  runAtomicTransaction: <T>(fn: (ctx: AtomicTxContext) => Promise<T>) => Promise<T>;
+  applyGiftToRankings: (
+    verifiedTx: {
+      id: string;
+      senderUid: string;
+      senderName: string;
+      receiverUid: string;
+      receiverName: string;
+      roomId: string;
+      giftId: string;
+      giftName: string;
+      diamondCost: number;
+      creatorShare: number;
+      txType: string;
+      status: string;
+      createdAtIso: string;
+    },
+    metadata?: {
+      roomSummary?: {
+        id: string;
+        title: string;
+        hostUid: string;
+        hostName: string;
+        hostAvatar: string;
+        category: string;
+        regionId: string;
+        isActive: boolean;
+        activeEventTitle: string;
+      };
+    }
+  ) => Promise<unknown>;
+}
+
+function defaultDocName(docPath: string): string {
+  return getFirestoreDocName(docPath);
+}
+
+function createSetWrite(
+  docPath: string,
+  data: Record<string, unknown>,
+  options?: { exists?: boolean; serverTimestampField?: string }
+): FirestoreRestWriteOp {
+  const op: FirestoreRestWriteOp = {
+    update: {
+      name: defaultDocName(docPath),
+      fields: toFirestoreFields(data),
+    },
+  };
+  if (options?.exists !== undefined) {
+    op.currentDocument = { exists: options.exists };
+  }
+  if (options?.serverTimestampField) {
+    op.updateTransforms = [
+      {
+        fieldPath: options.serverTimestampField,
+        setToServerValue: 'REQUEST_TIME',
+      },
+    ];
+  }
+  return op;
+}
+
+function createPatchWrite(
+  docPath: string,
+  fields: Record<string, unknown>,
+  transforms?: Array<{
+    fieldPath: string;
+    increment?: number;
+    serverTimestamp?: boolean;
+  }>,
+  existsPrecondition?: boolean
+): FirestoreRestWriteOp {
+  const fieldPaths = Object.keys(fields);
+  const op: FirestoreRestWriteOp = {
+    update: {
+      name: defaultDocName(docPath),
+      fields: toFirestoreFields(fields),
+    },
+    updateMask: { fieldPaths },
+  };
+  if (existsPrecondition !== undefined) {
+    op.currentDocument = { exists: existsPrecondition };
+  }
+  if (transforms && transforms.length > 0) {
+    op.updateTransforms = transforms.map((t) => {
+      if (t.serverTimestamp) {
+        return { fieldPath: t.fieldPath, setToServerValue: 'REQUEST_TIME' as const };
+      }
+      return {
+        fieldPath: t.fieldPath,
+        increment: { integerValue: String(Math.round(t.increment ?? 0)) },
+      };
+    });
+  }
+  return op;
+}
+
+export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
+  const deps: EconomyEngineDeps = {
+    nowFn: customDeps?.nowFn ?? (() => Date.now()),
+    verifyMember: customDeps?.verifyMember ?? verifyApprovedMemberProfile,
+    getAuthToken: customDeps?.getAuthToken ?? getFirestoreAuthToken,
+    fetchDoc: customDeps?.fetchDoc ?? fetchFirestoreDocument,
+    queryCollection: customDeps?.queryCollection ?? runFirestoreCollectionQuery,
+    runAtomicTransaction:
+      customDeps?.runAtomicTransaction ??
+      ((fn) => runFirestoreAtomicTransaction((ctx) => fn(ctx))),
+    applyGiftToRankings:
+      customDeps?.applyGiftToRankings ??
+      ((verifiedTx, metadata) => rankingEngine.applyVerifiedGiftDirect(verifiedTx, metadata)),
+  };
+
+  const chatShareCooldownMap = new Map<string, number>();
+
+  function getNow(): number {
+    return deps.nowFn ? deps.nowFn() : Date.now();
+  }
+
+  async function sendGiftAtomic(
+    identity: VerifiedMemberIdentity,
+    body: Record<string, unknown>
+  ) {
+    const member = await deps.verifyMember(identity);
+    if (member.isMuted && !member.isAdmin) {
+      throw new HttpError(403, 'Muted accounts cannot send virtual gifts.');
+    }
+
+    const receiverUid = typeof body.receiverUid === 'string' ? body.receiverUid.trim() : '';
+    const giftId = typeof body.giftId === 'string' ? body.giftId.trim() : '';
+    const roomId = typeof body.roomId === 'string' ? body.roomId.trim() : '';
+    const pkBattleId = typeof body.pkBattleId === 'string' ? body.pkBattleId.trim() : '';
+    const rawQty = body.quantity === undefined ? 1 : Number(body.quantity);
+    const quantity = Number.isFinite(rawQty) ? Math.round(rawQty) : 1;
+
+    if (!VALID_ID_RE.test(receiverUid)) {
+      throw new HttpError(400, 'Valid receiverUid is required.');
+    }
+    if (receiverUid === identity.uid) {
+      throw new HttpError(400, 'You cannot send a gift to yourself.');
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
+      throw new HttpError(400, 'Gift quantity must be between 1 and 999.');
+    }
+    if (roomId && !VALID_ID_RE.test(roomId)) {
+      throw new HttpError(400, 'Invalid roomId.');
+    }
+    if (pkBattleId && !VALID_ID_RE.test(pkBattleId)) {
+      throw new HttpError(400, 'Invalid pkBattleId.');
+    }
+
+    const giftSpec = AUTHORITATIVE_VIRTUAL_GIFTS.get(giftId);
+    if (!giftSpec) {
+      throw new HttpError(400, 'Unknown virtual gift item.');
+    }
+
+    const refNow = getNow();
+    const nowIso = new Date(refNow).toISOString();
+    const dateKey = getAuthoritativeManilaWindow('daily', refNow).periodKey;
+    const totalDiamonds = giftSpec.diamonds * quantity;
+    const totalBeans = giftSpec.creatorShare * quantity;
+    const scaledName = quantity > 1 ? `${giftSpec.name} x${quantity}` : giftSpec.name;
+    const txId = `gift_${refNow}_${crypto.randomBytes(4).toString('hex')}`;
+
+    const senderWalletPath = `wallets/${identity.uid}`;
+    const receiverWalletPath = `wallets/${receiverUid}`;
+    const receiverUserPath = `users/${receiverUid}`;
+    const roomPath = roomId ? `liveRooms/${roomId}` : null;
+    const dailyTaskPath = roomId ? `liveRooms/${roomId}/daily_tasks/${dateKey}` : null;
+    const giverDedupPath = roomId
+      ? `liveRooms/${roomId}/daily_tasks/${dateKey}/givers/${identity.uid}`
+      : null;
+    const pkPath = pkBattleId ? `pkBattles/${pkBattleId}` : null;
+
+    const committedInfo = await deps.runAtomicTransaction(async (ctx) => {
+      const pathsToFetch = [senderWalletPath, receiverWalletPath, receiverUserPath];
+      if (roomPath) pathsToFetch.push(roomPath);
+      if (dailyTaskPath) pathsToFetch.push(dailyTaskPath);
+      if (giverDedupPath) pathsToFetch.push(giverDedupPath);
+      if (pkPath) pathsToFetch.push(pkPath);
+
+      const docsMap = await ctx.batchGet(pathsToFetch);
+      const senderWallet = docsMap.get(senderWalletPath);
+      const receiverWallet = docsMap.get(receiverWalletPath);
+      const receiverUser = docsMap.get(receiverUserPath);
+      const roomDoc = roomPath ? docsMap.get(roomPath) : null;
+      const dailyTaskDoc = dailyTaskPath ? docsMap.get(dailyTaskPath) : null;
+      const giverDedupDoc = giverDedupPath ? docsMap.get(giverDedupPath) : null;
+      const pkDoc = pkPath ? docsMap.get(pkPath) : null;
+
+      const currentBalance = Math.max(
+        0,
+        Math.round(Number(senderWallet?.diamondBalance ?? 0))
+      );
+      if (currentBalance < totalDiamonds) {
+        throw new HttpError(
+          400,
+          `Insufficient diamonds (${currentBalance} available, ${totalDiamonds} needed). Recharge via GCash in Wallet.`
+        );
+      }
+
+      const receiverName =
+        String(
+          receiverUser?.displayName ||
+            (roomDoc && String(roomDoc.hostUid || '') === receiverUid
+              ? roomDoc.hostName
+              : '') ||
+            'Creator'
+        )
+          .trim()
+          .slice(0, 60) || 'Creator';
+
+      const writes: FirestoreRestWriteOp[] = [];
+
+      // 1. Sender wallet deduction + totalSpent
+      writes.push(
+        createSetWrite(
+          senderWalletPath,
+          {
+            uid: identity.uid,
+            diamondBalance: currentBalance - totalDiamonds,
+            earningsDiamonds: Math.max(
+              0,
+              Math.round(Number(senderWallet?.earningsDiamonds ?? 0))
+            ),
+            totalRecharged: Math.max(
+              0,
+              Math.round(Number(senderWallet?.totalRecharged ?? 0))
+            ),
+            totalSpent:
+              Math.max(0, Math.round(Number(senderWallet?.totalSpent ?? 0))) +
+              totalDiamonds,
+            lastTxId: txId,
+            updatedAtIso: nowIso,
+          }
+        )
+      );
+
+      // 2. Receiver Beans credit
+      if (receiverWallet) {
+        writes.push(
+          createPatchWrite(
+            receiverWalletPath,
+            { lastTxId: txId, updatedAtIso: nowIso },
+            [{ fieldPath: 'earningsDiamonds', increment: totalBeans }],
+            true
+          )
+        );
+      } else {
+        writes.push(
+          createSetWrite(
+            receiverWalletPath,
+            {
+              uid: receiverUid,
+              diamondBalance: 0,
+              earningsDiamonds: totalBeans,
+              totalRecharged: 0,
+              totalSpent: 0,
+              lastTxId: txId,
+              updatedAtIso: nowIso,
+            },
+            { exists: false }
+          )
+        );
+      }
+
+      // 3. Immutable Gift Transaction record
+      writes.push(
+        createSetWrite(
+          `giftTransactions/${txId}`,
+          {
+            id: txId,
+            senderUid: identity.uid,
+            senderName: member.displayName.slice(0, 60),
+            receiverUid,
+            receiverName,
+            roomId,
+            giftId: giftSpec.id,
+            giftName: scaledName,
+            giftIcon: giftSpec.icon,
+            diamondCost: totalDiamonds,
+            creatorShare: totalBeans,
+            status: 'completed',
+            txType: 'gift',
+            createdAtIso: nowIso,
+          },
+          { exists: false }
+        )
+      );
+
+      // 4. Sender & Receiver Wallet Ledger entries
+      writes.push(
+        createSetWrite(
+          `walletTransactions/wt_out_${txId}`,
+          {
+            id: `wt_out_${txId}`,
+            uid: identity.uid,
+            type: 'gift_sent',
+            amountDiamonds: -totalDiamonds,
+            title: `Sent ${giftSpec.icon} ${scaledName} to ${receiverName}`.slice(0, 160),
+            referenceId: txId,
+            createdAtIso: nowIso,
+          },
+          { exists: false }
+        )
+      );
+      writes.push(
+        createSetWrite(
+          `walletTransactions/wt_in_${txId}`,
+          {
+            id: `wt_in_${txId}`,
+            uid: receiverUid,
+            type: 'gift_received',
+            amountDiamonds: totalBeans,
+            title: `Received ${giftSpec.icon} ${scaledName} from ${member.displayName} (+${totalBeans} Beans)`.slice(
+              0,
+              160
+            ),
+            referenceId: txId,
+            createdAtIso: nowIso,
+          },
+          { exists: false }
+        )
+      );
+
+      // 5. Room diamondScore + Real-Time Heat Score (+1 per coin) + Daily Tasks (atomic Beans + deduped unique givers)
+      let isNewGiverToday = false;
+      if (roomPath && roomDoc) {
+        writes.push(
+          createPatchWrite(
+            roomPath,
+            { updatedAtIso: nowIso },
+            [
+              { fieldPath: 'diamondScore', increment: totalDiamonds },
+              { fieldPath: 'heat_score', increment: totalDiamonds },
+              { fieldPath: 'updatedAt', serverTimestamp: true },
+            ],
+            true
+          )
+        );
+
+        isNewGiverToday = !giverDedupDoc;
+        if (dailyTaskPath) {
+          if (dailyTaskDoc) {
+            const transforms: Array<{ fieldPath: string; increment?: number }> = [
+              { fieldPath: 'beans_received', increment: totalBeans },
+            ];
+            if (isNewGiverToday) {
+              transforms.push({ fieldPath: 'unique_givers_count', increment: 1 });
+            }
+            writes.push(
+              createPatchWrite(
+                dailyTaskPath,
+                { updatedAtIso: nowIso },
+                transforms,
+                true
+              )
+            );
+          } else {
+            writes.push(
+              createSetWrite(
+                dailyTaskPath,
+                {
+                  dateKey,
+                  roomId,
+                  hostUid: String(roomDoc.hostUid || receiverUid),
+                  beans_received: totalBeans,
+                  unique_givers_count: 1,
+                  unique_guests_count: 0,
+                  heart_count: 0,
+                  hostRewardClaimed: false,
+                  participantClaimsCount: 0,
+                  updatedAtIso: nowIso,
+                },
+                { exists: false }
+              )
+            );
+          }
+        }
+
+        if (giverDedupPath && isNewGiverToday) {
+          writes.push(
+            createSetWrite(
+              giverDedupPath,
+              {
+                uid: identity.uid,
+                roomId,
+                dateKey,
+                firstGiftAtIso: nowIso,
+              },
+              { exists: false }
+            )
+          );
+        }
+
+        writes.push(
+          createSetWrite(
+            `liveRooms/${roomId}/messages/msg_${txId}`,
+            {
+              roomId,
+              senderUid: identity.uid,
+              senderName: member.displayName.slice(0, 60),
+              senderRole: member.familyRole,
+              text: `sent ${giftSpec.icon} ${scaledName} (+${totalDiamonds}💎) to ${receiverName}!`.slice(
+                0,
+                400
+              ),
+              type: 'gift',
+              giftId: giftSpec.id,
+              giftName: scaledName,
+              giftIcon: giftSpec.icon,
+              giftDiamonds: totalDiamonds,
+              giftTxId: txId,
+              receiverName,
+            },
+            { exists: false, serverTimestampField: 'createdAt' }
+          )
+        );
+      }
+
+      // 6. Active PK Battle score increment
+      if (pkPath && pkDoc && String(pkDoc.status || '') === 'active') {
+        if (String(pkDoc.challengerUid || '') === receiverUid) {
+          writes.push(
+            createPatchWrite(
+              pkPath,
+              { updatedAtIso: nowIso },
+              [{ fieldPath: 'challengerScore', increment: totalDiamonds }],
+              true
+            )
+          );
+        } else if (String(pkDoc.opponentUid || '') === receiverUid) {
+          writes.push(
+            createPatchWrite(
+              pkPath,
+              { updatedAtIso: nowIso },
+              [{ fieldPath: 'opponentScore', increment: totalDiamonds }],
+              true
+            )
+          );
+        }
+      }
+
+      // 7. Recipient Notification
+      writes.push(
+        createSetWrite(
+          `notifications/notif_${txId}`,
+          {
+            recipientUid: receiverUid,
+            senderUid: identity.uid,
+            type: 'gift',
+            title: `Received ${giftSpec.icon} ${scaledName}!`.slice(0, 120),
+            body: `${member.displayName} sent you ${scaledName} (+${totalBeans} Beans earned).`.slice(
+              0,
+              240
+            ),
+            linkSection: 'wallet',
+            linkTargetId: txId,
+            read: false,
+          },
+          { exists: false, serverTimestampField: 'createdAt' }
+        )
+      );
+
+      await ctx.commit(writes);
+
+      return {
+        receiverName,
+        isNewGiverToday,
+        roomSummary: roomDoc
+          ? {
+              id: roomId,
+              title: String(roomDoc.title || 'Live Room'),
+              hostUid: String(roomDoc.hostUid || receiverUid),
+              hostName: String(roomDoc.hostName || receiverName),
+              hostAvatar: String(roomDoc.hostAvatar || '/hiraya-emblem.svg'),
+              category: String(roomDoc.category || ''),
+              regionId: 'ph_all',
+              isActive: Boolean(roomDoc.isActive),
+              activeEventTitle: String(roomDoc.activeEventTitle || ''),
+            }
+          : undefined,
+      };
+    });
+
+    const verifiedTx = {
+      id: txId,
+      senderUid: identity.uid,
+      senderName: member.displayName.slice(0, 60),
+      receiverUid,
+      receiverName: committedInfo.receiverName,
+      roomId,
+      giftId: giftSpec.id,
+      giftName: scaledName,
+      giftIcon: giftSpec.icon,
+      diamondCost: totalDiamonds,
+      creatorShare: totalBeans,
+      txType: 'gift',
+      status: 'completed',
+      createdAtIso: nowIso,
+    };
+
+    // Immediately reflect on live multi-category leaderboards + SSE streams
+    await deps
+      .applyGiftToRankings(verifiedTx, {
+        roomSummary: committedInfo.roomSummary,
+      })
+      .catch(() => {});
+
+    return {
+      transaction: verifiedTx,
+      dateKey,
+      isNewGiverToday: committedInfo.isNewGiverToday,
+    };
+  }
+
+  async function recordHeatEvent(
+    identity: VerifiedMemberIdentity,
+    roomId: string,
+    body: Record<string, unknown>
+  ): Promise<{
+    ok: boolean;
+    eventType: 'chat' | 'guest_seat_join' | 'share';
+    addedHeat: number;
+    uniqueGuestIncremented: boolean;
+    deduplicated: boolean;
+    cooldownRemainingMs: number;
+  }> {
+    await deps.verifyMember(identity);
+    const cleanRoomId = roomId.trim();
+    if (!VALID_ID_RE.test(cleanRoomId)) {
+      throw new HttpError(400, 'Valid roomId is required.');
+    }
+
+    const rawType = String(body.eventType || '').trim();
+    const eventType: 'chat' | 'guest_seat_join' | 'share' | null =
+      rawType === 'chat'
+        ? 'chat'
+        : rawType === 'guest_seat_join'
+          ? 'guest_seat_join'
+          : rawType === 'share'
+            ? 'share'
+            : null;
+    if (!eventType) {
+      throw new HttpError(400, 'Unsupported heat eventType.');
+    }
+
+    const refNow = getNow();
+    const nowIso = new Date(refNow).toISOString();
+    const dateKey = getAuthoritativeManilaWindow('daily', refNow).periodKey;
+
+    if (eventType === 'chat' || eventType === 'share') {
+      const cdKey = `${cleanRoomId}:${identity.uid}:${eventType}`;
+      const cooldownMs =
+        eventType === 'chat' ? HEAT_COOLDOWN_MS.chat : HEAT_COOLDOWN_MS.share;
+      const lastAt = chatShareCooldownMap.get(cdKey) ?? 0;
+      const elapsed = refNow - lastAt;
+      if (elapsed < cooldownMs) {
+        return {
+          ok: true,
+          eventType,
+          addedHeat: 0,
+          uniqueGuestIncremented: false,
+          deduplicated: false,
+          cooldownRemainingMs: cooldownMs - elapsed,
+        };
+      }
+
+      const deltaHeat =
+        eventType === 'chat' ? HEAT_WEIGHTS.chatMessage : HEAT_WEIGHTS.roomShare;
+
+      await deps.runAtomicTransaction(async (ctx) => {
+        const roomPath = `liveRooms/${cleanRoomId}`;
+        const docsMap = await ctx.batchGet([roomPath]);
+        const roomDoc = docsMap.get(roomPath);
+        if (!roomDoc || !roomDoc.isActive) {
+          throw new HttpError(404, 'Active live room not found.');
+        }
+
+        await ctx.commit([
+          createPatchWrite(
+            roomPath,
+            { updatedAtIso: nowIso },
+            [
+              { fieldPath: 'heat_score', increment: deltaHeat },
+              { fieldPath: 'updatedAt', serverTimestamp: true },
+            ],
+            true
+          ),
+        ]);
+      });
+
+      chatShareCooldownMap.set(cdKey, refNow);
+      if (chatShareCooldownMap.size > 5000) {
+        const firstKey = chatShareCooldownMap.keys().next().value;
+        if (firstKey) chatShareCooldownMap.delete(firstKey);
+      }
+
+      return {
+        ok: true,
+        eventType,
+        addedHeat: deltaHeat,
+        uniqueGuestIncremented: false,
+        deduplicated: false,
+        cooldownRemainingMs: 0,
+      };
+    }
+
+    // guest_seat_join: deduplicate per Manila day by (roomId, YYYY-MM-DD, uid)
+    const outcome = await deps.runAtomicTransaction(async (ctx) => {
+      const roomPath = `liveRooms/${cleanRoomId}`;
+      const dailyTaskPath = `liveRooms/${cleanRoomId}/daily_tasks/${dateKey}`;
+      const guestDedupPath = `liveRooms/${cleanRoomId}/daily_tasks/${dateKey}/guests/${identity.uid}`;
+      const docsMap = await ctx.batchGet([roomPath, dailyTaskPath, guestDedupPath]);
+      const roomDoc = docsMap.get(roomPath);
+      const dailyTaskDoc = docsMap.get(dailyTaskPath);
+      const guestDedupDoc = docsMap.get(guestDedupPath);
+
+      if (!roomDoc || !roomDoc.isActive) {
+        throw new HttpError(404, 'Active live room not found.');
+      }
+
+      const hostUid = String(roomDoc.hostUid || '');
+      if (hostUid === identity.uid || guestDedupDoc) {
+        return {
+          addedHeat: 0,
+          uniqueGuestIncremented: false,
+          deduplicated: true,
+        };
+      }
+
+      const writes: FirestoreRestWriteOp[] = [
+        createPatchWrite(
+          roomPath,
+          { updatedAtIso: nowIso },
+          [
+            { fieldPath: 'heat_score', increment: HEAT_WEIGHTS.guestSeatJoin },
+            { fieldPath: 'updatedAt', serverTimestamp: true },
+          ],
+          true
+        ),
+        createSetWrite(
+          guestDedupPath,
+          {
+            uid: identity.uid,
+            roomId: cleanRoomId,
+            dateKey,
+            firstJoinedAtIso: nowIso,
+          },
+          { exists: false }
+        ),
+      ];
+
+      if (dailyTaskDoc) {
+        writes.push(
+          createPatchWrite(
+            dailyTaskPath,
+            { updatedAtIso: nowIso },
+            [{ fieldPath: 'unique_guests_count', increment: 1 }],
+            true
+          )
+        );
+      } else {
+        writes.push(
+          createSetWrite(
+            dailyTaskPath,
+            {
+              dateKey,
+              roomId: cleanRoomId,
+              hostUid,
+              beans_received: 0,
+              unique_givers_count: 0,
+              unique_guests_count: 1,
+              heart_count: 0,
+              hostRewardClaimed: false,
+              participantClaimsCount: 0,
+              updatedAtIso: nowIso,
+            },
+            { exists: false }
+          )
+        );
+      }
+
+      await ctx.commit(writes);
+      return {
+        addedHeat: HEAT_WEIGHTS.guestSeatJoin,
+        uniqueGuestIncremented: true,
+        deduplicated: false,
+      };
+    });
+
+    return {
+      ok: true,
+      eventType: 'guest_seat_join',
+      addedHeat: outcome.addedHeat,
+      uniqueGuestIncremented: outcome.uniqueGuestIncremented,
+      deduplicated: outcome.deduplicated,
+      cooldownRemainingMs: 0,
+    };
+  }
+
+  async function getRoomDailyTaskState(
+    identity: VerifiedMemberIdentity,
+    roomId: string
+  ) {
+    await deps.verifyMember(identity);
+    const cleanRoomId = roomId.trim();
+    if (!VALID_ID_RE.test(cleanRoomId)) {
+      throw new HttpError(400, 'Valid roomId is required.');
+    }
+
+    const token = (await deps.getAuthToken(identity.rawToken)) || identity.rawToken;
+    const refNow = getNow();
+    const dateKey = getAuthoritativeManilaWindow('daily', refNow).periodKey;
+    const dailyTaskPath = `liveRooms/${cleanRoomId}/daily_tasks/${dateKey}`;
+    const giverPath = `${dailyTaskPath}/givers/${identity.uid}`;
+    const guestPath = `${dailyTaskPath}/guests/${identity.uid}`;
+    const claimPath = `${dailyTaskPath}/claims/${identity.uid}`;
+
+    const [roomDoc, taskDoc, giverDoc, guestDoc, claimDoc] = await Promise.all([
+      deps.fetchDoc(`liveRooms/${cleanRoomId}`, token).catch(() => null),
+      deps.fetchDoc(dailyTaskPath, token).catch(() => null),
+      deps.fetchDoc(giverPath, token).catch(() => null),
+      deps.fetchDoc(guestPath, token).catch(() => null),
+      deps.fetchDoc(claimPath, token).catch(() => null),
+    ]);
+
+    const hostUid = String(roomDoc?.hostUid || '');
+    const beansReceived = Math.max(0, Number(taskDoc?.beans_received ?? 0));
+    const uniqueGiversCount = Math.max(0, Number(taskDoc?.unique_givers_count ?? 0));
+    const uniqueGuestsCount = Math.max(0, Number(taskDoc?.unique_guests_count ?? 0));
+    const heartCount = Math.max(
+      0,
+      Number(taskDoc?.heart_count ?? 0),
+      Number(roomDoc?.heartCount ?? 0)
+    );
+
+    return {
+      dateKey,
+      roomId: cleanRoomId,
+      hostUid,
+      beansReceived,
+      uniqueGiversCount,
+      uniqueGuestsCount,
+      heartCount,
+      hostRewardClaimed: Boolean(taskDoc?.hostRewardClaimed),
+      hostRewardClaimedAtIso:
+        typeof taskDoc?.hostRewardClaimedAtIso === 'string'
+          ? taskDoc.hostRewardClaimedAtIso
+          : undefined,
+      participantClaimsCount: Math.max(0, Number(taskDoc?.participantClaimsCount ?? 0)),
+      participantRewardClaimedByViewer: Boolean(claimDoc),
+      viewerIsEligibleParticipant:
+        hostUid !== identity.uid && Boolean(giverDoc || guestDoc),
+      updatedAtIso:
+        typeof taskDoc?.updatedAtIso === 'string' ? taskDoc.updatedAtIso : undefined,
+      serverNowMs: refNow,
+    };
+  }
+
+  async function claimRoomDailyTaskReward(
+    identity: VerifiedMemberIdentity,
+    roomId: string,
+    body: Record<string, unknown>
+  ): Promise<{
+    ok: boolean;
+    rewardType: 'room' | 'participant';
+    rewardDiamonds: number;
+    dateKey: string;
+  }> {
+    await deps.verifyMember(identity);
+    const cleanRoomId = roomId.trim();
+    if (!VALID_ID_RE.test(cleanRoomId)) {
+      throw new HttpError(400, 'Valid roomId is required.');
+    }
+
+    const rewardType =
+      body.rewardType === 'room'
+        ? 'room'
+        : body.rewardType === 'participant'
+          ? 'participant'
+          : null;
+    if (!rewardType) {
+      throw new HttpError(400, 'rewardType must be "room" or "participant".');
+    }
+
+    const refNow = getNow();
+    const nowIso = new Date(refNow).toISOString();
+    const dateKey = getAuthoritativeManilaWindow('daily', refNow).periodKey;
+    const roomPath = `liveRooms/${cleanRoomId}`;
+    const dailyTaskPath = `liveRooms/${cleanRoomId}/daily_tasks/${dateKey}`;
+    const giverPath = `${dailyTaskPath}/givers/${identity.uid}`;
+    const guestPath = `${dailyTaskPath}/guests/${identity.uid}`;
+    const claimPath = `${dailyTaskPath}/claims/${identity.uid}`;
+    const walletPath = `wallets/${identity.uid}`;
+
+    const rewardDiamonds =
+      rewardType === 'room' ? ROOM_REWARD_DIAMONDS : PARTICIPANT_REWARD_DIAMONDS;
+
+    await deps.runAtomicTransaction(async (ctx) => {
+      const docsMap = await ctx.batchGet([
+        roomPath,
+        dailyTaskPath,
+        giverPath,
+        guestPath,
+        claimPath,
+        walletPath,
+      ]);
+
+      const roomDoc = docsMap.get(roomPath);
+      const taskDoc = docsMap.get(dailyTaskPath);
+      const giverDoc = docsMap.get(giverPath);
+      const guestDoc = docsMap.get(guestPath);
+      const claimDoc = docsMap.get(claimPath);
+      const walletDoc = docsMap.get(walletPath);
+
+      if (!roomDoc) {
+        throw new HttpError(404, 'Live room not found.');
+      }
+
+      const hostUid = String(roomDoc.hostUid || '');
+      const beansReceived = Math.max(0, Number(taskDoc?.beans_received ?? 0));
+      const uniqueGiversCount = Math.max(0, Number(taskDoc?.unique_givers_count ?? 0));
+      const uniqueGuestsCount = Math.max(0, Number(taskDoc?.unique_guests_count ?? 0));
+      const heartCount = Math.max(
+        0,
+        Number(taskDoc?.heart_count ?? 0),
+        Number(roomDoc.heartCount ?? 0)
+      );
+
+      const stars = computeDailyTaskStars({
+        beansReceived,
+        uniqueGiversCount,
+        uniqueGuestsCount,
+        heartCount,
+      });
+
+      const writes: FirestoreRestWriteOp[] = [];
+      const txId = `tx_dt_${rewardType}_${cleanRoomId}_${dateKey}_${identity.uid}`;
+
+      if (rewardType === 'room') {
+        if (hostUid !== identity.uid) {
+          throw new HttpError(403, 'Only the room host can claim the daily Room Reward.');
+        }
+        if (stars < ROOM_REWARD_STARS_REQUIRED) {
+          throw new HttpError(
+            400,
+            `Reach ${ROOM_REWARD_STARS_REQUIRED} daily room stars before claiming the Room Reward (${stars}/${ROOM_REWARD_STARS_REQUIRED}).`
+          );
+        }
+        if (taskDoc?.hostRewardClaimed === true) {
+          throw new HttpError(400, "Today's Room Reward has already been claimed by the host.");
+        }
+
+        if (taskDoc) {
+          writes.push(
+            createPatchWrite(
+              dailyTaskPath,
+              {
+                hostRewardClaimed: true,
+                hostRewardClaimedAtIso: nowIso,
+                updatedAtIso: nowIso,
+              },
+              undefined,
+              true
+            )
+          );
+        } else {
+          writes.push(
+            createSetWrite(
+              dailyTaskPath,
+              {
+                dateKey,
+                roomId: cleanRoomId,
+                hostUid,
+                beans_received: beansReceived,
+                unique_givers_count: uniqueGiversCount,
+                unique_guests_count: uniqueGuestsCount,
+                heart_count: heartCount,
+                hostRewardClaimed: true,
+                hostRewardClaimedAtIso: nowIso,
+                participantClaimsCount: 0,
+                updatedAtIso: nowIso,
+              },
+              { exists: false }
+            )
+          );
+        }
+      } else {
+        if (hostUid === identity.uid) {
+          throw new HttpError(400, 'Room hosts claim the Host Room Reward instead of Participant Reward.');
+        }
+        if (stars < PARTICIPANT_REWARD_STARS_REQUIRED) {
+          throw new HttpError(
+            400,
+            `Room must reach ${PARTICIPANT_REWARD_STARS_REQUIRED} stars to unlock Participant Rewards (${stars}/${PARTICIPANT_REWARD_STARS_REQUIRED}).`
+          );
+        }
+        if (!giverDoc && !guestDoc) {
+          throw new HttpError(
+            403,
+            'Send a gift or take a guest seat in this room today to qualify for the Participant Reward.'
+          );
+        }
+        if (claimDoc) {
+          throw new HttpError(
+            400,
+            'You have already claimed your Participant Reward for this room today.'
+          );
+        }
+
+        writes.push(
+          createSetWrite(
+            claimPath,
+            {
+              uid: identity.uid,
+              roomId: cleanRoomId,
+              dateKey,
+              rewardDiamonds,
+              claimedAtIso: nowIso,
+            },
+            { exists: false }
+          )
+        );
+
+        if (taskDoc) {
+          writes.push(
+            createPatchWrite(
+              dailyTaskPath,
+              { updatedAtIso: nowIso },
+              [{ fieldPath: 'participantClaimsCount', increment: 1 }],
+              true
+            )
+          );
+        } else {
+          writes.push(
+            createSetWrite(
+              dailyTaskPath,
+              {
+                dateKey,
+                roomId: cleanRoomId,
+                hostUid,
+                beans_received: beansReceived,
+                unique_givers_count: uniqueGiversCount,
+                unique_guests_count: uniqueGuestsCount,
+                heart_count: heartCount,
+                hostRewardClaimed: false,
+                participantClaimsCount: 1,
+                updatedAtIso: nowIso,
+              },
+              { exists: false }
+            )
+          );
+        }
+      }
+
+      if (walletDoc) {
+        writes.push(
+          createPatchWrite(
+            walletPath,
+            { lastTxId: txId, updatedAtIso: nowIso },
+            [{ fieldPath: 'diamondBalance', increment: rewardDiamonds }],
+            true
+          )
+        );
+      } else {
+        writes.push(
+          createSetWrite(
+            walletPath,
+            {
+              uid: identity.uid,
+              diamondBalance: rewardDiamonds,
+              earningsDiamonds: 0,
+              totalRecharged: 0,
+              totalSpent: 0,
+              lastTxId: txId,
+              updatedAtIso: nowIso,
+            },
+            { exists: false }
+          )
+        );
+      }
+
+      writes.push(
+        createSetWrite(
+          `walletTransactions/${txId}`,
+          {
+            id: txId,
+            uid: identity.uid,
+            type: 'mission_reward',
+            amountDiamonds: rewardDiamonds,
+            title:
+              rewardType === 'room'
+                ? 'Daily Room Reward (Host Spotlight)'
+                : 'Daily Room Participant Reward',
+            referenceId: `${cleanRoomId}_${dateKey}`,
+            createdAtIso: nowIso,
+          },
+          { exists: false }
+        )
+      );
+
+      await ctx.commit(writes);
+    });
+
+    return {
+      ok: true,
+      rewardType,
+      rewardDiamonds,
+      dateKey,
+    };
+  }
+
+  async function claimMissionAtomic(
+    identity: VerifiedMemberIdentity,
+    body: Record<string, unknown>
+  ): Promise<{
+    ok: boolean;
+    entryId: string;
+    rewardDiamonds: number;
+    rewardXp: number;
+  }> {
+    await deps.verifyMember(identity);
+    const missionId = typeof body.missionId === 'string' ? body.missionId.trim() : '';
+    const mission = AUTHORITATIVE_MISSIONS.get(missionId);
+    if (!mission) {
+      throw new HttpError(400, 'Unknown mission ID.');
+    }
+
+    const refNow = getNow();
+    const nowIso = new Date(refNow).toISOString();
+    const entryId = getManilaMissionEntryId(identity.uid, mission, refNow);
+    const missionPath = `userMissions/${entryId}`;
+    const walletPath = `wallets/${identity.uid}`;
+    const userPath = `users/${identity.uid}`;
+    const dirPath = `memberDirectory/${identity.uid}`;
+    const txId = `tx_mis_${entryId}`;
+
+    await deps.runAtomicTransaction(async (ctx) => {
+      const docsMap = await ctx.batchGet([missionPath, walletPath, userPath, dirPath]);
+      const missionDoc = docsMap.get(missionPath);
+      const walletDoc = docsMap.get(walletPath);
+      const userDoc = docsMap.get(userPath);
+      const dirDoc = docsMap.get(dirPath);
+
+      if (missionDoc && missionDoc.claimed === true) {
+        throw new HttpError(
+          400,
+          'You have already claimed this mission reward for this period.'
+        );
+      }
+
+      const writes: FirestoreRestWriteOp[] = [
+        createSetWrite(
+          missionPath,
+          {
+            id: entryId,
+            uid: identity.uid,
+            missionId: mission.id,
+            progress: mission.targetCount,
+            rewardXp: mission.rewardXp,
+            claimed: true,
+            claimedAtIso: nowIso,
+          },
+          { exists: false }
+        ),
+        createSetWrite(
+          `walletTransactions/${txId}`,
+          {
+            id: txId,
+            uid: identity.uid,
+            type: 'mission_reward',
+            amountDiamonds: mission.rewardDiamonds,
+            title: `Mission Reward: ${mission.title}`,
+            referenceId: mission.id,
+            createdAtIso: nowIso,
+          },
+          { exists: false }
+        ),
+      ];
+
+      if (walletDoc) {
+        writes.push(
+          createPatchWrite(
+            walletPath,
+            { lastTxId: txId, updatedAtIso: nowIso },
+            [{ fieldPath: 'diamondBalance', increment: mission.rewardDiamonds }],
+            true
+          )
+        );
+      } else {
+        writes.push(
+          createSetWrite(
+            walletPath,
+            {
+              uid: identity.uid,
+              diamondBalance: mission.rewardDiamonds,
+              earningsDiamonds: 0,
+              totalRecharged: 0,
+              totalSpent: 0,
+              lastTxId: txId,
+              updatedAtIso: nowIso,
+            },
+            { exists: false }
+          )
+        );
+      }
+
+      if (mission.rewardXp > 0 && userDoc) {
+        const currXp = Math.max(0, Math.round(Number(userDoc.xp ?? 0)));
+        const nextXp = currXp + mission.rewardXp;
+        const nextLevel = Math.max(
+          Math.max(1, Math.round(Number(userDoc.userLevel ?? 1))),
+          computeLevelFromXp(nextXp)
+        );
+        writes.push(
+          createPatchWrite(
+            userPath,
+            { xp: nextXp, userLevel: nextLevel },
+            [
+              { fieldPath: 'updatedAt', serverTimestamp: true },
+              { fieldPath: 'lastActive', serverTimestamp: true },
+            ],
+            true
+          )
+        );
+        if (dirDoc) {
+          writes.push(
+            createPatchWrite(
+              dirPath,
+              { xp: nextXp, userLevel: nextLevel },
+              [
+                { fieldPath: 'updatedAt', serverTimestamp: true },
+                { fieldPath: 'lastActive', serverTimestamp: true },
+              ],
+              true
+            )
+          );
+        }
+      }
+
+      await ctx.commit(writes);
+    });
+
+    return {
+      ok: true,
+      entryId,
+      rewardDiamonds: mission.rewardDiamonds,
+      rewardXp: mission.rewardXp,
+    };
+  }
+
+  async function getLiveHeatList(identity: VerifiedMemberIdentity, limitCount = 50) {
+    await deps.verifyMember(identity);
+    const token = (await deps.getAuthToken(identity.rawToken)) || identity.rawToken;
+    const roomRows = await deps.queryCollection('liveRooms', token, { limit: 100 });
+    const list = roomRows
+      .filter((row) => Boolean(row.data.isActive))
+      .map((row) => {
+        const d = row.data;
+        const heatScore = Math.max(
+          0,
+          Math.round(Number(d.heat_score ?? d.heatScore ?? 0))
+        );
+        return {
+          id: String(d.id || row.id),
+          hostUid: String(d.hostUid || ''),
+          hostName: String(d.hostName || 'Host'),
+          avatar: String(d.hostAvatar || d.coverUrl || '/hiraya-emblem.svg'),
+          title: String(d.title || d.category || 'Live Room'),
+          heatScore,
+          diamondScore: Math.max(0, Number(d.diamondScore ?? 0)),
+          heartCount: Math.max(0, Number(d.heartCount ?? 0)),
+          peakViewers: Math.max(0, Number(d.peakViewers ?? 0)),
+        };
+      })
+      .sort((a, b) => {
+        if (b.heatScore !== a.heatScore) return b.heatScore - a.heatScore;
+        if (b.diamondScore !== a.diamondScore) return b.diamondScore - a.diamondScore;
+        return a.id.localeCompare(b.id);
+      })
+      .slice(0, Math.min(100, Math.max(1, limitCount)));
+
+    return {
+      rooms: list,
+      serverNowMs: getNow(),
+    };
+  }
+
+  return {
+    sendGiftAtomic,
+    recordHeatEvent,
+    getRoomDailyTaskState,
+    claimRoomDailyTaskReward,
+    claimMissionAtomic,
+    getLiveHeatList,
+  };
+}
+
+export const economyEngine = createEconomyEngine();

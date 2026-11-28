@@ -31,6 +31,7 @@ import type {
   LiveRoom,
   LiveRoomViewer,
   MemberDirectoryProfile,
+  RankingBadgeSummary,
 } from '../../../types/community';
 import {
   playTimerBassPulse,
@@ -437,6 +438,7 @@ interface ActualLiveChatAndToolbarProps {
   messages: ActualLiveChatItem[];
   members?: MemberDirectoryProfile[];
   viewers?: LiveRoomViewer[];
+  rankingBadgesByUid?: Record<string, RankingBadgeSummary[]>;
   recentGiftToasts: Array<{
     key: string;
     sender: string;
@@ -643,6 +645,7 @@ const LiveChatMessageRow = memo(function LiveChatMessageRow({
   level,
   vip,
   famBadge,
+  topRankBadge,
   onTapChatUser,
 }: {
   msg: ActualLiveChatItem;
@@ -651,6 +654,7 @@ const LiveChatMessageRow = memo(function LiveChatMessageRow({
   level?: number;
   vip: number;
   famBadge: string;
+  topRankBadge?: RankingBadgeSummary;
   onTapChatUser: (uid: string) => void;
 }) {
   return (
@@ -677,6 +681,27 @@ const LiveChatMessageRow = memo(function LiveChatMessageRow({
               <span className="inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-[#FFF7D6] leading-none shadow-sm">
                 <ShieldCheck size={8.5} className="text-[#F4D06F]" />
                 Admin
+              </span>
+            )}
+            {topRankBadge && (
+              <span
+                title={topRankBadge.label}
+                className={`inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-full text-[9px] font-extrabold leading-none shadow-sm ${
+                  topRankBadge.rank === 1
+                    ? 'bg-gradient-to-r from-[#FDE047] to-[#F59E0B] text-[#3B0764]'
+                    : topRankBadge.rank === 2
+                      ? 'bg-gradient-to-r from-[#F8FAFC] to-[#CBD5E1] text-[#0F172A]'
+                      : 'bg-gradient-to-r from-[#FED7AA] to-[#FB923C] text-[#431407]'
+                }`}
+              >
+                <Trophy size={8} />
+                {`#${topRankBadge.rank} ${
+                  topRankBadge.period === 'hourly'
+                    ? 'Hr'
+                    : topRankBadge.period === 'daily'
+                      ? 'Day'
+                      : 'Wk'
+                }`}
               </span>
             )}
             {typeof level === 'number' && level > 0 && (
@@ -968,6 +993,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   messages,
   members = [],
   viewers = [],
+  rankingBadgesByUid,
   recentGiftToasts,
   floatingGiftBanner,
   heartBurstNonce = 0,
@@ -1245,6 +1271,10 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
                       ? roleLabel
                       : '');
 
+                  const topRankBadge = msg.uid
+                    ? rankingBadgesByUid?.[msg.uid]?.[0]
+                    : undefined;
+
                   return (
                     <LiveChatMessageRow
                       key={msg.id}
@@ -1254,6 +1284,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
                       level={level}
                       vip={vip}
                       famBadge={famBadge}
+                      topRankBadge={topRankBadge}
                       onTapChatUser={onTapChatUser}
                     />
                   );

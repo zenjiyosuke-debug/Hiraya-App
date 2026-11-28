@@ -2,47 +2,69 @@ import type {
   GiftTransaction,
   LiveRoom,
   MissionItem,
+  RoomDailyTaskDoc,
   UserMissionProgress,
 } from '../types/community';
+import {
+  formatAuthoritativeCountdown,
+  getAuthoritativeManilaWindow,
+  RANKING_TIMEZONE_OFFSET_MINUTES,
+} from './rankingBadges';
 
 const MISSION_PROGRESS_EVENT = 'hiraya:mission-progress';
+const MANILA_OFFSET_MS = RANKING_TIMEZONE_OFFSET_MINUTES * 60_000;
+
+const REJECTED_TX_STATUSES = new Set([
+  'failed',
+  'canceled',
+  'cancelled',
+  'refunded',
+  'reversed',
+  'void',
+  'pending',
+]);
+
+const REJECTED_TX_TYPES = new Set([
+  'recharge',
+  'transfer',
+  'wallet_transfer',
+  'withdrawal',
+  'refund',
+]);
+
+export function getManilaDateKey(nowMs = Date.now()): string {
+  return getAuthoritativeManilaWindow('daily', nowMs).periodKey;
+}
 
 export function getLocalDateKey(nowMs = Date.now()): string {
-  const d = new Date(nowMs);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return getManilaDateKey(nowMs);
 }
 
 export function getPeriodStartMs(
   period: 'hourly' | 'daily' | 'weekly',
   nowMs = Date.now()
 ): number {
-  const d = new Date(nowMs);
-  if (period === 'hourly') {
-    d.setMinutes(0, 0, 0);
-    return d.getTime();
-  }
-  if (period === 'daily') {
-    d.setHours(0, 0, 0, 0);
-    return d.getTime();
-  }
-  // Monday 00:00:00.000 local time (aligned with weekly countdown)
-  const jsDay = d.getDay();
-  const daysSinceMonday = jsDay === 0 ? 6 : jsDay - 1;
-  d.setDate(d.getDate() - daysSinceMonday);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+  return getAuthoritativeManilaWindow(period, nowMs).startsAtMs;
+}
+
+export function getManilaWeekKey(nowMs = Date.now()): string {
+  return getAuthoritativeManilaWindow('weekly', nowMs).periodKey;
 }
 
 export function getLocalWeekKey(nowMs = Date.now()): string {
-  const mondayMs = getPeriodStartMs('weekly', nowMs);
-  const monday = new Date(mondayMs);
-  const yearStart = new Date(monday.getFullYear(), 0, 1);
-  const diffDays = Math.floor((mondayMs - yearStart.getTime()) / 86400_000);
-  const weekNum = Math.max(1, Math.ceil((diffDays + yearStart.getDay() + 1) / 7));
-  return `${monday.getFullYear()}-W${String(weekNum).padStart(2, '0')}`;
+  return getManilaWeekKey(nowMs);
+}
+
+export function getManilaWeekdayIndex(nowMs = Date.now()): number {
+  const shifted = new Date(nowMs + MANILA_OFFSET_MS);
+  const jsDay = shifted.getUTCDay();
+  return jsDay === 0 ? 6 : jsDay - 1;
+}
+
+export function getManilaDailyResetCountdown(nowMs = Date.now()): string {
+  const win = getAuthoritativeManilaWindow('daily', nowMs);
+  const cd = formatAuthoritativeCountdown(win.endsAtMs, nowMs);
+  return `${String(cd.hours).padStart(2, '0')}:${String(cd.mins).padStart(2, '0')}:${String(cd.secs).padStart(2, '0')}`;
 }
 
 export function getMissionPeriodStartMs(
@@ -61,8 +83,8 @@ export function buildMissionEntryId(
 ): string {
   const suffix =
     mission.category === 'weekly'
-      ? `w_${getLocalWeekKey(nowMs)}`
-      : `d_${getLocalDateKey(nowMs)}`;
+      ? `w_${getManilaWeekKey(nowMs)}`
+      : `d_${getManilaDateKey(nowMs)}`;
   return `${uid}_${mission.id}_${suffix}`;
 }
 
@@ -95,7 +117,7 @@ function dispatchMissionProgressUpdate(): void {
 
 export function addLiveWatchSeconds(uid: string, deltaSec: number): void {
   if (!uid || deltaSec <= 0 || typeof window === 'undefined') return;
-  const key = `hiraya_watch_${uid}_${getLocalDateKey()}`;
+  const key = `hiraya_watch_${uid}_${getManilaDateKey()}`;
   try {
     const prev = Math.max(0, Number(window.localStorage.getItem(key) || '0') || 0);
     window.localStorage.setItem(key, String(prev + Math.round(deltaSec)));
@@ -107,7 +129,7 @@ export function addLiveWatchSeconds(uid: string, deltaSec: number): void {
 
 export function getLiveWatchSecondsToday(uid: string, nowMs = Date.now()): number {
   if (!uid || typeof window === 'undefined') return 0;
-  const key = `hiraya_watch_${uid}_${getLocalDateKey(nowMs)}`;
+  const key = `hiraya_watch_${uid}_${getManilaDateKey(nowMs)}`;
   try {
     return Math.max(0, Number(window.localStorage.getItem(key) || '0') || 0);
   } catch {
@@ -121,7 +143,7 @@ export function getLiveWatchMinutesToday(uid: string, nowMs = Date.now()): numbe
 
 export function markHostedLiveToday(uid: string, nowMs = Date.now()): void {
   if (!uid || typeof window === 'undefined') return;
-  const key = `hiraya_hosted_${uid}_${getLocalDateKey(nowMs)}`;
+  const key = `hiraya_hosted_${uid}_${getManilaDateKey(nowMs)}`;
   try {
     const prev = Math.max(0, Number(window.localStorage.getItem(key) || '0') || 0);
     window.localStorage.setItem(key, String(prev + 1));
@@ -133,7 +155,7 @@ export function markHostedLiveToday(uid: string, nowMs = Date.now()): void {
 
 export function getHostedLiveCountToday(uid: string, nowMs = Date.now()): number {
   if (!uid || typeof window === 'undefined') return 0;
-  const key = `hiraya_hosted_${uid}_${getLocalDateKey(nowMs)}`;
+  const key = `hiraya_hosted_${uid}_${getManilaDateKey(nowMs)}`;
   try {
     return Math.max(0, Number(window.localStorage.getItem(key) || '0') || 0);
   } catch {
@@ -149,10 +171,12 @@ export function subscribeLocalMissionProgress(onChange: () => void): () => void 
 }
 
 export interface RoomTaskStats {
+  dateKey: string;
   totalDiamonds: number;
   totalBeans: number;
   giverCount: number;
   guestCount: number;
+  heartCount: number;
   cappedPoints: number;
   creatorLv: number;
   nextLvProgress: number;
@@ -161,40 +185,83 @@ export interface RoomTaskStats {
 export function computeRoomTaskStats(
   room: LiveRoom,
   giftTransactions: GiftTransaction[],
-  guestCount: number,
-  heartCount: number
+  fallbackGuestCount: number,
+  heartCount: number,
+  options?: {
+    dailyTaskDoc?: RoomDailyTaskDoc | null;
+    nowMs?: number;
+  }
 ): RoomTaskStats {
-  let txDiamonds = 0;
-  let txBeans = 0;
-  const giverSet = new Set<string>();
+  const refNow = options?.nowMs ?? Date.now();
+  const dailyWin = getAuthoritativeManilaWindow('daily', refNow);
+
+  let todayDiamonds = 0;
+  let todayBeans = 0;
+  const todayGiverSet = new Set<string>();
 
   for (const tx of giftTransactions) {
     if (tx.roomId !== room.id) continue;
-    txDiamonds += Math.max(0, Number(tx.diamondCost || 0));
-    txBeans += Math.max(0, Number(tx.creatorShare || 0));
-    if (tx.senderUid) giverSet.add(tx.senderUid);
+    const raw = tx as unknown as Record<string, unknown>;
+    const status = typeof raw.status === 'string' ? raw.status.toLowerCase() : '';
+    const txType = typeof raw.txType === 'string' ? raw.txType.toLowerCase() : '';
+    if (status && REJECTED_TX_STATUSES.has(status)) continue;
+    if (txType && REJECTED_TX_TYPES.has(txType)) continue;
+    if (!tx.senderUid || tx.senderUid === tx.receiverUid) continue;
+
+    const txMs = tx.createdAtIso ? Date.parse(tx.createdAtIso) || 0 : 0;
+    if (txMs < dailyWin.startsAtMs || txMs >= dailyWin.endsAtMs) continue;
+
+    const cost = Math.max(0, Math.round(Number(tx.diamondCost || 0)));
+    if (cost <= 0) continue;
+    const share = Math.max(0, Math.round(Number(tx.creatorShare ?? 0)));
+    todayDiamonds += cost;
+    todayBeans += share > 0 ? Math.min(cost, share) : Math.max(1, Math.round(cost * 0.7));
+    todayGiverSet.add(tx.senderUid);
   }
 
-  // Never double-count room.diamondScore and giftTransactions for the same room
-  const roomScoreDiamonds = Math.max(0, Number(room.diamondScore ?? 0));
-  const totalDiamonds = Math.max(roomScoreDiamonds, txDiamonds);
-  const totalBeans = Math.max(txBeans, Math.round(roomScoreDiamonds * 0.7));
+  const persistedToday =
+    options?.dailyTaskDoc && options.dailyTaskDoc.dateKey === dailyWin.periodKey
+      ? options.dailyTaskDoc
+      : null;
+
+  const totalBeans = persistedToday
+    ? Math.max(persistedToday.beansReceived, todayBeans)
+    : todayBeans;
+  const giverCount = persistedToday
+    ? Math.max(persistedToday.uniqueGiversCount, todayGiverSet.size)
+    : todayGiverSet.size;
+  const guestCount = persistedToday
+    ? Math.max(persistedToday.uniqueGuestsCount, Math.max(0, fallbackGuestCount))
+    : Math.max(0, fallbackGuestCount);
+  const effectiveHearts = persistedToday
+    ? Math.max(persistedToday.heartCount, Math.max(0, heartCount))
+    : Math.max(0, heartCount);
 
   const starPoints =
     (totalBeans >= 100 ? 15 : Math.floor((totalBeans / 100) * 15)) +
-    (giverSet.size >= 3 ? 15 : giverSet.size * 5) +
+    (giverCount >= 3 ? 15 : giverCount * 5) +
     (guestCount >= 2 ? 10 : guestCount * 5) +
-    (heartCount >= 30 ? 10 : Math.floor((heartCount / 30) * 10));
+    (effectiveHearts >= 30 ? 10 : Math.floor((effectiveHearts / 30) * 10));
 
   const cappedPoints = Math.min(50, Math.max(0, starPoints));
-  const creatorLv = Math.max(1, Math.min(30, 1 + Math.floor(totalBeans / 250)));
-  const nextLvProgress = Math.min(100, Math.round(((totalBeans % 250) / 250) * 100));
+  // Showdown power uses room lifetime beans/diamonds or daily beans fallback
+  const roomLifetimeBeans = Math.max(
+    totalBeans,
+    Math.round(Math.max(0, Number(room.diamondScore ?? 0)) * 0.7)
+  );
+  const creatorLv = Math.max(1, Math.min(30, 1 + Math.floor(roomLifetimeBeans / 250)));
+  const nextLvProgress = Math.min(
+    100,
+    Math.round(((roomLifetimeBeans % 250) / 250) * 100)
+  );
 
   return {
-    totalDiamonds,
+    dateKey: dailyWin.periodKey,
+    totalDiamonds: todayDiamonds,
     totalBeans,
-    giverCount: giverSet.size,
+    giverCount,
     guestCount,
+    heartCount: effectiveHearts,
     cappedPoints,
     creatorLv,
     nextLvProgress,

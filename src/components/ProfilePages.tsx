@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BadgeCheck,
@@ -20,6 +20,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trophy,
   User,
   UserCheck,
   UserPlus,
@@ -32,6 +33,7 @@ import type {
   LiveRoom,
   MediaPost,
   MemberDirectoryProfile,
+  RankingBadgeSummary,
   UserAccount,
   VirtualGiftItem,
   WalletAccount,
@@ -44,6 +46,10 @@ import {
   DEFAULT_VIRTUAL_GIFTS,
   sendVirtualGift,
 } from '../services/hirayaEconomyService';
+import {
+  fetchUserRankingBadges,
+  reportVerifiedGiftToRankings,
+} from '../services/rankingService';
 import type { LightboxImage } from '../utils/lightbox';
 import { NeonCorners } from './NeonCorners';
 import { BeanIcon } from './live/actual/BeanBadge';
@@ -87,6 +93,24 @@ export const MyProfileSection = memo(function MyProfileSection({
   const [copied, setCopied] = useState(false);
   const [copiedUid, setCopiedUid] = useState(false);
   const [activeTab, setActiveTab] = useState<MyProfileTab>('posts');
+  const [myRankBadges, setMyRankBadges] = useState<RankingBadgeSummary[]>([]);
+
+  useEffect(() => {
+    const uid = myAccount?.uid;
+    if (!uid) {
+      setMyRankBadges([]);
+      return;
+    }
+    let cancelled = false;
+    void fetchUserRankingBadges([uid]).then((res) => {
+      if (!cancelled) {
+        setMyRankBadges(res[uid] ?? []);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [myAccount?.uid]);
 
   const stats = useMemo(() => {
     if (!myAccount) {
@@ -237,6 +261,22 @@ export const MyProfileSection = memo(function MyProfileSection({
                     <span className="px-2 py-0.5 rounded-full bg-[#190B36] border border-[#F4D06F]/35 text-[10px] font-bold text-[#FDE68A] tabular-nums">
                       Lv.{userLevel}
                     </span>
+                    {myRankBadges.slice(0, 4).map((badge) => (
+                      <span
+                        key={`${badge.category}_${badge.period}_${badge.periodKey}_${badge.badgeKey}`}
+                        title={badge.label}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          badge.rank === 1
+                            ? 'bg-amber-400/20 border-amber-300/60 text-amber-200'
+                            : badge.rank === 2
+                              ? 'bg-slate-200/15 border-slate-300/45 text-slate-200'
+                              : 'bg-orange-400/20 border-orange-300/50 text-orange-200'
+                        }`}
+                      >
+                        <Trophy size={10} />
+                        <span>{badge.label}</span>
+                      </span>
+                    ))}
                   </div>
 
                   {(myAccount.country || myAccount.city) && (
@@ -679,6 +719,24 @@ export const MemberProfileModal = memo(function MemberProfileModal({
   const [sendingGift, setSendingGift] = useState(false);
   const [giftStatus, setGiftStatus] = useState<string | null>(null);
   const [modalTab, setModalTab] = useState<MemberModalTab>('overview');
+  const [memberRankBadges, setMemberRankBadges] = useState<RankingBadgeSummary[]>([]);
+
+  useEffect(() => {
+    const uid = member?.uid;
+    if (!uid) {
+      setMemberRankBadges([]);
+      return;
+    }
+    let cancelled = false;
+    void fetchUserRankingBadges([uid]).then((res) => {
+      if (!cancelled) {
+        setMemberRankBadges(res[uid] ?? []);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [member?.uid]);
 
   const stats = useMemo(() => {
     if (!member) {
@@ -748,12 +806,13 @@ export const MemberProfileModal = memo(function MemberProfileModal({
     setGiftStatus(null);
     setReportNotice(null);
     try {
-      await sendVirtualGift({
+      const tx = await sendVirtualGift({
         sender: myAccount,
         receiverUid: member.uid,
         receiverName: member.displayName,
         gift,
       });
+      void reportVerifiedGiftToRankings(tx.id);
       setGiftStatus(`Sent ${gift.icon} ${gift.name} to ${member.displayName}!`);
       setGiftPickerOpen(false);
     } catch (err) {
@@ -870,6 +929,22 @@ export const MemberProfileModal = memo(function MemberProfileModal({
                   Creator
                 </span>
               )}
+              {memberRankBadges.slice(0, 3).map((badge) => (
+                <span
+                  key={`${badge.category}_${badge.period}_${badge.periodKey}_${badge.badgeKey}`}
+                  title={badge.label}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold border ${
+                    badge.rank === 1
+                      ? 'bg-amber-400/20 border-amber-300/60 text-amber-200'
+                      : badge.rank === 2
+                        ? 'bg-slate-200/15 border-slate-300/45 text-slate-200'
+                        : 'bg-orange-400/20 border-orange-300/50 text-orange-200'
+                  }`}
+                >
+                  <Trophy size={9} />
+                  <span>{badge.label}</span>
+                </span>
+              ))}
             </div>
             <p className="text-xs text-[#C4B5FD] flex items-center gap-2 flex-wrap">
               <span>@{member.username}</span>

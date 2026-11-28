@@ -331,6 +331,7 @@ export interface LiveRoom {
   setupConfig?: LiveRoomSetupConfig | null;
   pkBattleId?: string;
   diamondScore?: number;
+  heatScore?: number;
   heartCount?: number;
   peakViewers?: number;
   adminIds?: string[];
@@ -638,3 +639,240 @@ export interface IntegrationStatus {
     gemini?: string[];
   };
 }
+
+export type RankingCategory = 'region_room' | 'popularity' | 'rich';
+export type RankingPeriod = 'hourly' | 'daily' | 'weekly';
+export type RankingMovement = 'up' | 'down' | 'new' | 'same';
+
+export interface RankingRegionConfig {
+  id: string;
+  label: string;
+  shortLabel: string;
+  description: string;
+  isRoomScoped?: boolean;
+  isGlobal?: boolean;
+}
+
+export interface RankingRulesConfig {
+  id: string;
+  timezone: string;
+  timezoneOffsetMinutes: number;
+  minQualifyingScore: Record<RankingCategory, number>;
+  regionRoomWeights: {
+    giftDiamondMultiplier: number;
+    creatorShareMultiplier: number;
+    engagementHeartPoints: number;
+    maxEngagementHeartsPerPeriod: number;
+    allowRegionalAggregation: boolean;
+  };
+  popularityWeights: {
+    giftDiamondWeight: number;
+    heartTapPoints: number;
+    chatEngagementPoints: number;
+    uniqueViewerPoints?: number;
+    maxUniqueViewersPerPeriod?: number;
+    eventBonusMultiplier: number;
+    promoBonusMultiplier: number;
+    activePromoLabel: string;
+    maxEngagementPointsPerPeriod: number;
+  };
+  richWeights: {
+    verifiedGiftDiamondWeight: number;
+  };
+  regions: RankingRegionConfig[];
+  updatedAtIso: string;
+}
+
+export interface RankingBadgeSummary {
+  badgeKey: string;
+  label: string;
+  category: RankingCategory;
+  period: RankingPeriod;
+  periodKey: string;
+  scopeId: string;
+  rank: number;
+  isPermanent: boolean;
+  expiresAtMs: number;
+  awardedAtIso: string;
+}
+
+export interface RankingPeriodWindow {
+  category: RankingCategory;
+  period: RankingPeriod;
+  periodKey: string;
+  periodLabel: string;
+  scopeId: string;
+  regionId: string;
+  startsAtMs: number;
+  endsAtMs: number;
+  serverNowMs: number;
+  status: 'active' | 'finalized';
+  timezone: string;
+}
+
+export interface RankingEntryItem {
+  id: string;
+  periodDocId: string;
+  category: RankingCategory;
+  period: RankingPeriod;
+  periodKey: string;
+  scopeId: string;
+  regionId: string;
+  roomId: string;
+  entryType?: 'room' | 'user';
+  uid: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string;
+  roomName?: string;
+  roomThumbnail?: string;
+  hostUid?: string;
+  hostName?: string;
+  regionLabel?: string;
+  beansEarned?: number;
+  uniqueViewers?: number;
+  userLevel: number;
+  vipLevel: number;
+  supporterTier: string;
+  score: number;
+  giftContributionDiamonds: number;
+  giftCount: number;
+  engagementScore: number;
+  eventBonusScore: number;
+  rank: number;
+  previousRank: number | null;
+  movement: RankingMovement;
+  rankDelta: number;
+  isLive: boolean;
+  activeRoomId: string;
+  badges: RankingBadgeSummary[];
+  updatedAtIso: string;
+}
+
+export interface CurrentUserRankingProgress {
+  uid: string;
+  qualified: boolean;
+  minQualifyingScore: number;
+  rank: number | null;
+  score: number;
+  giftContributionDiamonds: number;
+  engagementScore: number;
+  movement: RankingMovement;
+  rankDelta: number;
+  pointsToNextRank: number | null;
+  nextRankNumber: number | null;
+  pointsToTopTen: number | null;
+  pointsToTopHundred?: number | null;
+  pointsToTopOne: number | null;
+  badges: RankingBadgeSummary[];
+  entry: RankingEntryItem | null;
+}
+
+export interface RankingLeaderboardResponse {
+  window: RankingPeriodWindow;
+  rules: RankingRulesConfig;
+  topThree: RankingEntryItem[];
+  entries: RankingEntryItem[];
+  totalParticipants: number;
+  currentUser: CurrentUserRankingProgress;
+  isSyncing?: boolean;
+  sequence?: number;
+  lastUpdatedIso: string;
+}
+
+export interface RankingSnapshotWinner {
+  rank: number;
+  entryType?: 'room' | 'user';
+  uid: string;
+  roomId?: string;
+  roomName?: string;
+  roomThumbnail?: string;
+  hostUid?: string;
+  hostName?: string;
+  regionLabel?: string;
+  beansEarned?: number;
+  username: string;
+  displayName: string;
+  avatarUrl: string;
+  userLevel: number;
+  vipLevel: number;
+  supporterTier: string;
+  score: number;
+  giftContributionDiamonds: number;
+  winnerBadgeKey: string;
+  winnerBadgeLabel: string;
+  isLiveNow?: boolean;
+  activeRoomId?: string;
+}
+
+export interface RankingSnapshotRecord {
+  id: string;
+  periodDocId: string;
+  category: RankingCategory;
+  period: RankingPeriod;
+  periodKey: string;
+  periodLabel: string;
+  scopeId: string;
+  regionId: string;
+  startsAtMs: number;
+  endsAtMs: number;
+  winners: RankingSnapshotWinner[];
+  totalParticipants: number;
+  totalScore: number;
+  finalizedAtIso: string;
+}
+
+export interface RankingHistoryResponse {
+  category: RankingCategory;
+  period: RankingPeriod;
+  scopeId: string;
+  snapshots: RankingSnapshotRecord[];
+  serverNowMs: number;
+}
+
+export interface RankingAuditRecord {
+  id: string;
+  action: 'gift_reverse' | 'score_adjust';
+  category: RankingCategory;
+  period: RankingPeriod;
+  periodKey: string;
+  scopeId: string;
+  targetId: string;
+  txId?: string;
+  deltaScore: number;
+  reason: string;
+  actorUid: string;
+  actorName: string;
+  createdAtIso: string;
+}
+
+export interface RoomDailyTaskDoc {
+  dateKey: string;
+  roomId: string;
+  hostUid: string;
+  beansReceived: number;
+  uniqueGiversCount: number;
+  uniqueGuestsCount: number;
+  heartCount: number;
+  hostRewardClaimed: boolean;
+  hostRewardClaimedAtIso?: string;
+  participantClaimsCount: number;
+  participantRewardClaimedByViewer?: boolean;
+  viewerIsEligibleParticipant?: boolean;
+  updatedAtIso?: string;
+}
+
+export interface RoomHeatListEntry {
+  id: string;
+  hostUid: string;
+  hostName: string;
+  avatar: string;
+  title: string;
+  heatScore: number;
+  diamondScore: number;
+  heartCount: number;
+  peakViewers: number;
+  isCurrentRoom?: boolean;
+}
+
+

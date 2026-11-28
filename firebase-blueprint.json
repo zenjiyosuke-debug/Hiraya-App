@@ -609,6 +609,241 @@
         "joinedAt",
         "lastSeenAt"
       ]
+    },
+    "RankingRulesConfig": {
+      "title": "RankingRulesConfig",
+      "description": "Server-authoritative scoring rules, region definitions, timezone, and promotional bonus weights.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "timezoneOffsetMinutes": { "type": "integer" },
+        "minQualifyingScore": { "type": "object" },
+        "regionRoomWeights": { "type": "object" },
+        "popularityWeights": { "type": "object" },
+        "richWeights": { "type": "object" },
+        "regions": { "type": "array" },
+        "updatedAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "timezone", "timezoneOffsetMinutes", "updatedAtIso"]
+    },
+    "RankingPeriod": {
+      "title": "RankingPeriod",
+      "description": "Server-authoritative hourly, daily, or weekly ranking window and rollover state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["region_room", "popularity", "rich"] },
+        "period": { "type": "string", "enum": ["hourly", "daily", "weekly"] },
+        "periodKey": { "type": "string", "minLength": 4, "maxLength": 48 },
+        "scopeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "regionId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "startsAtMs": { "type": "integer" },
+        "endsAtMs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "finalized"] },
+        "finalizedAtIso": { "type": "string", "maxLength": 64 },
+        "updatedAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "category",
+        "period",
+        "periodKey",
+        "scopeId",
+        "regionId",
+        "startsAtMs",
+        "endsAtMs",
+        "status",
+        "updatedAtIso"
+      ]
+    },
+    "RankingLeaderboardEntry": {
+      "title": "RankingLeaderboardEntry",
+      "description": "Public, PII-free leaderboard entry computed server-side for a ranking category, period, and scope.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "periodDocId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["region_room", "popularity", "rich"] },
+        "period": { "type": "string", "enum": ["hourly", "daily", "weekly"] },
+        "periodKey": { "type": "string", "minLength": 4, "maxLength": 48 },
+        "scopeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "regionId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "entryType": { "type": "string", "enum": ["room", "user"] },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "avatarUrl": { "type": "string", "maxLength": 65536 },
+        "roomName": { "type": "string", "maxLength": 100 },
+        "roomThumbnail": { "type": "string", "maxLength": 65536 },
+        "hostUid": { "type": "string", "maxLength": 128 },
+        "hostName": { "type": "string", "maxLength": 60 },
+        "regionLabel": { "type": "string", "maxLength": 64 },
+        "beansEarned": { "type": "integer" },
+        "uniqueViewers": { "type": "integer" },
+        "userLevel": { "type": "integer" },
+        "vipLevel": { "type": "integer" },
+        "supporterTier": { "type": "string", "maxLength": 40 },
+        "score": { "type": "integer" },
+        "giftContributionDiamonds": { "type": "integer" },
+        "giftCount": { "type": "integer" },
+        "engagementScore": { "type": "integer" },
+        "eventBonusScore": { "type": "integer" },
+        "rank": { "type": "integer" },
+        "previousRank": { "type": "integer" },
+        "movement": { "type": "string", "enum": ["up", "down", "new", "same"] },
+        "rankDelta": { "type": "integer" },
+        "updatedAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "periodDocId",
+        "category",
+        "period",
+        "periodKey",
+        "scopeId",
+        "uid",
+        "displayName",
+        "score",
+        "rank",
+        "movement",
+        "updatedAtIso"
+      ]
+    },
+    "RankingContribution": {
+      "title": "RankingContribution",
+      "description": "Idempotent contribution ledger linking verified gift transactions or server-validated engagement events to ranking scores.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["region_room", "popularity", "rich"] },
+        "period": { "type": "string", "enum": ["hourly", "daily", "weekly"] },
+        "periodKey": { "type": "string", "minLength": 4, "maxLength": 48 },
+        "scopeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "regionId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "sourceType": { "type": "string", "enum": ["gift", "heart", "chat_engagement", "unique_viewer", "event_bonus", "gift_reversal", "admin_adjust"] },
+        "txId": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "points": { "type": "integer" },
+        "diamondValue": { "type": "integer" },
+        "beansValue": { "type": "integer" },
+        "verified": { "type": "boolean" },
+        "createdAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "category",
+        "period",
+        "periodKey",
+        "scopeId",
+        "sourceType",
+        "uid",
+        "points",
+        "verified",
+        "createdAtIso"
+      ]
+    },
+    "RankingSnapshot": {
+      "title": "RankingSnapshot",
+      "description": "Immutable historical ranking winner archive created when a ranking period ends.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "periodDocId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["region_room", "popularity", "rich"] },
+        "period": { "type": "string", "enum": ["hourly", "daily", "weekly"] },
+        "periodKey": { "type": "string", "minLength": 4, "maxLength": 48 },
+        "periodLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "scopeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "regionId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "startsAtMs": { "type": "integer" },
+        "endsAtMs": { "type": "integer" },
+        "winners": { "type": "array" },
+        "totalParticipants": { "type": "integer" },
+        "totalScore": { "type": "integer" },
+        "finalizedAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "periodDocId",
+        "category",
+        "period",
+        "periodKey",
+        "scopeId",
+        "startsAtMs",
+        "endsAtMs",
+        "winners",
+        "finalizedAtIso"
+      ]
+    },
+    "RankingBadge": {
+      "title": "RankingBadge",
+      "description": "Period-scoped or archived champion badge earned by top leaderboard performers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "badgeKey": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "label": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "category": { "type": "string", "enum": ["region_room", "popularity", "rich"] },
+        "period": { "type": "string", "enum": ["hourly", "daily", "weekly"] },
+        "periodKey": { "type": "string", "minLength": 4, "maxLength": 48 },
+        "scopeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "rank": { "type": "integer" },
+        "isPermanent": { "type": "boolean" },
+        "expiresAtMs": { "type": "integer" },
+        "awardedAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "uid",
+        "badgeKey",
+        "label",
+        "category",
+        "period",
+        "periodKey",
+        "rank",
+        "isPermanent",
+        "expiresAtMs",
+        "awardedAtIso"
+      ]
+    },
+    "RankingAuditLog": {
+      "title": "RankingAuditLog",
+      "description": "Immutable append-only audit log for gift refund reversals and administrative ranking adjustments.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "enum": ["gift_reverse", "score_adjust"] },
+        "category": { "type": "string", "enum": ["region_room", "popularity", "rich"] },
+        "period": { "type": "string", "enum": ["hourly", "daily", "weekly"] },
+        "periodKey": { "type": "string", "minLength": 4, "maxLength": 48 },
+        "scopeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "txId": { "type": "string", "maxLength": 128 },
+        "deltaScore": { "type": "integer" },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAtIso": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "action",
+        "category",
+        "period",
+        "periodKey",
+        "scopeId",
+        "targetId",
+        "deltaScore",
+        "reason",
+        "actorUid",
+        "createdAtIso"
+      ]
     }
   },
   "firestore": {
@@ -739,6 +974,34 @@
     },
     "/platformSettings/{settingId}": {
       "description": "Global HIRAYA platform settings managed by administrators."
+    },
+    "/rankingRulesConfig/{configId}": {
+      "schema": { "$ref": "#/entities/RankingRulesConfig" },
+      "description": "Server-authoritative scoring rules and regional configuration for live rankings."
+    },
+    "/rankingPeriods/{periodDocId}": {
+      "schema": { "$ref": "#/entities/RankingPeriod" },
+      "description": "Authoritative hourly, daily, and weekly ranking period state and boundaries."
+    },
+    "/rankingEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/RankingLeaderboardEntry" },
+      "description": "Pre-aggregated, PII-free leaderboard entries keyed by periodDocId and UID."
+    },
+    "/rankingContributions/{contribId}": {
+      "schema": { "$ref": "#/entities/RankingContribution" },
+      "description": "Idempotent contribution ledger linking verified gift/engagement events to scores."
+    },
+    "/rankingSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/RankingSnapshot" },
+      "description": "Immutable historical ranking winner archives saved upon period rollover."
+    },
+    "/rankingBadges/{badgeId}": {
+      "schema": { "$ref": "#/entities/RankingBadge" },
+      "description": "Period-scoped and archived champion badges displayed in rooms, lists, and profiles."
+    },
+    "/rankingAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/RankingAuditLog" },
+      "description": "Immutable append-only audit trail for gift reversals and admin ranking adjustments."
     }
   }
 }
