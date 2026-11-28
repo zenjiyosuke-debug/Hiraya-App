@@ -7258,11 +7258,26 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
   const handleChatInputFocus = useCallback(() => {
     isChatFocusedRef.current = true;
-    window.requestAnimationFrame(() => resetStageScroll());
+    window.requestAnimationFrame(() => {
+      resetStageScroll();
+      viewportStabilizer.forceRefresh();
+    });
+    window.setTimeout(() => {
+      if (!isChatFocusedRef.current) return;
+      resetStageScroll();
+      viewportStabilizer.forceRefresh();
+    }, 160);
   }, [resetStageScroll]);
   const handleChatInputBlur = useCallback(() => {
     isChatFocusedRef.current = false;
-    window.requestAnimationFrame(() => resetStageScroll());
+    window.requestAnimationFrame(() => {
+      resetStageScroll();
+      viewportStabilizer.forceRefresh();
+    });
+    window.setTimeout(() => {
+      resetStageScroll();
+      viewportStabilizer.forceRefresh();
+    }, 180);
   }, [resetStageScroll]);
   const closeLiveOverlays = useCallback(
     (
@@ -7353,9 +7368,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     );
     if (candidateUids.length === 0) return;
     const badges = await fetchUserRankingBadges(candidateUids);
-    if (Object.keys(badges).length > 0) {
-      setRankingBadgesByUid(badges);
-    }
+    setRankingBadgesByUid(badges);
   }, [seats, roomViewers]);
 
   useEffect(() => {
@@ -7367,7 +7380,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       void refreshRoomRankingBadges();
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [activeRoom?.id, myAccount?.uid, refreshRoomRankingBadges]);
+  }, [activeRoom?.id, myAccount?.uid, giftTransactions.length, refreshRoomRankingBadges]);
   const handleOpenTasksSheet = useCallback(() => {
     closeLiveOverlays('tasks');
     setTasksSheetOpen(true);

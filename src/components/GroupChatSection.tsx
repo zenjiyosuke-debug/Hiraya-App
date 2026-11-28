@@ -8,6 +8,7 @@ import {
   type FormEvent,
   type ChangeEvent,
 } from 'react';
+import { NO_AUTOFILL_TEXT_INPUT_PROPS } from '../utils/noAutofillInputProps';
 import {
   ArrowDown,
   CornerUpLeft,
@@ -351,8 +352,8 @@ const GroupChatComposer = memo(function GroupChatComposer({
     setLocalError(null);
   };
 
-  const handleSend = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSend = async (e?: FormEvent) => {
+    e?.preventDefault();
     if (myAccount.isMuted && !isAdmin) {
       setLocalError('You are currently muted in group chat by an administrator.');
       return;
@@ -499,7 +500,7 @@ const GroupChatComposer = memo(function GroupChatComposer({
           Your chat messaging is currently muted by a HIRAYA administrator.
         </div>
       ) : (
-        <form onSubmit={handleSend} className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -542,16 +543,25 @@ const GroupChatComposer = memo(function GroupChatComposer({
           </button>
 
           <input
-            type="text"
+            {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+            enterKeyHint="send"
+            name="hiraya_group_chat_msg"
             maxLength={2000}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void handleSend();
+              }
+            }}
             placeholder="Aa"
             className="flex-1 min-w-0 px-3.5 py-1.5 text-xs sm:text-[13px] rounded-full bg-[#180A34] border border-[#3B1768] text-[#F8F5FF] placeholder-[#9483BD] focus:outline-none focus:border-[#F4D06F]"
           />
 
           <button
-            type="submit"
+            type="button"
+            onClick={() => void handleSend()}
             disabled={sending || (!text.trim() && !imageFile && !videoFile)}
             aria-label="Send message"
             className="tno-nav-active w-8 h-8 rounded-full text-white inline-flex items-center justify-center disabled:opacity-45 shrink-0 cursor-pointer"
@@ -562,7 +572,7 @@ const GroupChatComposer = memo(function GroupChatComposer({
               <Send size={14} />
             )}
           </button>
-        </form>
+        </div>
       )}
     </div>
   );

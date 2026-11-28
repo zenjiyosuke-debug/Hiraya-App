@@ -5,6 +5,7 @@ import {
   type FormEvent,
   type ChangeEvent,
 } from 'react';
+import { NO_AUTOFILL_TEXT_INPUT_PROPS } from '../utils/noAutofillInputProps';
 import {
   Camera,
   Check,
@@ -416,7 +417,7 @@ export function CompleteProfileGateScreen({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="relative z-10 space-y-3">
+        <form onSubmit={handleSubmit} autoComplete="off" className="relative z-10 space-y-3">
           <div className="flex items-center gap-3 p-2.5 rounded-xl bg-[#100626] border border-[#3B1E6E]">
             <button
               type="button"
@@ -462,7 +463,8 @@ export function CompleteProfileGateScreen({
                 aria-hidden="true"
               />
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_gate_display_name"
                 required
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
@@ -477,7 +479,8 @@ export function CompleteProfileGateScreen({
               Custom Username *
             </label>
             <input
-              type="text"
+              {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+              name="hiraya_gate_username"
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -504,7 +507,8 @@ export function CompleteProfileGateScreen({
               Unique Bigo / HIRAYA ID *
             </label>
             <input
-              type="text"
+              {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+              name="hiraya_gate_bigo_id"
               required
               value={bigoId}
               onChange={(e) => setBigoId(e.target.value)}

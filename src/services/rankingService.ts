@@ -15,59 +15,15 @@ import type {
 } from '../types/community';
 import {
   buildBadgesForRankEntry,
+  computeVerifiedBeans,
   DEFAULT_RANKING_RULES_CONFIG,
   getAuthoritativeManilaWindow,
   getRankBadgeMeta,
   getRegionDisplayLabel,
   getSupporterTierLabel,
+  inferRegionFromLocation,
+  isValidVerifiedGiftTx,
 } from '../utils/rankingBadges';
-
-const REJECTED_LOCAL_STATUSES = new Set([
-  'failed',
-  'canceled',
-  'cancelled',
-  'refunded',
-  'reversed',
-  'void',
-  'pending',
-]);
-
-const REJECTED_LOCAL_TYPES = new Set([
-  'recharge',
-  'transfer',
-  'wallet_transfer',
-  'withdrawal',
-  'refund',
-]);
-
-function inferLocalRegionId(city?: string, country?: string, roomCategory?: string): string {
-  const hay = `${city ?? ''} ${country ?? ''} ${roomCategory ?? ''}`.toLowerCase();
-  if (
-    /\b(ncr|manila|makati|bgc|taguig|quezon city|pasig|mandaluyong|pasay|paranaque|las pinas|muntinlupa|caloocan|marikina|valenzuela)\b/.test(
-      hay
-    )
-  ) {
-    return 'ncr';
-  }
-  if (
-    /\b(luzon|baguio|pampanga|bulacan|cavite|laguna|batangas|rizal|ilocos|pangasinan|bicol|naga|legazpi|subic|clark|tarlac)\b/.test(
-      hay
-    )
-  ) {
-    return 'luzon';
-  }
-  if (/\b(visayas|cebu|iloilo|bacolod|tacloban|bohol|boracay|dumaguete|ormoc)\b/.test(hay)) {
-    return 'visayas';
-  }
-  if (
-    /\b(mindanao|davao|cagayan de oro|zamboanga|general santos|gensan|butuan|iligan|cotabato)\b/.test(
-      hay
-    )
-  ) {
-    return 'mindanao';
-  }
-  return 'ph_all';
-}
 
 async function getBearerTokenOrThrow(): Promise<string> {
   const user = auth.currentUser;
@@ -444,15 +400,10 @@ export function buildClientFallbackLeaderboard(params: {
   >();
 
   for (const tx of params.giftTransactions) {
-    const rawRecord = tx as unknown as Record<string, unknown>;
-    const status = typeof rawRecord.status === 'string' ? rawRecord.status.toLowerCase() : '';
-    const txType = typeof rawRecord.txType === 'string' ? rawRecord.txType.toLowerCase() : '';
-    if (status && REJECTED_LOCAL_STATUSES.has(status)) continue;
-    if (txType && REJECTED_LOCAL_TYPES.has(txType)) continue;
+    if (!isValidVerifiedGiftTx(tx)) continue;
 
     const txMs = tx.createdAtIso ? Date.parse(tx.createdAtIso) || 0 : 0;
     if (txMs < win.startsAtMs || txMs >= win.endsAtMs) continue;
-    if (!tx.senderUid || tx.senderUid === tx.receiverUid) continue;
     const diamondCost = Math.max(0, Math.round(Number(tx.diamondCost || 0)));
     if (diamondCost <= 0) continue;
 
@@ -461,7 +412,7 @@ export function buildClientFallbackLeaderboard(params: {
       const roomMeta = roomById.get(tx.roomId);
       const hostUid = roomMeta?.hostUid || tx.receiverUid;
       const hostMember = memberMap.get(hostUid);
-      const derivedRegion = inferLocalRegionId(
+      const derivedRegion = inferRegionFromLocation(
         hostMember?.city,
         hostMember?.country,
         roomMeta?.category
@@ -473,11 +424,7 @@ export function buildClientFallbackLeaderboard(params: {
         if (derivedRegion !== regionId) continue;
       }
 
-      const rawShare = Math.round(Number(tx.creatorShare ?? 0));
-      const beans =
-        rawShare > 0
-          ? Math.min(diamondCost, rawShare)
-          : Math.max(1, Math.round(diamondCost * 0.7));
+      const beans = computeVerifiedBeans(tx);
 
       const roomTitle = roomMeta?.title || `${tx.receiverName}'s Room`;
       const resolvedHostName =
@@ -510,11 +457,7 @@ export function buildClientFallbackLeaderboard(params: {
       continue;
     }
 
-    const rawShare = Math.round(Number(tx.creatorShare ?? 0));
-    const beans =
-      rawShare > 0
-        ? Math.min(diamondCost, rawShare)
-        : Math.max(1, Math.round(diamondCost * 0.7));
+    const beans = computeVerifiedBeans(tx);
 
     if (params.category === 'popularity') {
       const hostMember = memberMap.get(tx.receiverUid);
@@ -615,16 +558,18 @@ export function buildClientFallbackLeaderboard(params: {
         rankDelta: 0,
         isLive: isRoomLive,
         activeRoomId: isRoomLive ? item.roomId : '',
-        badges: buildBadgesForRankEntry({
-          rank,
-          score: item.score,
-          category: params.category,
-          period: params.period,
-          periodKey: win.periodKey,
-          scopeId,
-          endsAtMs: win.endsAtMs,
-          awardedAtIso: item.updatedAtIso,
-        }),
+        badges: scopeId.startsWith('room_')
+          ? []
+          : buildBadgesForRankEntry({
+              rank,
+              score: item.score,
+              category: params.category,
+              period: params.period,
+              periodKey: win.periodKey,
+              scopeId,
+              endsAtMs: win.endsAtMs,
+              awardedAtIso: item.updatedAtIso,
+            }),
         updatedAtIso: item.updatedAtIso,
       };
     }
@@ -830,15 +775,10 @@ export function buildFallbackHistoricalSnapshots(params: {
   >();
 
   for (const tx of params.giftTransactions) {
-    const rawRecord = tx as unknown as Record<string, unknown>;
-    const status = typeof rawRecord.status === 'string' ? rawRecord.status.toLowerCase() : '';
-    const txType = typeof rawRecord.txType === 'string' ? rawRecord.txType.toLowerCase() : '';
-    if (status && REJECTED_LOCAL_STATUSES.has(status)) continue;
-    if (txType && REJECTED_LOCAL_TYPES.has(txType)) continue;
+    if (!isValidVerifiedGiftTx(tx)) continue;
 
     const txMs = tx.createdAtIso ? Date.parse(tx.createdAtIso) || 0 : 0;
     if (!txMs || txMs >= currentWin.startsAtMs) continue;
-    if (!tx.senderUid || tx.senderUid === tx.receiverUid) continue;
     const diamondCost = Math.max(0, Math.round(Number(tx.diamondCost || 0)));
     if (diamondCost <= 0) continue;
 
@@ -847,7 +787,7 @@ export function buildFallbackHistoricalSnapshots(params: {
       const roomMeta = roomById.get(tx.roomId);
       const hostUid = roomMeta?.hostUid || tx.receiverUid;
       const hostMember = memberMap.get(hostUid);
-      const derivedRegion = inferLocalRegionId(
+      const derivedRegion = inferRegionFromLocation(
         hostMember?.city,
         hostMember?.country,
         roomMeta?.category
@@ -871,11 +811,7 @@ export function buildFallbackHistoricalSnapshots(params: {
         buckets.set(win.periodKey, b);
       }
 
-      const rawShare = Math.round(Number(tx.creatorShare ?? 0));
-      const beans =
-        rawShare > 0
-          ? Math.min(diamondCost, rawShare)
-          : Math.max(1, Math.round(diamondCost * 0.7));
+      const beans = computeVerifiedBeans(tx);
       const roomTitle = roomMeta?.title || `${tx.receiverName}'s Room`;
       const hostName =
         roomMeta?.hostName || hostMember?.displayName || tx.receiverName || 'Host';
@@ -915,11 +851,7 @@ export function buildFallbackHistoricalSnapshots(params: {
       buckets.set(win.periodKey, b);
     }
 
-    const rawShare = Math.round(Number(tx.creatorShare ?? 0));
-    const beans =
-      rawShare > 0
-        ? Math.min(diamondCost, rawShare)
-        : Math.max(1, Math.round(diamondCost * 0.7));
+    const beans = computeVerifiedBeans(tx);
 
     if (params.category === 'popularity') {
       const hostMember = memberMap.get(tx.receiverUid);

@@ -1,5 +1,9 @@
 import { memo, useEffect, useState, type FormEvent } from 'react';
 import {
+  NO_AUTOFILL_INPUT_PROPS,
+  NO_AUTOFILL_TEXT_INPUT_PROPS,
+} from '../utils/noAutofillInputProps';
+import {
   ArrowDownLeft,
   ArrowUpRight,
   CheckCircle2,
@@ -546,6 +550,7 @@ export const WalletSection = memo(function WalletSection({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <form
               onSubmit={handleWithdrawalSubmit}
+              autoComplete="off"
               className="lg:col-span-6 tno-card-role-frame p-4 sm:p-5 space-y-3.5"
             >
               <div>
@@ -571,6 +576,7 @@ export const WalletSection = memo(function WalletSection({
                   min={500}
                   step={50}
                   required
+                  {...NO_AUTOFILL_INPUT_PROPS}
                   value={wdDiamonds}
                   onChange={(e) => setWdDiamonds(e.target.value)}
                   className="w-full px-3 py-2.5 text-xs sm:text-sm rounded-xl bg-[#0D0521] border border-[#7C3AED]/45 text-[#F8F5FF]"
@@ -584,6 +590,8 @@ export const WalletSection = memo(function WalletSection({
                 <input
                   type="tel"
                   required
+                  {...NO_AUTOFILL_INPUT_PROPS}
+                  name="hiraya_gcash_ref"
                   value={wdGcashNumber}
                   onChange={(e) => setWdGcashNumber(e.target.value)}
                   placeholder="09171234567"
@@ -596,7 +604,8 @@ export const WalletSection = memo(function WalletSection({
                   GCash Account Full Name *
                 </label>
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_gcash_holder"
                   required
                   value={wdAccountName}
                   onChange={(e) => setWdAccountName(e.target.value)}

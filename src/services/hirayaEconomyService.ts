@@ -363,7 +363,7 @@ export function subscribeRecentGiftTransactions(
   const q = query(
     collection(db, 'giftTransactions'),
     orderBy('createdAtIso', 'desc'),
-    limit(300)
+    limit(1000)
   );
   return onSnapshot(
     q,
@@ -383,6 +383,8 @@ export function subscribeRecentGiftTransactions(
             giftIcon: String(data.giftIcon || '🎁'),
             diamondCost: Number(data.diamondCost ?? 0),
             creatorShare: Number(data.creatorShare ?? 0),
+            status: typeof data.status === 'string' ? data.status : undefined,
+            txType: typeof data.txType === 'string' ? data.txType : undefined,
             createdAtIso: String(data.createdAtIso || ''),
           };
         })

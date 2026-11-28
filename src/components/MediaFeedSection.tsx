@@ -8,6 +8,10 @@ import {
   type ChangeEvent,
 } from 'react';
 import {
+  NO_AUTOFILL_INPUT_PROPS,
+  NO_AUTOFILL_TEXT_INPUT_PROPS,
+} from '../utils/noAutofillInputProps';
+import {
   Camera,
   Check,
   Edit3,
@@ -117,8 +121,8 @@ const MediaPostCommentComposer = memo(function MediaPostCommentComposer({
     }
   }, [focusNonce]);
 
-  const handleAddComment = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleAddComment = async (e?: FormEvent) => {
+    e?.preventDefault();
     const trimmed = commentText.trim();
     if (!trimmed || sendingComment) return;
     setSendingComment(true);
@@ -138,7 +142,7 @@ const MediaPostCommentComposer = memo(function MediaPostCommentComposer({
   };
 
   return (
-    <form onSubmit={handleAddComment} className="flex items-center gap-2">
+    <div className="flex items-center gap-2">
       <img
         src={myAccount.profilePicture || '/hiraya-emblem.svg'}
         alt={myAccount.displayName}
@@ -146,15 +150,24 @@ const MediaPostCommentComposer = memo(function MediaPostCommentComposer({
       />
       <input
         ref={commentInputRef}
-        type="text"
+        {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+        enterKeyHint="send"
+        name="hiraya_post_comment"
         maxLength={800}
         value={commentText}
         onChange={(e) => setCommentText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            void handleAddComment();
+          }
+        }}
         placeholder="Write a comment..."
         className="flex-1 min-w-0 px-3.5 py-1.5 text-xs rounded-full bg-[#160931] border border-[#4C1D95] text-[#F7F2FF] placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
       />
       <button
-        type="submit"
+        type="button"
+        onClick={() => void handleAddComment()}
         disabled={sendingComment || !commentText.trim()}
         aria-label="Post comment"
         className="tno-nav-active w-8 h-8 rounded-full text-white inline-flex items-center justify-center disabled:opacity-45 cursor-pointer shrink-0"
@@ -165,7 +178,7 @@ const MediaPostCommentComposer = memo(function MediaPostCommentComposer({
           <Send size={13} />
         )}
       </button>
-    </form>
+    </div>
   );
 });
 
@@ -344,6 +357,7 @@ const MediaPostCard = memo(function MediaPostCard({
       {editingCaption ? (
         <div className="px-3.5 pb-2.5 space-y-2">
           <textarea
+            {...NO_AUTOFILL_INPUT_PROPS}
             rows={2}
             maxLength={2000}
             value={captionDraft}
@@ -768,6 +782,7 @@ const MediaFeedPostComposer = memo(function MediaFeedPostComposer({
   return (
     <form
       onSubmit={handleCreatePost}
+      autoComplete="off"
       className="rounded-2xl bg-[#100626] border border-[#3B1768] p-3.5 space-y-2.5 shadow-[0_8px_24px_rgba(7,3,18,0.55)]"
     >
       <div className="flex items-start gap-2.5">
@@ -777,6 +792,7 @@ const MediaFeedPostComposer = memo(function MediaFeedPostComposer({
           className="w-9 h-9 rounded-full object-cover border border-[#F4D06F]/50 shrink-0"
         />
         <textarea
+          {...NO_AUTOFILL_INPUT_PROPS}
           rows={2}
           maxLength={2000}
           value={caption}

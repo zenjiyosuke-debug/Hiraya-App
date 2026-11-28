@@ -1,5 +1,9 @@
 import { useState, useMemo, useRef, type FormEvent, type ChangeEvent } from 'react';
 import {
+  NO_AUTOFILL_INPUT_PROPS,
+  NO_AUTOFILL_TEXT_INPUT_PROPS,
+} from '../utils/noAutofillInputProps';
+import {
   Activity,
   Award,
   BadgeCheck,
@@ -587,7 +591,8 @@ export function AdminDashboardSection({
                     className="sm:w-36 px-3 py-1.5 text-xs rounded-xl bg-[#0D0520] border border-[#F4D06F]/45 text-[#F7F2FF]"
                   />
                   <input
-                    type="text"
+                    {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                    name="hiraya_admin_adjust_reason"
                     value={adjustReason}
                     onChange={(e) => setAdjustReason(e.target.value)}
                     placeholder="Reason"
@@ -648,7 +653,8 @@ export function AdminDashboardSection({
                     <option value="final_warning">Final Warning</option>
                   </select>
                   <input
-                    type="text"
+                    {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                    name="hiraya_admin_warn_reason"
                     value={warnReason}
                     onChange={(e) => setWarnReason(e.target.value)}
                     placeholder="Reason for warning..."
@@ -690,6 +696,10 @@ export function AdminDashboardSection({
                 />
                 <input
                   type="search"
+                  inputMode="text"
+                  enterKeyHint="search"
+                  name="hiraya_admin_member_search"
+                  {...NO_AUTOFILL_INPUT_PROPS}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search name, @username, email, or HIRAYA/Bigo ID..."
@@ -778,7 +788,8 @@ export function AdminDashboardSection({
                             {isEditingBigo ? (
                               <div className="inline-flex items-center gap-1">
                                 <input
-                                  type="text"
+                                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                                  name="hiraya_admin_edit_bigo"
                                   value={editingBigoValue}
                                   onChange={(e) =>
                                     setEditingBigoValue(e.target.value)
@@ -1213,7 +1224,8 @@ export function AdminDashboardSection({
                     </p>
                     <div className="relative z-10 flex flex-col sm:flex-row gap-2">
                       <input
-                        type="text"
+                        {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                        name="hiraya_admin_report_note"
                         value={reportNotes[rep.id] ?? rep.adminNote}
                         onChange={(e) =>
                           setReportNotes((prev) => ({
@@ -1270,7 +1282,8 @@ export function AdminDashboardSection({
                   <p className="relative z-10 text-xs text-[#DDD4F0]">{a.message}</p>
                   <div className="relative z-10 flex flex-col sm:flex-row gap-2">
                     <input
-                      type="text"
+                      {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                      name="hiraya_admin_appeal_resp"
                       value={appealResponses[a.id] ?? a.adminResponse}
                       onChange={(e) =>
                         setAppealResponses((prev) => ({
@@ -1356,7 +1369,8 @@ export function AdminDashboardSection({
                     </p>
                     <div className="relative z-10 flex flex-col sm:flex-row gap-2">
                       <input
-                        type="text"
+                        {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                        name="hiraya_admin_wd_note"
                         value={wdNotes[wd.id] ?? wd.adminNote}
                         onChange={(e) =>
                           setWdNotes((prev) => ({
@@ -1454,6 +1468,7 @@ export function AdminDashboardSection({
         {tab === 'events' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <form
+              autoComplete="off"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!evtTitle.trim()) return;
@@ -1520,7 +1535,8 @@ export function AdminDashboardSection({
                 )}
               </div>
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_evt_title"
                 required
                 value={evtTitle}
                 onChange={(e) => setEvtTitle(e.target.value)}
@@ -1528,7 +1544,8 @@ export function AdminDashboardSection({
                 className="relative z-10 w-full px-3 py-2 text-xs rounded-xl bg-[#0D0520] border border-[#4C1D95] text-[#F7F2FF]"
               />
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_evt_subtitle"
                 value={evtSubtitle}
                 onChange={(e) => setEvtSubtitle(e.target.value)}
                 placeholder="Subtitle / Description"
@@ -1536,14 +1553,16 @@ export function AdminDashboardSection({
               />
               <div className="relative z-10 grid grid-cols-2 gap-2">
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_evt_badge"
                   value={evtBadge}
                   onChange={(e) => setEvtBadge(e.target.value)}
                   placeholder="Badge"
                   className="px-3 py-2 text-xs rounded-xl bg-[#0D0520] border border-[#4C1D95] text-[#F4D06F]"
                 />
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_evt_ends"
                   value={evtEndsLabel}
                   onChange={(e) => setEvtEndsLabel(e.target.value)}
                   placeholder="Ends in (e.g. 2d 12h)"
@@ -1551,7 +1570,8 @@ export function AdminDashboardSection({
                 />
               </div>
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_evt_reward"
                 value={evtReward}
                 onChange={(e) => setEvtReward(e.target.value)}
                 placeholder="Reward Highlight"
@@ -1617,6 +1637,8 @@ export function AdminDashboardSection({
                 <div className="flex items-center gap-1.5">
                   <input
                     type="url"
+                    {...NO_AUTOFILL_INPUT_PROPS}
+                    name="hiraya_evt_banner_url"
                     value={evtBannerUrlInput}
                     onChange={(e) => setEvtBannerUrlInput(e.target.value)}
                     placeholder="Or paste banner image URL..."
@@ -1902,6 +1924,7 @@ export function AdminDashboardSection({
 
             {leaderFormOpen && (
               <form
+                autoComplete="off"
                 onSubmit={async (e: FormEvent) => {
                   e.preventDefault();
                   setSavingLeader(true);
@@ -2005,7 +2028,8 @@ export function AdminDashboardSection({
                         Display Name *
                       </label>
                       <input
-                        type="text"
+                        {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                        name="hiraya_leader_name"
                         required
                         maxLength={80}
                         value={leaderName}
@@ -2042,7 +2066,8 @@ export function AdminDashboardSection({
                         Specialty / Title
                       </label>
                       <input
-                        type="text"
+                        {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                        name="hiraya_leader_specialty"
                         maxLength={120}
                         value={leaderSpecialty}
                         onChange={(e) => setLeaderSpecialty(e.target.value)}
@@ -2056,7 +2081,8 @@ export function AdminDashboardSection({
                           ID
                         </label>
                         <input
-                          type="text"
+                          {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                          name="hiraya_leader_bigo"
                           maxLength={64}
                           value={leaderBigoId}
                           onChange={(e) => setLeaderBigoId(e.target.value)}
@@ -2085,6 +2111,7 @@ export function AdminDashboardSection({
                         Short Bio
                       </label>
                       <textarea
+                        {...NO_AUTOFILL_INPUT_PROPS}
                         rows={2}
                         maxLength={600}
                         value={leaderBio}
@@ -2197,6 +2224,7 @@ export function AdminDashboardSection({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <form
               onSubmit={handleCreateAnnouncement}
+              autoComplete="off"
               className="lg:col-span-5 tno-card-owner-glow p-5 space-y-3.5"
             >
               <NeonCorners tone="gold" />
@@ -2205,7 +2233,8 @@ export function AdminDashboardSection({
               </h2>
 
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_ann_title"
                 required
                 maxLength={140}
                 value={annTitle}
@@ -2228,6 +2257,7 @@ export function AdminDashboardSection({
               </select>
 
               <textarea
+                {...NO_AUTOFILL_INPUT_PROPS}
                 required
                 rows={4}
                 maxLength={4000}
@@ -2415,7 +2445,8 @@ export function AdminDashboardSection({
                   Global Broadcast Banner Text
                 </label>
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_cfg_banner"
                   maxLength={180}
                   value={cfgBanner}
                   onChange={(e) => setCfgBanner(e.target.value)}

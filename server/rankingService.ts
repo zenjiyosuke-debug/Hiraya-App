@@ -222,6 +222,10 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
   const roomById = new Map<string, LiveRoomSummary>();
   const activeRoomByHostUid = new Map<string, LiveRoomSummary>();
   const userBadgesByUid = new Map<string, Map<string, RankingBadgeSummary>>();
+  const liveBadgeKeysByBucket = new Map<
+    string,
+    Array<{ uid: string; badgeId: string }>
+  >();
   const engagementUsageByKey = new Map<string, { points: number; lastAtMs: number }>();
   const uniqueViewerPeriods = new Set<string>();
   let hasActivePlatformEvent = false;
@@ -391,32 +395,59 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
       }
     });
 
-    // Update live Top 3 badges (for user rankings, or hostUid on room rankings)
-    for (const entry of sorted.slice(0, 3)) {
-      const badgeOwnerUid =
-        entry.entryType === 'room' ? entry.hostUid || entry.uid : entry.uid;
-      if (!badgeOwnerUid) continue;
-      const badges = buildBadgesForRankEntry({
-        rank: entry.rank,
-        score: entry.score,
-        category: bucket.category,
-        period: bucket.period,
-        periodKey: bucket.periodKey,
-        scopeId: bucket.scopeId,
-        endsAtMs: bucket.endsAtMs,
-        awardedAtIso: entry.updatedAtIso,
-        isPermanent: false,
-      });
-      if (badges.length > 0) {
-        let map = userBadgesByUid.get(badgeOwnerUid);
-        if (!map) {
-          map = new Map<string, RankingBadgeSummary>();
-          userBadgesByUid.set(badgeOwnerUid, map);
+    // Evict previous live (non-permanent) badges for this bucket before assigning current Top 3
+    const prevLiveEntries = liveBadgeKeysByBucket.get(bucket.periodDocId);
+    if (prevLiveEntries) {
+      for (const prev of prevLiveEntries) {
+        const badgeMap = userBadgesByUid.get(prev.uid);
+        if (!badgeMap) continue;
+        const existingBadge = badgeMap.get(prev.badgeId);
+        if (existingBadge && !existingBadge.isPermanent) {
+          badgeMap.delete(prev.badgeId);
+          if (badgeMap.size === 0) {
+            userBadgesByUid.delete(prev.uid);
+          }
         }
-        for (const badge of badges) {
-          const id = `${bucket.category}_${bucket.period}_${bucket.scopeId}_${bucket.periodKey}_${badge.badgeKey}`;
-          map.set(id, badge);
+      }
+      liveBadgeKeysByBucket.delete(bucket.periodDocId);
+    }
+
+    // Update live Top 3 badges only for active competitive scopes (never isolated single-room scopes)
+    if (bucket.status === 'active' && !bucket.scopeId.startsWith('room_')) {
+      const nextLiveEntries: Array<{ uid: string; badgeId: string }> = [];
+      for (const entry of sorted.slice(0, 3)) {
+        const badgeOwnerUid =
+          entry.entryType === 'room' ? entry.hostUid || entry.uid : entry.uid;
+        if (!badgeOwnerUid) continue;
+        const badges = buildBadgesForRankEntry({
+          rank: entry.rank,
+          score: entry.score,
+          category: bucket.category,
+          period: bucket.period,
+          periodKey: bucket.periodKey,
+          scopeId: bucket.scopeId,
+          endsAtMs: bucket.endsAtMs,
+          awardedAtIso: entry.updatedAtIso,
+          isPermanent: false,
+        });
+        if (badges.length > 0) {
+          let map = userBadgesByUid.get(badgeOwnerUid);
+          if (!map) {
+            map = new Map<string, RankingBadgeSummary>();
+            userBadgesByUid.set(badgeOwnerUid, map);
+          }
+          for (const badge of badges) {
+            const id = `${bucket.category}_${bucket.period}_${bucket.scopeId}_${bucket.periodKey}_${badge.badgeKey}`;
+            const existing = map.get(id);
+            if (!existing || !existing.isPermanent) {
+              map.set(id, badge);
+              nextLiveEntries.push({ uid: badgeOwnerUid, badgeId: id });
+            }
+          }
         }
+      }
+      if (nextLiveEntries.length > 0) {
+        liveBadgeKeysByBucket.set(bucket.periodDocId, nextLiveEntries);
       }
     }
 
@@ -468,17 +499,19 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
     const periodBadges =
       badges.length > 0
         ? badges
-        : buildBadgesForRankEntry({
-            rank: acc.rank,
-            score: acc.score,
-            category: bucket.category,
-            period: bucket.period,
-            periodKey: bucket.periodKey,
-            scopeId: bucket.scopeId,
-            endsAtMs: bucket.endsAtMs,
-            awardedAtIso: acc.updatedAtIso,
-            isPermanent: false,
-          });
+        : bucket.scopeId.startsWith('room_')
+          ? []
+          : buildBadgesForRankEntry({
+              rank: acc.rank,
+              score: acc.score,
+              category: bucket.category,
+              period: bucket.period,
+              periodKey: bucket.periodKey,
+              scopeId: bucket.scopeId,
+              endsAtMs: bucket.endsAtMs,
+              awardedAtIso: acc.updatedAtIso,
+              isPermanent: false,
+            });
 
     const effectiveRegionId = isRoom
       ? resolveRoomRegion(roomMeta, profile) || acc.regionId
@@ -585,7 +618,13 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
       const userLevel = profile?.userLevel ?? item.userLevel ?? 1;
       const vipLevel = profile?.vipLevel ?? item.vipLevel ?? 0;
 
-      if (awardBadges && item.rank <= 3 && item.score > 0 && hostUid) {
+      if (
+        awardBadges &&
+        !bucket.scopeId.startsWith('room_') &&
+        item.rank <= 3 &&
+        item.score > 0 &&
+        hostUid
+      ) {
         const histBadges = buildBadgesForRankEntry({
           rank: item.rank,
           score: item.score,
@@ -1246,33 +1285,163 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
 
     lastHydratedMs = currentNow;
 
-    const [memberDocs, roomDocs, giftDocs, eventDocs, snapshotDocs, persistedEntryDocs] =
-      await Promise.all([
-        deps.queryCollection('memberDirectory', token, { limit: 300 }).catch(() => []),
-        deps.queryCollection('liveRooms', token, { limit: 100 }).catch(() => []),
-        deps
-          .queryCollection('giftTransactions', token, {
-            orderByField: 'createdAtIso',
-            direction: 'DESCENDING',
-            limit: 800,
-          })
-          .catch(() => []),
-        deps.queryCollection('events', token, { limit: 50 }).catch(() => []),
-        deps
-          .queryCollection('rankingSnapshots', token, {
-            orderByField: 'endsAtMs',
-            direction: 'DESCENDING',
-            limit: 120,
-          })
-          .catch(() => []),
-        deps
-          .queryCollection('rankingEntries', token, {
-            orderByField: 'score',
-            direction: 'DESCENDING',
-            limit: 400,
-          })
-          .catch(() => []),
-      ]);
+    const [
+      memberDocs,
+      roomDocs,
+      giftDocs,
+      eventDocs,
+      snapshotDocs,
+      persistedEntryDocs,
+      savedRulesDoc,
+      auditLogDocs,
+      savedBadgeDocs,
+    ] = await Promise.all([
+      deps.queryCollection('memberDirectory', token, { limit: 500 }).catch(() => []),
+      deps.queryCollection('liveRooms', token, { limit: 150 }).catch(() => []),
+      deps
+        .queryCollection('giftTransactions', token, {
+          orderByField: 'createdAtIso',
+          direction: 'DESCENDING',
+          limit: 1500,
+        })
+        .catch(() => []),
+      deps.queryCollection('events', token, { limit: 50 }).catch(() => []),
+      deps
+        .queryCollection('rankingSnapshots', token, {
+          orderByField: 'endsAtMs',
+          direction: 'DESCENDING',
+          limit: 120,
+        })
+        .catch(() => []),
+      deps
+        .queryCollection('rankingEntries', token, {
+          orderByField: 'score',
+          direction: 'DESCENDING',
+          limit: 600,
+        })
+        .catch(() => []),
+      deps.fetchDoc('rankingRulesConfig/default', token).catch(() => null),
+      deps
+        .queryCollection('rankingAuditLogs', token, {
+          orderByField: 'createdAtIso',
+          direction: 'DESCENDING',
+          limit: 200,
+        })
+        .catch(() => []),
+      deps
+        .queryCollection('rankingBadges', token, {
+          orderByField: 'awardedAtIso',
+          direction: 'DESCENDING',
+          limit: 300,
+        })
+        .catch(() => []),
+    ]);
+
+    if (savedRulesDoc) {
+      const cfg = savedRulesDoc as Partial<RankingRulesConfig>;
+      rulesConfig = {
+        ...rulesConfig,
+        ...(cfg.minQualifyingScore
+          ? {
+              minQualifyingScore: {
+                ...rulesConfig.minQualifyingScore,
+                ...cfg.minQualifyingScore,
+              },
+            }
+          : {}),
+        ...(cfg.regionRoomWeights
+          ? {
+              regionRoomWeights: {
+                ...rulesConfig.regionRoomWeights,
+                ...cfg.regionRoomWeights,
+              },
+            }
+          : {}),
+        ...(cfg.popularityWeights
+          ? {
+              popularityWeights: {
+                ...rulesConfig.popularityWeights,
+                ...cfg.popularityWeights,
+              },
+            }
+          : {}),
+        ...(cfg.richWeights
+          ? { richWeights: { ...rulesConfig.richWeights, ...cfg.richWeights } }
+          : {}),
+        ...(Array.isArray(cfg.regions) && cfg.regions.length > 0
+          ? { regions: cfg.regions }
+          : {}),
+        updatedAtIso:
+          typeof cfg.updatedAtIso === 'string'
+            ? cfg.updatedAtIso
+            : rulesConfig.updatedAtIso,
+      };
+    }
+
+    // Hydrate audit logs & reversed transaction IDs BEFORE replaying gift transactions
+    const existingAuditIds = new Set(auditLogs.map((a) => a.id));
+    for (const row of auditLogDocs) {
+      const d = row.data;
+      const logId = String(d.id || row.id);
+      const txId = typeof d.txId === 'string' ? d.txId.trim() : '';
+      const action = String(d.action || '');
+      if (action === 'gift_reverse' && txId) {
+        reversedTxIds.add(txId);
+      }
+      if (!existingAuditIds.has(logId)) {
+        existingAuditIds.add(logId);
+        auditLogs.push({
+          id: logId,
+          action:
+            action === 'gift_reverse'
+              ? 'gift_reverse'
+              : 'score_adjust',
+          category: parseCategory(d.category),
+          period: parsePeriod(d.period),
+          periodKey: String(d.periodKey || ''),
+          scopeId: String(d.scopeId || 'global'),
+          targetId: String(d.targetId || ''),
+          ...(txId ? { txId } : {}),
+          deltaScore: Number(d.deltaScore ?? 0),
+          reason: String(d.reason || ''),
+          actorUid: String(d.actorUid || ''),
+          actorName: String(d.actorName || 'Admin'),
+          createdAtIso: String(d.createdAtIso || ''),
+        });
+      }
+    }
+    auditLogs.sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+
+    // Hydrate non-expired persisted historical badges (filtering out legacy single-room room_* badges)
+    for (const row of savedBadgeDocs) {
+      const d = row.data;
+      const uid = String(d.uid || '').trim();
+      const scopeId = String(d.scopeId || '').trim();
+      const badgeId = String(d.id || row.id);
+      if (!uid || !scopeId || scopeId.startsWith('room_')) continue;
+      const isPermanent = Boolean(d.isPermanent);
+      const expiresAtMs = Number(d.expiresAtMs ?? 0);
+      if (!isPermanent && expiresAtMs > 0 && currentNow > expiresAtMs) continue;
+      let badgeMap = userBadgesByUid.get(uid);
+      if (!badgeMap) {
+        badgeMap = new Map<string, RankingBadgeSummary>();
+        userBadgesByUid.set(uid, badgeMap);
+      }
+      if (!badgeMap.has(badgeId)) {
+        badgeMap.set(badgeId, {
+          badgeKey: String(d.badgeKey || ''),
+          label: String(d.label || ''),
+          category: parseCategory(d.category),
+          period: parsePeriod(d.period),
+          periodKey: String(d.periodKey || ''),
+          scopeId,
+          rank: Math.max(1, Number(d.rank ?? 1) || 1),
+          isPermanent,
+          expiresAtMs,
+          awardedAtIso: String(d.awardedAtIso || ''),
+        });
+      }
+    }
 
     for (const row of memberDocs) {
       const d = row.data;
@@ -1957,6 +2126,38 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
             if (entry.score <= 0) {
               targetBucket.entries.delete(item.entryKey);
             }
+            const entryDocId = sanitizeScopeSegment(
+              `${targetBucket.periodDocId}__${item.entryKey}`,
+              'entry'
+            );
+            void deps
+              .upsertDoc(
+                `rankingEntries/${entryDocId}`,
+                {
+                  id: entryDocId,
+                  periodDocId: targetBucket.periodDocId,
+                  category: targetBucket.category,
+                  period: targetBucket.period,
+                  periodKey: targetBucket.periodKey,
+                  scopeId: targetBucket.scopeId,
+                  regionId: targetBucket.regionId,
+                  entryType: entry.entryType,
+                  uid: item.entryKey,
+                  score: entry.score,
+                  beansEarned: entry.beansEarned,
+                  giftContributionDiamonds: entry.giftContributionDiamonds,
+                  giftCount: entry.giftCount,
+                  updatedAtIso: nowIso,
+                },
+                [
+                  'score',
+                  'beansEarned',
+                  'giftContributionDiamonds',
+                  'giftCount',
+                  'updatedAtIso',
+                ]
+              )
+              .catch(() => {});
           }
           targetBucket.updatedAtIso = nowIso;
           recomputeRanksAndMovement(targetBucket, true);

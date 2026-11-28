@@ -6,6 +6,7 @@ import {
   useEffect,
   useCallback,
 } from 'react';
+import { NO_AUTOFILL_INPUT_PROPS } from '../utils/noAutofillInputProps';
 import {
   Users,
   UserCheck,
@@ -400,6 +401,10 @@ export const MembersSection = memo(function MembersSection({
               />
               <input
                 type="search"
+                inputMode="text"
+                enterKeyHint="search"
+                name="hiraya_members_search"
+                {...NO_AUTOFILL_INPUT_PROPS}
                 value={membersFilter}
                 onChange={(e) => setMembersFilter(e.target.value)}
                 placeholder={

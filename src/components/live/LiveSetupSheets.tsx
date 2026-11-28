@@ -1,5 +1,9 @@
 import { memo, useState, type RefObject } from 'react';
 import {
+  NO_AUTOFILL_INPUT_PROPS,
+  NO_AUTOFILL_TEXT_INPUT_PROPS,
+} from '../../utils/noAutofillInputProps';
+import {
   AudioLines,
   Ban,
   BookOpen,
@@ -456,6 +460,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
             </button>
           </div>
           <textarea
+            {...NO_AUTOFILL_INPUT_PROPS}
             rows={3}
             maxLength={140}
             value={announcementDraft}
@@ -2053,7 +2058,8 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
             </div>
             <div className="flex items-center gap-2">
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_blocked_word"
                 maxLength={32}
                 value={newBlockedWord}
                 onChange={(e) => setNewBlockedWord(e.target.value)}
@@ -2303,7 +2309,9 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-white/45"
               />
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                enterKeyHint="search"
+                name="hiraya_invite_search"
                 value={inviteSearch}
                 onChange={(e) => onChangeInviteSearch(e.target.value)}
                 placeholder="Search HIRAYA member to invite..."

@@ -8,6 +8,7 @@ import {
   type ChangeEvent,
   type RefObject,
 } from 'react';
+import { NO_AUTOFILL_TEXT_INPUT_PROPS } from '../../utils/noAutofillInputProps';
 import {
   AlertCircle,
   ArrowUpDown,
@@ -1872,7 +1873,8 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
             <div className="flex-1 min-w-0 space-y-1.5">
               <div className="flex items-center gap-1.5">
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_setup_room_title"
                   value={roomTitle}
                   onChange={(e) => {
                     hasCustomTitleRef.current = true;

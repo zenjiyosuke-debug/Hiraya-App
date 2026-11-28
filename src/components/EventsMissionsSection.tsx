@@ -16,6 +16,8 @@ import type {
   LiveRoom,
   MemberDirectoryProfile,
   MissionItem,
+  RankingEntryItem,
+  RankingPeriod,
   UserAccount,
   UserMissionProgress,
 } from '../types/community';
@@ -23,6 +25,12 @@ import {
   claimMissionReward,
   DEFAULT_MISSIONS,
 } from '../services/hirayaEconomyService';
+import { fetchRankingLeaderboard } from '../services/rankingService';
+import {
+  computeVerifiedBeans,
+  getAuthoritativeManilaWindow,
+  isValidVerifiedGiftTx,
+} from '../utils/rankingBadges';
 import {
   computeLevelFromXp,
   getHostedLiveCountToday,
@@ -63,6 +71,11 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
 }: EventsMissionsSectionProps) {
   const [tab, setTab] = useState<EventsTab>('missions');
   const [lbKind, setLbKind] = useState<LeaderboardKind>('creators');
+  const [lbPeriod, setLbPeriod] = useState<RankingPeriod>('daily');
+  const [serverLbEntries, setServerLbEntries] = useState<RankingEntryItem[] | null>(
+    null
+  );
+  const [serverLbLoading, setServerLbLoading] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -73,6 +86,47 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
       setProgressTick((t) => t + 1);
     });
   }, []);
+
+  useEffect(() => {
+    if (tab !== 'leaderboard' || !myAccount?.uid) {
+      setServerLbEntries(null);
+      return;
+    }
+    const controller = new AbortController();
+    let cancelled = false;
+    setServerLbLoading(true);
+    const category =
+      lbKind === 'senders'
+        ? 'rich'
+        : lbKind === 'rooms'
+          ? 'region_room'
+          : 'popularity';
+
+    void fetchRankingLeaderboard({
+      category,
+      period: lbPeriod,
+      regionId: lbKind === 'rooms' ? 'ph_all' : undefined,
+      limit: 50,
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!cancelled) {
+          setServerLbEntries(res.entries);
+          setServerLbLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && !controller.signal.aborted) {
+          setServerLbEntries(null);
+          setServerLbLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [tab, lbKind, lbPeriod, myAccount?.uid]);
 
   const memberMap = useMemo(() => {
     const m = new Map<string, MemberDirectoryProfile>();
@@ -93,7 +147,7 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
     // 2. Daily Send 3 Virtual Gifts
     let dailyGiftsSent = 0;
     for (const tx of giftTransactions) {
-      if (tx.senderUid !== uid) continue;
+      if (tx.senderUid !== uid || !isValidVerifiedGiftTx(tx)) continue;
       const ms = tx.createdAtIso ? Date.parse(tx.createdAtIso) || 0 : 0;
       if (ms >= dailyStartMs) dailyGiftsSent += 1;
     }
@@ -140,16 +194,41 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
     [myAccount?.userLevel, effectiveXp]
   );
 
+  const activeLbWindow = useMemo(
+    () => getAuthoritativeManilaWindow(lbPeriod),
+    [lbPeriod]
+  );
+
+  const liveRoomById = useMemo(() => {
+    const map = new Map<string, LiveRoom>();
+    for (const r of liveRooms) map.set(r.id, r);
+    return map;
+  }, [liveRooms]);
+
   const topSenders = useMemo(() => {
+    if (lbKind === 'senders' && serverLbEntries) {
+      return serverLbEntries.slice(0, 15).map((e) => {
+        const m = memberMap.get(e.uid);
+        return {
+          uid: e.uid,
+          name: m?.displayName || e.displayName || 'Supporter',
+          avatar: m?.profilePicture || e.avatarUrl || '/hiraya-emblem.svg',
+          total: e.score,
+          member: m,
+        };
+      });
+    }
     const sums = new Map<string, { uid: string; name: string; total: number }>();
     for (const tx of giftTransactions) {
-      if (!tx.senderUid) continue;
+      if (!isValidVerifiedGiftTx(tx)) continue;
+      const txMs = tx.createdAtIso ? Date.parse(tx.createdAtIso) || 0 : 0;
+      if (txMs < activeLbWindow.startsAtMs || txMs >= activeLbWindow.endsAtMs) continue;
       const prev = sums.get(tx.senderUid) ?? {
         uid: tx.senderUid,
         name: tx.senderName || 'Supporter',
         total: 0,
       };
-      prev.total += Math.max(0, Number(tx.diamondCost || 0));
+      prev.total += Math.max(0, Math.round(Number(tx.diamondCost || 0)));
       sums.set(tx.senderUid, prev);
     }
     return Array.from(sums.values())
@@ -164,18 +243,34 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
       })
       .sort((a, b) => b.total - a.total)
       .slice(0, 15);
-  }, [giftTransactions, memberMap]);
+  }, [lbKind, serverLbEntries, giftTransactions, memberMap, activeLbWindow]);
 
   const topReceivers = useMemo(() => {
+    if ((lbKind === 'receivers' || lbKind === 'creators') && serverLbEntries) {
+      return serverLbEntries.slice(0, 15).map((e) => {
+        const m = memberMap.get(e.uid);
+        return {
+          uid: e.uid,
+          name: m?.displayName || e.displayName || 'Creator',
+          avatar: m?.profilePicture || e.avatarUrl || '/hiraya-emblem.svg',
+          total: e.beansEarned ?? e.score,
+          member: m,
+        };
+      });
+    }
     const sums = new Map<string, { uid: string; name: string; total: number }>();
     for (const tx of giftTransactions) {
-      if (!tx.receiverUid) continue;
+      if (!isValidVerifiedGiftTx(tx)) continue;
+      const txMs = tx.createdAtIso ? Date.parse(tx.createdAtIso) || 0 : 0;
+      if (txMs < activeLbWindow.startsAtMs || txMs >= activeLbWindow.endsAtMs) continue;
+      const beans = computeVerifiedBeans(tx);
+      if (beans <= 0) continue;
       const prev = sums.get(tx.receiverUid) ?? {
         uid: tx.receiverUid,
         name: tx.receiverName || 'Creator',
         total: 0,
       };
-      prev.total += Math.max(0, Number(tx.creatorShare ?? tx.diamondCost ?? 0));
+      prev.total += beans;
       sums.set(tx.receiverUid, prev);
     }
     return Array.from(sums.values())
@@ -190,69 +285,96 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
       })
       .sort((a, b) => b.total - a.total)
       .slice(0, 15);
-  }, [giftTransactions, memberMap]);
+  }, [lbKind, serverLbEntries, giftTransactions, memberMap, activeLbWindow]);
 
   const topCreators = useMemo(() => {
-    const earnedBeansByUid = new Map<string, number>();
-    for (const tx of giftTransactions) {
-      if (!tx.receiverUid) continue;
-      earnedBeansByUid.set(
-        tx.receiverUid,
-        (earnedBeansByUid.get(tx.receiverUid) ?? 0) +
-          Math.max(0, Number(tx.creatorShare ?? tx.diamondCost ?? 0))
-      );
+    if (lbKind === 'creators' && serverLbEntries) {
+      const fromServer = serverLbEntries
+        .slice(0, 15)
+        .map((e) => {
+          const m = memberMap.get(e.uid);
+          if (!m) return null;
+          return {
+            member: m,
+            earnedBeans: e.beansEarned ?? e.score,
+          };
+        })
+        .filter((x): x is { member: MemberDirectoryProfile; earnedBeans: number } =>
+          Boolean(x)
+        );
+      if (fromServer.length > 0) return fromServer;
     }
 
-    const activeHostDiamondsByUid = new Map<string, number>();
-    for (const r of liveRooms) {
-      if (!r.hostUid) continue;
-      const roomScore = Math.max(0, Number(r.diamondScore ?? 0));
-      activeHostDiamondsByUid.set(
-        r.hostUid,
-        Math.max(activeHostDiamondsByUid.get(r.hostUid) ?? 0, roomScore)
+    const earnedBeansByUid = new Map<string, number>();
+    for (const tx of giftTransactions) {
+      if (!isValidVerifiedGiftTx(tx)) continue;
+      const txMs = tx.createdAtIso ? Date.parse(tx.createdAtIso) || 0 : 0;
+      if (txMs < activeLbWindow.startsAtMs || txMs >= activeLbWindow.endsAtMs) continue;
+      const beans = computeVerifiedBeans(tx);
+      if (beans <= 0) continue;
+      earnedBeansByUid.set(
+        tx.receiverUid,
+        (earnedBeansByUid.get(tx.receiverUid) ?? 0) + beans
       );
     }
 
     return [...members]
-      .filter((m) => m.accountStatus === 'approved')
-      .map((m) => {
-        const txBeans = earnedBeansByUid.get(m.uid) ?? 0;
-        const roomDiamonds = activeHostDiamondsByUid.get(m.uid) ?? 0;
-        const effectiveBeans = Math.max(txBeans, Math.round(roomDiamonds * 0.7));
-        const compositeScore =
-          effectiveBeans * 10 +
-          (m.xp ?? 0) +
-          (m.userLevel ?? 1) * 150 +
-          (m.vipLevel ?? 0) * 300;
-        return {
-          member: m,
-          earnedBeans: effectiveBeans,
-          compositeScore,
-        };
+      .filter((m) => m.accountStatus === 'approved' && (earnedBeansByUid.get(m.uid) ?? 0) > 0)
+      .map((m) => ({
+        member: m,
+        earnedBeans: earnedBeansByUid.get(m.uid) ?? 0,
+      }))
+      .sort((a, b) => {
+        if (b.earnedBeans !== a.earnedBeans) return b.earnedBeans - a.earnedBeans;
+        if ((b.member.userLevel ?? 1) !== (a.member.userLevel ?? 1)) {
+          return (b.member.userLevel ?? 1) - (a.member.userLevel ?? 1);
+        }
+        return (b.member.vipLevel ?? 0) - (a.member.vipLevel ?? 0);
       })
-      .sort((a, b) => b.compositeScore - a.compositeScore)
       .slice(0, 15);
-  }, [members, giftTransactions, liveRooms]);
+  }, [lbKind, serverLbEntries, members, memberMap, giftTransactions, activeLbWindow]);
 
   const popularRooms = useMemo(() => {
+    if (lbKind === 'rooms' && serverLbEntries) {
+      return serverLbEntries
+        .slice(0, 15)
+        .map((e) => {
+          const room = liveRoomById.get(e.roomId || e.uid);
+          return {
+            roomId: e.roomId || e.uid,
+            title: room?.title || e.roomName || e.displayName || 'Live Room',
+            hostName: room?.hostName || e.hostName || 'HIRAYA Host',
+            roomType: room?.roomType || 'live',
+            isLive: Boolean(room?.isActive ?? e.isLive),
+            score: e.beansEarned ?? e.score,
+          };
+        })
+        .filter((r) => r.score > 0);
+    }
     const txBeansByRoom = new Map<string, number>();
     for (const tx of giftTransactions) {
-      if (!tx.roomId) continue;
-      txBeansByRoom.set(
-        tx.roomId,
-        (txBeansByRoom.get(tx.roomId) ?? 0) +
-          Math.max(0, Number(tx.diamondCost ?? 0))
-      );
+      if (!tx.roomId || !isValidVerifiedGiftTx(tx)) continue;
+      const txMs = tx.createdAtIso ? Date.parse(tx.createdAtIso) || 0 : 0;
+      if (txMs < activeLbWindow.startsAtMs || txMs >= activeLbWindow.endsAtMs) continue;
+      const beans = computeVerifiedBeans(tx);
+      if (beans <= 0) continue;
+      txBeansByRoom.set(tx.roomId, (txBeansByRoom.get(tx.roomId) ?? 0) + beans);
     }
-    return [...liveRooms]
-      .filter((r) => r.isActive)
-      .map((r) => ({
-        room: r,
-        score: Math.max(r.diamondScore ?? 0, txBeansByRoom.get(r.id) ?? 0),
-      }))
+    return Array.from(txBeansByRoom.entries())
+      .map(([roomId, score]) => {
+        const r = liveRoomById.get(roomId);
+        return {
+          roomId,
+          title: r?.title || 'Live Room',
+          hostName: r?.hostName || 'HIRAYA Host',
+          roomType: r?.roomType || 'live',
+          isLive: Boolean(r?.isActive),
+          score,
+        };
+      })
       .sort((a, b) => b.score - a.score)
       .slice(0, 15);
-  }, [liveRooms, giftTransactions]);
+  }, [lbKind, serverLbEntries, liveRoomById, giftTransactions, activeLbWindow]);
 
   const handleClaimMission = async (mission: MissionItem) => {
     if (!myAccount) {
@@ -504,26 +626,55 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
         {/* LEADERBOARD TAB */}
         {tab === 'leaderboard' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              {[
-                { id: 'creators' as const, label: 'Top Creators' },
-                { id: 'senders' as const, label: 'Top Gift Senders' },
-                { id: 'receivers' as const, label: 'Top Gift Receivers' },
-                { id: 'rooms' as const, label: 'Active Live Rooms' },
-              ].map((k) => (
-                <button
-                  key={k.id}
-                  type="button"
-                  onClick={() => setLbKind(k.id)}
-                  className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer ${
-                    lbKind === k.id
-                      ? 'bg-[#7C3AED] text-white'
-                      : 'bg-[#120729] border border-[#3D1F6E] text-[#C4B5FD]'
-                  }`}
-                >
-                  {k.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { id: 'creators' as const, label: 'Top Creators' },
+                  { id: 'senders' as const, label: 'Top Gift Senders' },
+                  { id: 'receivers' as const, label: 'Top Gift Receivers' },
+                  { id: 'rooms' as const, label: 'Top Rooms (PH)' },
+                ].map((k) => (
+                  <button
+                    key={k.id}
+                    type="button"
+                    onClick={() => setLbKind(k.id)}
+                    className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer ${
+                      lbKind === k.id
+                        ? 'bg-[#7C3AED] text-white'
+                        : 'bg-[#120729] border border-[#3D1F6E] text-[#C4B5FD]'
+                    }`}
+                  >
+                    {k.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {(['hourly', 'daily', 'weekly'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setLbPeriod(p)}
+                    className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-bold capitalize cursor-pointer ${
+                      lbPeriod === p
+                        ? 'bg-[#F4D06F] text-[#1A0B3B]'
+                        : 'bg-[#120729] border border-[#3D1F6E] text-[#C4B5FD]'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-[#9E8EC4] px-1">
+              <span>Window: {activeLbWindow.periodLabel}</span>
+              {serverLbLoading && (
+                <span className="inline-flex items-center gap-1 text-[#C4B5FD]">
+                  <Loader2 size={11} className="animate-spin" />
+                  Syncing
+                </span>
+              )}
             </div>
 
             <div className="tno-card-role-frame p-4 space-y-2.5">
@@ -551,21 +702,18 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                             {m.displayName}
                           </p>
                           <p className="text-[11px] text-[#9E8EC4] truncate">
-                            @{m.username} · {m.familyRole}
+                            @{m.username} · Lv.{m.userLevel ?? 1} · VIP {m.vipLevel ?? 0}
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs font-bold text-[#C084FC] tabular-nums shrink-0 text-right">
-                        {earnedBeans > 0
-                          ? `${earnedBeans.toLocaleString()} Beans · `
-                          : ''}
-                        Lv.{m.userLevel ?? 1} · VIP {m.vipLevel ?? 0}
+                      <span className="text-xs font-bold text-[#34D399] tabular-nums shrink-0 text-right">
+                        +{earnedBeans.toLocaleString()} Beans
                       </span>
                     </button>
                   ))
                 ) : (
                   <p className="text-xs text-[#9E8EC4] py-6 text-center">
-                    No approved creators listed yet.
+                    No qualifying creator Beans recorded in this {lbPeriod} window yet.
                   </p>
                 ))}
 
@@ -599,7 +747,7 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                   ))
                 ) : (
                   <p className="text-xs text-[#9E8EC4] py-6 text-center">
-                    Gift sender rankings update in real time once gifts are sent.
+                    Gift sender rankings update in real time once verified gifts are sent.
                   </p>
                 ))}
 
@@ -639,35 +787,39 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
 
               {lbKind === 'rooms' &&
                 (popularRooms.length > 0 ? (
-                  popularRooms.map(({ room, score }, idx) => (
+                  popularRooms.map((item, idx) => (
                     <button
-                      key={room.id}
+                      key={item.roomId}
                       type="button"
-                      onClick={() => onOpenRoom(room.id)}
+                      onClick={() => onOpenRoom(item.roomId)}
                       className="w-full p-2.5 rounded-xl bg-[#0D0521] border border-[#3D1F6E] hover:border-[#F4D06F]/60 flex items-center justify-between gap-3 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span className="w-7 text-center text-xs font-extrabold text-[#F4D06F] tabular-nums">
                           #{idx + 1}
                         </span>
-                        <Radio size={15} className="text-[#EF4444] shrink-0" aria-hidden="true" />
+                        <Radio
+                          size={15}
+                          className={item.isLive ? 'text-[#EF4444] shrink-0' : 'text-[#6B7280] shrink-0'}
+                          aria-hidden="true"
+                        />
                         <div className="min-w-0">
                           <p className="text-xs sm:text-sm font-bold text-[#F8F5FF] truncate">
-                            {room.title}
+                            {item.title}
                           </p>
                           <p className="text-[11px] text-[#9E8EC4] truncate">
-                            Host: {room.hostName} · {room.roomType}
+                            Host: {item.hostName} · {item.isLive ? 'LIVE' : item.roomType}
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs font-bold text-[#F4D06F] tabular-nums shrink-0">
-                        {score.toLocaleString()} 💎
+                      <span className="text-xs font-bold text-[#34D399] tabular-nums shrink-0">
+                        +{item.score.toLocaleString()} Beans
                       </span>
                     </button>
                   ))
                 ) : (
                   <p className="text-xs text-[#9E8EC4] py-6 text-center">
-                    No live rooms are active right now.
+                    No qualifying room Beans recorded in this {lbPeriod} window yet.
                   </p>
                 ))}
             </div>

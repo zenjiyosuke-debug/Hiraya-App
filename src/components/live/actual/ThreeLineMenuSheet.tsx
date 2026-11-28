@@ -7,6 +7,10 @@ import {
   type ChangeEvent,
 } from 'react';
 import {
+  NO_AUTOFILL_INPUT_PROPS,
+  NO_AUTOFILL_TEXT_INPUT_PROPS,
+} from '../../../utils/noAutofillInputProps';
+import {
   AlertTriangle,
   ArrowLeft,
   Check,
@@ -1630,13 +1634,7 @@ function ThreeLineMenuSheetContent({
                     </div>
                   )}
 
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void handleRunYouTubeSearch();
-                    }}
-                    className="flex items-center gap-1.5 shrink-0"
-                  >
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <div className="relative flex-1 min-w-0">
                       <Search
                         size={14}
@@ -1644,9 +1642,17 @@ function ThreeLineMenuSheetContent({
                       />
                       <input
                         ref={youtubeInputRef}
-                        type="text"
+                        {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                        enterKeyHint="search"
+                        name="hiraya_yt_search"
                         value={youtubeQuery}
                         onChange={(e) => setYoutubeQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            void handleRunYouTubeSearch();
+                          }
+                        }}
                         placeholder="Search YouTube or paste link..."
                         className="w-full h-10 pl-8.5 pr-8 rounded-xl bg-[#FAF8FE] border border-[#DDD6FE] text-xs text-[#1E103C] placeholder:text-slate-400 focus:outline-none focus:border-[#7C3AED]"
                       />
@@ -1668,7 +1674,8 @@ function ThreeLineMenuSheetContent({
                       )}
                     </div>
                     <button
-                      type="submit"
+                      type="button"
+                      onClick={() => void handleRunYouTubeSearch()}
                       disabled={youtubeLoading}
                       className="h-10 px-4 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-xs font-extrabold text-white flex items-center gap-1.5 cursor-pointer disabled:opacity-55 shrink-0 active:scale-95 transition-transform duration-75"
                     >
@@ -1679,7 +1686,7 @@ function ThreeLineMenuSheetContent({
                       )}
                       <span>Search</span>
                     </button>
-                  </form>
+                  </div>
 
                   <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 shrink-0">
                     {['OPM Hits', 'Karaoke', 'Lo-Fi Beats', 'K-Pop MV', 'Relaxing Rain'].map(
@@ -2003,7 +2010,8 @@ function ThreeLineMenuSheetContent({
                 </div>
 
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_timer_label"
                   value={timerLabelInput}
                   onChange={(e) => setTimerLabelInput(e.target.value)}
                   maxLength={24}
@@ -2054,6 +2062,10 @@ function ThreeLineMenuSheetContent({
                 />
                 <input
                   type="search"
+                  inputMode="text"
+                  enterKeyHint="search"
+                  name="hiraya_room_admin_search"
+                  {...NO_AUTOFILL_INPUT_PROPS}
                   value={adminSearch}
                   onChange={(e) => setAdminSearch(e.target.value)}
                   placeholder="Search viewers or members..."
@@ -3019,7 +3031,8 @@ function ThreeLineMenuSheetContent({
                     Live Broadcast Settings
                   </p>
                   <input
-                    type="text"
+                    {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                    name="hiraya_live_room_title"
                     value={draftTitle}
                     onChange={(e) => setDraftTitle(e.target.value)}
                     maxLength={100}

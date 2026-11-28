@@ -5,6 +5,7 @@ import {
   type FormEvent,
   type ChangeEvent,
 } from 'react';
+import { NO_AUTOFILL_TEXT_INPUT_PROPS } from '../utils/noAutofillInputProps';
 import {
   Camera,
   Check,
@@ -517,6 +518,7 @@ export function AuthFormContent({
       {tab === 'register' && (
         <form
           onSubmit={handleRegisterSubmit}
+          autoComplete="off"
           className="relative z-10 space-y-2.5 pt-0.5"
         >
           <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-[#0D0322]/85 border border-[#7C3AED]/50">
@@ -564,7 +566,8 @@ export function AuthFormContent({
               aria-hidden="true"
             />
             <input
-              type="text"
+              {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+              name="hiraya_reg_display_name"
               required
               maxLength={60}
               value={displayName}
@@ -578,7 +581,8 @@ export function AuthFormContent({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div className="space-y-1">
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_reg_username"
                 required
                 maxLength={32}
                 value={username}
@@ -605,7 +609,8 @@ export function AuthFormContent({
 
             <div className="space-y-1">
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_reg_bigo_id"
                 required
                 maxLength={64}
                 value={bigoId}

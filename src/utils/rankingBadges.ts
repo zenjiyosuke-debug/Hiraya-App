@@ -259,6 +259,54 @@ export function formatAuthoritativeCountdown(
   };
 }
 
+const REJECTED_GIFT_STATUSES = new Set([
+  'failed',
+  'canceled',
+  'cancelled',
+  'refunded',
+  'reversed',
+  'void',
+  'pending',
+]);
+
+const REJECTED_GIFT_TYPES = new Set([
+  'recharge',
+  'transfer',
+  'wallet_transfer',
+  'withdrawal',
+  'refund',
+]);
+
+export function isValidVerifiedGiftTx(tx: {
+  senderUid?: string;
+  receiverUid?: string;
+  diamondCost?: number;
+  status?: unknown;
+  txType?: unknown;
+}): boolean {
+  if (!tx.senderUid || !tx.receiverUid || tx.senderUid === tx.receiverUid) {
+    return false;
+  }
+  const status = typeof tx.status === 'string' ? tx.status.trim().toLowerCase() : '';
+  const txType = typeof tx.txType === 'string' ? tx.txType.trim().toLowerCase() : '';
+  if (status && REJECTED_GIFT_STATUSES.has(status)) return false;
+  if (txType && REJECTED_GIFT_TYPES.has(txType)) return false;
+  const cost = Math.max(0, Math.round(Number(tx.diamondCost ?? 0)));
+  return cost > 0;
+}
+
+export function computeVerifiedBeans(tx: {
+  diamondCost?: number;
+  creatorShare?: number;
+}): number {
+  const diamondCost = Math.max(0, Math.round(Number(tx.diamondCost ?? 0)));
+  if (diamondCost <= 0) return 0;
+  const rawShare = Math.round(Number(tx.creatorShare ?? 0));
+  return rawShare > 0
+    ? Math.min(diamondCost, rawShare)
+    : Math.max(1, Math.round(diamondCost * 0.7));
+}
+
 export function inferRegionFromLocation(
   city?: string,
   country?: string,
@@ -268,52 +316,30 @@ export function inferRegionFromLocation(
   const c = (country || '').toLowerCase();
 
   if (
-    text.includes('ncr') ||
-    text.includes('manila') ||
-    text.includes('quezon') ||
-    text.includes('makati') ||
-    text.includes('taguig') ||
-    text.includes('bgc') ||
-    text.includes('pasig') ||
-    text.includes('pasay') ||
-    text.includes('caloocan') ||
-    text.includes('mandaluyong')
+    /\b(ncr|metro manila|manila|quezon|makati|taguig|bgc|pasig|pasay|caloocan|mandaluyong|paranaque|parañaque|las pinas|las piñas|muntinlupa|marikina|valenzuela|navotas|malabon|san juan|pateros)\b/.test(
+      text
+    )
   ) {
     return 'ncr';
   }
   if (
-    text.includes('cebu') ||
-    text.includes('iloilo') ||
-    text.includes('bacolod') ||
-    text.includes('visayas') ||
-    text.includes('bohol') ||
-    text.includes('tacloban') ||
-    text.includes('dumaguete')
+    /\b(visayas|cebu|iloilo|bacolod|bohol|tacloban|dumaguete|boracay|aklan|capiz|antique|negros|leyte|samar|ormoc|tagbilaran|roxas)\b/.test(
+      text
+    )
   ) {
     return 'visayas';
   }
   if (
-    text.includes('davao') ||
-    text.includes('cagayan de oro') ||
-    text.includes('zamboanga') ||
-    text.includes('mindanao') ||
-    text.includes('general santos') ||
-    text.includes('butuan')
+    /\b(mindanao|davao|cagayan de oro|zamboanga|general santos|gensan|butuan|iligan|cotabato|bukidnon|surigao|agusan|koronadal|dipolog|pagadian|tagum)\b/.test(
+      text
+    )
   ) {
     return 'mindanao';
   }
   if (
-    text.includes('luzon') ||
-    text.includes('baguio') ||
-    text.includes('cavite') ||
-    text.includes('laguna') ||
-    text.includes('bulacan') ||
-    text.includes('pampanga') ||
-    text.includes('batangas') ||
-    text.includes('rizal') ||
-    text.includes('pangasinan') ||
-    text.includes('bicol') ||
-    text.includes('ilocos')
+    /\b(luzon|baguio|cavite|laguna|bulacan|pampanga|batangas|rizal|pangasinan|bicol|ilocos|naga|legazpi|subic|clark|tarlac|zambales|bataan|nueva ecija|isabela|cagayan|la union|benguet|palawan|lucena|antipolo|imus|bacoor|dasmariñas|dasmarinas|santa rosa|calamba)\b/.test(
+      text
+    )
   ) {
     return 'luzon';
   }

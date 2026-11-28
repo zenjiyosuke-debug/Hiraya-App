@@ -3,17 +3,23 @@ import { performanceManager } from './performanceManager';
 
 export interface ViewportMetrics {
   stableHeightPx: number;
+  visualHeightPx: number;
   keyboardInsetPx: number;
+  overlayBottomInsetPx: number;
   isKeyboardOpen: boolean;
 }
 
 class ViewportStabilizer {
   private stableWidth = 0;
   private stableHeightPx = 0;
+  private visualHeightPx = 720;
   private keyboardInsetPx = 0;
+  private overlayBottomInsetPx = 0;
   private snapshot: ViewportMetrics = {
     stableHeightPx: 720,
+    visualHeightPx: 720,
     keyboardInsetPx: 0,
+    overlayBottomInsetPx: 0,
     isKeyboardOpen: false,
   };
   private listeners = new Set<() => void>();
@@ -32,12 +38,17 @@ class ViewportStabilizer {
     };
   }
 
-  private applyCssVars(stableHeightPx: number, keyboardInsetPx: number): void {
+  private applyCssVars(
+    stableHeightPx: number,
+    keyboardInsetPx: number,
+    overlayBottomInsetPx: number
+  ): void {
     if (typeof document === 'undefined') return;
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty('--hiraya-stage-h', `${stableHeightPx}px`);
     rootStyle.setProperty('--hiraya-stable-h', `${stableHeightPx}px`);
     rootStyle.setProperty('--hiraya-kb-inset', `${keyboardInsetPx}px`);
+    rootStyle.setProperty('--hiraya-overlay-kb-inset', `${overlayBottomInsetPx}px`);
   }
 
   private emit(): void {
@@ -60,10 +71,16 @@ class ViewportStabilizer {
     }
 
     let kbInset = 0;
+    let overlayInset = 0;
+    const visualHeight = Math.round(vv ? vv.height : raw.height);
+
     if (vv) {
       const visibleBottom = vv.offsetTop + vv.height;
-      const layoutBottom = Math.max(window.innerHeight || 0, this.stableHeightPx);
-      const rawInset = Math.round(layoutBottom - visibleBottom);
+      const layoutViewportBottom =
+        window.innerHeight || document.documentElement?.clientHeight || this.stableHeightPx;
+      const totalInset = Math.round(this.stableHeightPx - vv.height);
+      const rawOverlayInset = Math.round(layoutViewportBottom - visibleBottom);
+
       const activeEl = document.activeElement as HTMLElement | null;
       const isTextFocused = Boolean(
         activeEl &&
@@ -72,9 +89,13 @@ class ViewportStabilizer {
             activeEl.isContentEditable)
       );
       // Treat > 90px vertical shrinkage (especially with an active input) as soft keyboard
-      if (rawInset > 90 || (isTextFocused && rawInset > 55)) {
-        kbInset = Math.min(Math.round(this.stableHeightPx * 0.65), Math.max(0, rawInset));
-      } else if (raw.height > this.stableHeightPx && rawInset <= 20) {
+      if (totalInset > 90 || (isTextFocused && totalInset > 55)) {
+        kbInset = Math.min(Math.round(this.stableHeightPx * 0.65), Math.max(0, totalInset));
+        // Only translate a `fixed inset-0` overlay by the amount the layout viewport
+        // bottom actually extends past the visual viewport bottom. When Android resizes
+        // window.innerHeight to match the keyboard, rawOverlayInset is ~0 (avoiding double-shift).
+        overlayInset = Math.min(kbInset, Math.max(0, rawOverlayInset));
+      } else if (raw.height > this.stableHeightPx && totalInset <= 20) {
         this.stableHeightPx = raw.height;
       }
     }
@@ -82,6 +103,8 @@ class ViewportStabilizer {
     const isKeyboardOpen = kbInset > 60;
     const changed =
       Math.abs(kbInset - this.keyboardInsetPx) >= 2 ||
+      Math.abs(overlayInset - this.overlayBottomInsetPx) >= 2 ||
+      Math.abs(visualHeight - this.visualHeightPx) >= 2 ||
       Math.abs(this.stableHeightPx - this.snapshot.stableHeightPx) >= 2;
 
     if (!changed) return;
@@ -91,10 +114,14 @@ class ViewportStabilizer {
     }
 
     this.keyboardInsetPx = kbInset;
-    this.applyCssVars(this.stableHeightPx, kbInset);
+    this.overlayBottomInsetPx = overlayInset;
+    this.visualHeightPx = visualHeight;
+    this.applyCssVars(this.stableHeightPx, kbInset, overlayInset);
     this.snapshot = {
       stableHeightPx: this.stableHeightPx,
+      visualHeightPx: visualHeight,
       keyboardInsetPx: kbInset,
+      overlayBottomInsetPx: overlayInset,
       isKeyboardOpen,
     };
     this.emit();
@@ -114,12 +141,16 @@ class ViewportStabilizer {
     const raw = this.readRawWindowSize();
     this.stableWidth = raw.width;
     this.stableHeightPx = raw.height;
+    this.visualHeightPx = Math.round(window.visualViewport?.height || raw.height);
+    this.overlayBottomInsetPx = 0;
     this.snapshot = {
       stableHeightPx: this.stableHeightPx,
+      visualHeightPx: this.visualHeightPx,
       keyboardInsetPx: 0,
+      overlayBottomInsetPx: 0,
       isKeyboardOpen: false,
     };
-    this.applyCssVars(this.stableHeightPx, 0);
+    this.applyCssVars(this.stableHeightPx, 0, 0);
 
     const vv = window.visualViewport;
     const onOrientationChange = () => {

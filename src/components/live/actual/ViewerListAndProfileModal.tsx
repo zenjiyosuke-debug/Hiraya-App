@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useState } from 'react';
+import { NO_AUTOFILL_INPUT_PROPS } from '../../../utils/noAutofillInputProps';
 import {
   ArrowLeft,
   Award,
@@ -39,6 +40,10 @@ import { toggleFollowUser } from '../../../services/communityService';
 import { fetchUserRankingBadges } from '../../../services/rankingService';
 
 import { getPeriodStartMs } from '../../../utils/missionTracking';
+import {
+  computeVerifiedBeans,
+  isValidVerifiedGiftTx,
+} from '../../../utils/rankingBadges';
 import { MULTI_GUEST_STAGE_PRESETS, type LiveAccessMode } from '../liveSetupTypes';
 
 export interface DisplayViewerEntry {
@@ -450,8 +455,8 @@ function ViewerListAndProfileModalContent({
       { uid: string; displayName: string; totalDiamonds: number; giftCount: number }
     >();
     for (const tx of giftTransactions) {
+      if (!isValidVerifiedGiftTx(tx)) continue;
       if (tx.receiverUid !== room.hostUid && tx.roomId !== room.id) continue;
-      if (!tx.senderUid) continue;
       const createdMs = tx.createdAtIso ? Date.parse(tx.createdAtIso) || 0 : 0;
       if (giftsPeriod !== 'live' && createdMs < minMs) continue;
       if (giftsPeriod === 'live' && tx.roomId && tx.roomId !== room.id) continue;
@@ -461,7 +466,7 @@ function ViewerListAndProfileModalContent({
         totalDiamonds: 0,
         giftCount: 0,
       };
-      cur.totalDiamonds += Math.max(0, Number(tx.diamondCost || 0));
+      cur.totalDiamonds += Math.max(0, Math.round(Number(tx.diamondCost || 0)));
       cur.giftCount += 1;
       if (tx.senderName) cur.displayName = tx.senderName;
       totals.set(tx.senderUid, cur);
@@ -639,16 +644,16 @@ function ViewerListAndProfileModalContent({
   const selectedBeansCount = useMemo(() => {
     if (!selectedEntry) return 0;
     return giftTransactions.reduce((sum, tx) => {
-      if (tx.receiverUid !== selectedEntry.uid) return sum;
-      return sum + Math.max(0, Number(tx.creatorShare || tx.diamondCost || 0));
+      if (tx.receiverUid !== selectedEntry.uid || !isValidVerifiedGiftTx(tx)) return sum;
+      return sum + computeVerifiedBeans(tx);
     }, 0);
   }, [giftTransactions, selectedEntry]);
 
   const selectedDiamondsSent = useMemo(() => {
     if (!selectedEntry) return 0;
     return giftTransactions.reduce((sum, tx) => {
-      if (tx.senderUid !== selectedEntry.uid) return sum;
-      return sum + Math.max(0, Number(tx.diamondCost || 0));
+      if (tx.senderUid !== selectedEntry.uid || !isValidVerifiedGiftTx(tx)) return sum;
+      return sum + Math.max(0, Math.round(Number(tx.diamondCost || 0)));
     }, 0);
   }, [giftTransactions, selectedEntry]);
 
@@ -1382,6 +1387,10 @@ function ViewerListAndProfileModalContent({
                 />
                 <input
                   type="search"
+                  inputMode="text"
+                  enterKeyHint="search"
+                  name="hiraya_viewer_search"
+                  {...NO_AUTOFILL_INPUT_PROPS}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search active viewers..."

@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -825,8 +824,7 @@ const LiveChatComposer = memo(function LiveChatComposer({
     inputRef.current?.focus();
   };
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
+  const submitDraft = () => {
     const clean = draft.trim();
     if (!clean) return;
     setDraft('');
@@ -843,16 +841,30 @@ const LiveChatComposer = memo(function LiveChatComposer({
     <div className="space-y-1.5 shrink-0">
       {showExpandedComposer ? (
         <div className="flex items-center gap-1.5">
-          <form
-            onSubmit={handleSubmit}
-            className="flex-1 min-w-0 flex items-center gap-1.5 bg-[#1B0840]/92 border border-[#C084FC]/35 rounded-full pl-3.5 pr-1.5 h-9.5"
-          >
+          <div className="flex-1 min-w-0 flex items-center gap-1.5 bg-[#1B0840]/95 border border-[#C084FC]/45 rounded-full pl-3.5 pr-1.5 h-10 shadow-[0_4px_16px_rgba(9,2,24,0.6)]">
             <input
               ref={inputRef}
-              type="text"
+              type="search"
+              inputMode="text"
               enterKeyHint="send"
+              name="hiraya_live_comment"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="sentences"
+              spellCheck={false}
+              aria-autocomplete="none"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-bwignore="true"
+              data-form-type="other"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  submitDraft();
+                }
+              }}
               onFocus={onChatInputFocus}
               onBlur={() => {
                 onChatInputBlur?.();
@@ -862,20 +874,21 @@ const LiveChatComposer = memo(function LiveChatComposer({
               }}
               maxLength={160}
               placeholder="Say Hi..."
-              className="flex-1 bg-transparent text-xs text-white placeholder-[#E9D5FF]/65 focus:outline-none min-w-0"
+              className="flex-1 bg-transparent text-xs text-white placeholder-[#E9D5FF]/65 focus:outline-none min-w-0 appearance-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden [&::-webkit-search-results-button]:hidden [&::-webkit-search-results-decoration]:hidden"
             />
 
             {draft.trim() && (
               <button
-                type="submit"
+                type="button"
                 onMouseDown={(e) => e.preventDefault()}
+                onClick={submitDraft}
                 aria-label="Send comment"
                 className="w-7 h-7 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] border border-[#F4D06F]/45 text-white flex items-center justify-center cursor-pointer shrink-0"
               >
                 <Send size={12} />
               </button>
             )}
-          </form>
+          </div>
 
           <button
             type="button"
@@ -1026,11 +1039,15 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   const viewportMetrics = useViewportMetrics();
   const effectiveKeyboardInset =
     _vvKeyboardInsetPx > 0 ? _vvKeyboardInsetPx : viewportMetrics.keyboardInsetPx;
+  const effectiveOverlayInset =
+    _vvKeyboardInsetPx > 0 ? _vvKeyboardInsetPx : viewportMetrics.overlayBottomInsetPx;
   const effectiveKeyboardOpen = isKeyboardOpen || viewportMetrics.isKeyboardOpen;
   const effectiveVisibleHeight =
     vvHeightPx > 0
       ? vvHeightPx
-      : Math.max(240, viewportMetrics.stableHeightPx - effectiveKeyboardInset);
+      : viewportMetrics.visualHeightPx > 0
+        ? viewportMetrics.visualHeightPx
+        : Math.max(240, viewportMetrics.stableHeightPx - effectiveKeyboardInset);
 
   const prevLenRef = useRef(messages.length);
   const prevKeyboardOpenRef = useRef(effectiveKeyboardOpen);
@@ -1088,8 +1105,10 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
     if (justSentRef.current || !isScrolledUp) {
       justSentRef.current = false;
       const rafId = window.requestAnimationFrame(() => scrollToLatest(false));
+      const settleId = window.setTimeout(() => scrollToLatest(false), 220);
       return () => {
         window.cancelAnimationFrame(rafId);
+        window.clearTimeout(settleId);
       };
     }
   }, [effectiveKeyboardOpen, isScrolledUp, scrollToLatest]);
@@ -1132,13 +1151,16 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
         effectiveKeyboardOpen
           ? {
               maxHeight: `${availableBelowHeaderPx}px`,
-              transform: 'translate3d(0, calc(-1 * var(--hiraya-kb-inset, 0px)), 0)',
+              transform:
+                effectiveOverlayInset > 0
+                  ? `translate3d(0, -${effectiveOverlayInset}px, 0)`
+                  : undefined,
             }
           : undefined
       }
       className={
         effectiveKeyboardOpen
-          ? 'absolute inset-x-0 bottom-0 z-[35] flex flex-col justify-end px-2 pb-1.5 pt-2 rounded-t-2xl bg-gradient-to-t from-[#090218]/84 via-[#0E0426]/55 to-transparent gap-1 will-change-transform'
+          ? 'absolute inset-x-0 bottom-0 z-[35] flex flex-col justify-end px-2 pb-2 pt-2 rounded-t-2xl bg-gradient-to-t from-[#090218]/92 via-[#0E0426]/68 to-transparent gap-1.5 will-change-transform'
           : 'relative z-30 flex-1 min-h-0 flex flex-col justify-end px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-0 bg-gradient-to-t from-[#090218]/65 via-[#0C0422]/26 to-transparent gap-1.5'
       }
     >

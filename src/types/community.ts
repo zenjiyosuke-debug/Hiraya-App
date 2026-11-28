@@ -495,6 +495,8 @@ export interface GiftTransaction {
   giftIcon: string;
   diamondCost: number;
   creatorShare: number;
+  status?: string;
+  txType?: string;
   createdAtIso: string;
 }
 

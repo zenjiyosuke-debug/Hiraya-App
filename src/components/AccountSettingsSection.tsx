@@ -6,6 +6,10 @@ import {
   type ChangeEvent,
 } from 'react';
 import {
+  NO_AUTOFILL_INPUT_PROPS,
+  NO_AUTOFILL_TEXT_INPUT_PROPS,
+} from '../utils/noAutofillInputProps';
+import {
   AlertTriangle,
   Bell,
   Camera,
@@ -434,7 +438,7 @@ export function AccountSettingsSection({
           </div>
         )}
 
-        <form onSubmit={handleSaveProfile} className="space-y-5">
+        <form onSubmit={handleSaveProfile} autoComplete="off" className="space-y-5">
           {/* Avatar & Cover Card */}
           <div className="tno-card-owner-glow p-5 sm:p-6 space-y-5">
             <NeonCorners tone="gold" />
@@ -524,7 +528,8 @@ export function AccountSettingsSection({
                   Display Name
                 </label>
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_settings_display_name"
                   required
                   maxLength={60}
                   value={displayName}
@@ -538,7 +543,8 @@ export function AccountSettingsSection({
                   Custom Username
                 </label>
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_settings_username"
                   required
                   maxLength={32}
                   value={username}
@@ -553,7 +559,8 @@ export function AccountSettingsSection({
                   <span>Country</span>
                 </label>
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_settings_country"
                   maxLength={80}
                   value={country}
                   onChange={(e) => setCountry(e.target.value)}
@@ -568,7 +575,8 @@ export function AccountSettingsSection({
                   <span>City / Province</span>
                 </label>
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_settings_city"
                   maxLength={80}
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
@@ -582,7 +590,8 @@ export function AccountSettingsSection({
                   <span>Family / Clan Badge (Optional)</span>
                 </label>
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_settings_family"
                   maxLength={40}
                   value={familyName}
                   onChange={(e) => setFamilyName(e.target.value)}
@@ -617,6 +626,7 @@ export function AccountSettingsSection({
                     type="number"
                     min={13}
                     max={120}
+                    {...NO_AUTOFILL_INPUT_PROPS}
                     value={age}
                     onChange={(e) => setAge(e.target.value)}
                     placeholder="e.g. 23"
@@ -628,7 +638,8 @@ export function AccountSettingsSection({
                     Height
                   </label>
                   <input
-                    type="text"
+                    {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                    name="hiraya_settings_height"
                     maxLength={32}
                     value={height}
                     onChange={(e) => setHeight(e.target.value)}
@@ -641,7 +652,8 @@ export function AccountSettingsSection({
                     Weight
                   </label>
                   <input
-                    type="text"
+                    {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                    name="hiraya_settings_weight"
                     maxLength={32}
                     value={weight}
                     onChange={(e) => setWeight(e.target.value)}
@@ -657,7 +669,7 @@ export function AccountSettingsSection({
                   <span>Official HIRAYA / Bigo ID (Admin-Managed)</span>
                 </label>
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
                   readOnly
                   value={myAccount.bigoId}
                   className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl bg-[#090318] border border-[#3B1768] text-[#F4D06F] font-mono cursor-not-allowed"
@@ -670,7 +682,7 @@ export function AccountSettingsSection({
                   <span>Role &amp; Badges (Admin-Managed)</span>
                 </label>
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
                   readOnly
                   value={`${myAccount.familyRole} · VIP ${myAccount.vipLevel ?? 0} · Lv.${
                     myAccount.userLevel ?? 1
@@ -707,7 +719,8 @@ export function AccountSettingsSection({
               </div>
               <div className="flex items-center gap-2">
                 <input
-                  type="text"
+                  {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                  name="hiraya_settings_hobby"
                   maxLength={40}
                   value={hobbyDraft}
                   onChange={(e) => setHobbyDraft(e.target.value)}
@@ -773,6 +786,7 @@ export function AccountSettingsSection({
                 Personal Introduction / Bio
               </label>
               <textarea
+                {...NO_AUTOFILL_INPUT_PROPS}
                 rows={3}
                 maxLength={500}
                 value={bio}
@@ -784,7 +798,8 @@ export function AccountSettingsSection({
 
             <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_social_fb"
                 maxLength={200}
                 value={facebook}
                 onChange={(e) => setFacebook(e.target.value)}
@@ -792,7 +807,8 @@ export function AccountSettingsSection({
                 className="px-3.5 py-2 text-xs rounded-xl bg-[#0D0520] border border-[#3B1768] text-[#F7F2FF] placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
               />
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_social_tt"
                 maxLength={200}
                 value={tiktok}
                 onChange={(e) => setTiktok(e.target.value)}
@@ -800,7 +816,8 @@ export function AccountSettingsSection({
                 className="px-3.5 py-2 text-xs rounded-xl bg-[#0D0520] border border-[#3B1768] text-[#F7F2FF] placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
               />
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_social_ig"
                 maxLength={200}
                 value={instagram}
                 onChange={(e) => setInstagram(e.target.value)}
@@ -808,7 +825,8 @@ export function AccountSettingsSection({
                 className="px-3.5 py-2 text-xs rounded-xl bg-[#0D0520] border border-[#3B1768] text-[#F7F2FF] placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
               />
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_social_bigo"
                 maxLength={200}
                 value={bigoLink}
                 onChange={(e) => setBigoLink(e.target.value)}
@@ -1022,6 +1040,7 @@ export function AccountSettingsSection({
 
           <form
             onSubmit={handleSubmitAppeal}
+            autoComplete="off"
             className="tno-card-role-frame p-5 space-y-3"
           >
             <NeonCorners tone="gold" />
@@ -1030,7 +1049,8 @@ export function AccountSettingsSection({
               <span>Submit Moderation Appeal</span>
             </h2>
             <input
-              type="text"
+              {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+              name="hiraya_appeal_subject"
               required
               maxLength={120}
               value={appealSubject}
@@ -1039,6 +1059,7 @@ export function AccountSettingsSection({
               className="relative z-10 w-full px-3.5 py-2 text-xs rounded-xl bg-[#0D0520] border border-[#4C1D95] text-[#F7F2FF]"
             />
             <textarea
+              {...NO_AUTOFILL_INPUT_PROPS}
               rows={2}
               required
               maxLength={1000}
@@ -1110,7 +1131,8 @@ export function AccountSettingsSection({
           {deleteConfirmOpen && (
             <div className="pt-2 border-t border-[#EF4444]/25 space-y-2.5">
               <input
-                type="text"
+                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                name="hiraya_delete_reason"
                 maxLength={400}
                 value={deleteReason}
                 onChange={(e) => setDeleteReason(e.target.value)}

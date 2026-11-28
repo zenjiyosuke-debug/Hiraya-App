@@ -9,6 +9,7 @@ import {
   useDeferredValue,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
+import { NO_AUTOFILL_INPUT_PROPS } from './utils/noAutofillInputProps';
 import {
   Search,
   ArrowUpRight,
@@ -1851,6 +1852,10 @@ export default function App() {
               <input
                 ref={headerSearchInputRef}
                 type="search"
+                inputMode="text"
+                enterKeyHint="search"
+                name="hiraya_header_search"
+                {...NO_AUTOFILL_INPUT_PROPS}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search creators, live rooms, events, wallet, or pages..."

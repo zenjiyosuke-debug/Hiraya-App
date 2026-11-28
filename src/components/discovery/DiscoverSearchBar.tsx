@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { Search, X } from 'lucide-react';
+import { NO_AUTOFILL_INPUT_PROPS } from '../../utils/noAutofillInputProps';
 
 interface DiscoverSearchBarProps {
   value: string;
@@ -21,6 +22,10 @@ export const DiscoverSearchBar = memo(function DiscoverSearchBar({
       />
       <input
         type="search"
+        inputMode="text"
+        enterKeyHint="search"
+        name="hiraya_discover_search"
+        {...NO_AUTOFILL_INPUT_PROPS}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

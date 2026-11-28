@@ -9,6 +9,10 @@ import {
   type ChangeEvent,
 } from 'react';
 import {
+  NO_AUTOFILL_INPUT_PROPS,
+  NO_AUTOFILL_TEXT_INPUT_PROPS,
+} from '../utils/noAutofillInputProps';
+import {
   ArrowLeft,
   Ban,
   ImagePlus,
@@ -289,8 +293,8 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
     setLocalError(null);
   };
 
-  const handleSend = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSend = async (e?: FormEvent) => {
+    e?.preventDefault();
     if (blockedByAny) return;
     if (!text.trim() && !imageFile && !videoFile) return;
 
@@ -412,7 +416,7 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
             : 'You cannot reply to this conversation.'}
         </div>
       ) : (
-        <form onSubmit={handleSend} className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -455,16 +459,25 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
           </button>
 
           <input
-            type="text"
+            {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+            enterKeyHint="send"
+            name="hiraya_dm_msg"
             maxLength={2000}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void handleSend();
+              }
+            }}
             placeholder="Aa"
             className="flex-1 min-w-0 px-3.5 py-1.5 text-xs sm:text-[13px] rounded-full bg-[#180A34] border border-[#3B1768] text-[#F8F5FF] placeholder-[#9483BD] focus:outline-none focus:border-[#F4D06F]"
           />
 
           <button
-            type="submit"
+            type="button"
+            onClick={() => void handleSend()}
             disabled={sending || (!text.trim() && !imageFile && !videoFile)}
             aria-label="Send message"
             className="tno-nav-active w-8 h-8 rounded-full text-white inline-flex items-center justify-center disabled:opacity-45 shrink-0 cursor-pointer"
@@ -475,7 +488,7 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
               <Send size={14} />
             )}
           </button>
-        </form>
+        </div>
       )}
     </div>
   );
@@ -711,6 +724,10 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                 />
                 <input
                   type="search"
+                  inputMode="text"
+                  enterKeyHint="search"
+                  name="hiraya_dm_search"
+                  {...NO_AUTOFILL_INPUT_PROPS}
                   value={memberSearch}
                   onChange={(e) => setMemberSearch(e.target.value)}
                   placeholder="Search HIRAYA members..."
