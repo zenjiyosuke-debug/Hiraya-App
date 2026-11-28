@@ -26,6 +26,7 @@ import {
   isFirebaseClientConfigured,
   OperationType,
 } from '../firebase';
+import { syncFollowToServer } from './discoveryService';
 import {
   COMMUNITY_ROLE_PRIORITY,
   type AccountStatus,
@@ -1971,6 +1972,7 @@ export async function toggleFollowUser(
   const ref = doc(db, 'follows', followId);
   if (currentlyFollowing) {
     await deleteDoc(ref);
+    void syncFollowToServer(targetUid, 'unfollow');
     return false;
   }
 
@@ -1993,6 +1995,7 @@ export async function toggleFollowUser(
     createdAt: serverTimestamp(),
   });
   await batch.commit();
+  void syncFollowToServer(targetUid, 'follow');
   return true;
 }
 

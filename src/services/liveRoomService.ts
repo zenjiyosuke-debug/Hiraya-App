@@ -37,6 +37,11 @@ import type {
   UserAccount,
 } from '../types/community';
 import { fetchJsonDeduplicated } from '../utils/networkClient';
+import {
+  leaveViewerOnServer,
+  registerLiveRoomOnServer,
+  sendViewerHeartbeatToServer,
+} from './discoveryService';
 
 const YOUTUBE_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 export const YOUTUBE_SYNC_PREFIX = '[[YT_SYNC]]';
@@ -796,6 +801,19 @@ export async function createLiveRoom(
     heartCount: 0,
   };
 
+  const serverRoomSyncPayload = {
+    roomId,
+    title: cleanTitle,
+    roomType,
+    hostAvatar: safeHostAvatar,
+    coverUrl: safeCover,
+    category: baseRoomPayload.category,
+    activeEventTitle: baseRoomPayload.activeEventTitle,
+    maxSeats: clampedSeats,
+    accessMode,
+    isRestricted: Boolean(isRestricted),
+  };
+
   const path = `liveRooms/${roomId}`;
   try {
     await setDoc(doc(db, 'liveRooms', roomId), {
@@ -810,11 +828,13 @@ export async function createLiveRoom(
     if (isPermissionDeniedError(error)) {
       try {
         await setDoc(doc(db, 'liveRooms', roomId), baseRoomPayload);
+        void registerLiveRoomOnServer(serverRoomSyncPayload);
         return roomId;
       } catch (retryError) {
         if (isPermissionDeniedError(retryError)) {
           try {
             await setDoc(doc(db, 'liveRooms', roomId), minimalRoomPayload);
+            void registerLiveRoomOnServer(serverRoomSyncPayload);
             return roomId;
           } catch (minimalError) {
             handleFirestoreError(minimalError, OperationType.CREATE, path);
@@ -826,6 +846,7 @@ export async function createLiveRoom(
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 
+  void registerLiveRoomOnServer(serverRoomSyncPayload);
   return roomId;
 }
 
@@ -1647,6 +1668,7 @@ export async function upsertLiveRoomViewer(
   };
 
   try {
+    void sendViewerHeartbeatToServer(roomId);
     if (confirmedViewerDocs.has(viewerKey)) {
       try {
         await updateDoc(viewerRef, updatePayload);
@@ -1679,6 +1701,7 @@ export async function removeLiveRoomViewer(
 ): Promise<void> {
   if (!auth.currentUser || !roomId || !uid) return;
   confirmedViewerDocs.delete(`${roomId}:${uid}`);
+  void leaveViewerOnServer(roomId);
   try {
     await deleteDoc(doc(db, 'liveRooms', roomId, 'viewers', uid));
   } catch {

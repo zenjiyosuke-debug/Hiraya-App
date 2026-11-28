@@ -11,6 +11,7 @@ import {
   clearRoomKicksInMemory,
   markUserKickedInMemory,
 } from './roomState.ts';
+import { discoveryAndPkEngine } from './discoveryAndPkService.ts';
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 const VALID_ROOM_ID_RE = /^[a-zA-Z0-9_-]{2,64}$/;
@@ -41,6 +42,7 @@ export async function endHostedLiveRoomFromServer(
 ): Promise<boolean> {
   const cleanRoomId = validateRoomId(roomId);
   activeRoomHeartbeats.delete(cleanRoomId);
+  discoveryAndPkEngine.endRoom(cleanRoomId);
 
   const saToken = await getServiceAccountAccessToken().catch(() => null);
   const authToken = saToken || (hostRawToken ? hostRawToken.trim() : '');
@@ -121,6 +123,8 @@ export async function recordHostHeartbeat(
     lastSeenMs: Date.now(),
   });
 
+  discoveryAndPkEngine.touchRoom(cleanRoomId, identity.uid);
+
   return { ok: true, timeoutMs: HEARTBEAT_TIMEOUT_MS };
 }
 
@@ -136,6 +140,7 @@ export async function handleEndRoomRequest(
 
   if (!room || room.isActive === false) {
     activeRoomHeartbeats.delete(cleanRoomId);
+    discoveryAndPkEngine.endRoom(cleanRoomId);
     clearRoomKicksInMemory(cleanRoomId);
     return { ok: true, alreadyEnded: true };
   }

@@ -199,6 +199,17 @@ export function getAuthoritativeManilaWindow(
     };
   }
 
+  if (period === 'all_time') {
+    return {
+      period: 'all_time',
+      periodKey: 'all_time',
+      periodLabel: 'All-Time Hall of Fame',
+      startsAtMs: 0,
+      endsAtMs: Date.UTC(2099, 0, 1),
+      timezone: RANKING_TIMEZONE,
+    };
+  }
+
   const week = computeIsoWeekKeyAndLabel(nowMs);
   return {
     period: 'weekly',
@@ -215,6 +226,9 @@ export function getPreviousManilaWindows(
   nowMs: number,
   count = 5
 ): ManilaWindowDescriptor[] {
+  if (period === 'all_time') {
+    return [];
+  }
   const current = getAuthoritativeManilaWindow(period, nowMs);
   const windows: ManilaWindowDescriptor[] = [];
   let cursorMs = current.startsAtMs - 1000;
@@ -378,13 +392,17 @@ export function getRankBadgeMeta(
         ? 'Hourly Champion'
         : period === 'daily'
           ? 'Daily Champion'
-          : 'Weekly Champion';
+          : period === 'all_time'
+            ? 'All-Time Legend'
+            : 'Weekly Champion';
     const periodKey =
       period === 'hourly'
         ? 'hourly_champion'
         : period === 'daily'
           ? 'daily_champion'
-          : 'weekly_champion';
+          : period === 'all_time'
+            ? 'all_time_champion'
+            : 'weekly_champion';
     return {
       rankBadgeKey: 'rank_1_champion',
       rankBadgeLabel: 'Rank 1 Champion',
@@ -456,7 +474,7 @@ export function buildBadgesForRankEntry(params: {
 }
 
 export function getCategoryDisplayTitle(category: RankingCategory): string {
-  if (category === 'region_room') return 'Region Room Rank';
+  if (category === 'region_room') return 'Room Rank';
   if (category === 'popularity') return 'Popularity Rank';
   return 'Rich Rank';
 }

@@ -31,6 +31,7 @@ import {
   recordHostHeartbeat,
   startHostHeartbeatWatchdog,
 } from './server/roomLifecycleService.ts';
+import { discoveryAndPkEngine } from './server/discoveryAndPkService.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -661,6 +662,138 @@ async function startServer() {
         String(roomId || ''),
         req.body ?? {}
       );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Backend-Driven Discovery Feed, Viewer Heartbeats, Top Supporters & PK
+  // -------------------------------------------------------------------------
+  app.get('/api/discovery/feed', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await discoveryAndPkEngine.getDiscoveryFeed(identity, {
+        tab: Array.isArray(req.query.tab) ? req.query.tab[0] : req.query.tab,
+        category: Array.isArray(req.query.category) ? req.query.category[0] : req.query.category,
+        q: Array.isArray(req.query.q) ? req.query.q[0] : req.query.q,
+        city: Array.isArray(req.query.city) ? req.query.city[0] : req.query.city,
+      });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rooms', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await discoveryAndPkEngine.createOrRegisterRoom(identity, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rooms/:roomId/viewer-heartbeat', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
+      const result = await discoveryAndPkEngine.recordViewerHeartbeat(
+        identity,
+        String(roomId || '')
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/rooms/:roomId/viewer-leave', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const bodyToken =
+        typeof req.body?.idToken === 'string' && req.body.idToken.trim()
+          ? `Bearer ${req.body.idToken.trim()}`
+          : undefined;
+      const identity = await verifyBearerIdentity(req.headers.authorization || bodyToken);
+      const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
+      const result = await discoveryAndPkEngine.removeViewer(identity, String(roomId || ''));
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/rooms/:roomId/top-supporters', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
+      const result = await discoveryAndPkEngine.getRoomTopSupporters(
+        identity,
+        String(roomId || '')
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/pk/active', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const roomId = Array.isArray(req.query.roomId) ? req.query.roomId[0] : req.query.roomId;
+      const result = await discoveryAndPkEngine.getActivePkBattles(identity, roomId);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/pk/random-match', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const roomId = typeof req.body?.roomId === 'string' ? req.body.roomId : '';
+      const result = await discoveryAndPkEngine.requestRandomPkMatch(identity, roomId);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/pk/invite', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const result = await discoveryAndPkEngine.createPkInvite(identity, req.body ?? {});
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/pk/:battleId/status', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const battleId = Array.isArray(req.params.battleId)
+        ? req.params.battleId[0]
+        : req.params.battleId;
+      const result = await discoveryAndPkEngine.updatePkStatus(
+        identity,
+        String(battleId || ''),
+        req.body?.action
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/social/follow', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const targetUid = typeof req.body?.targetUid === 'string' ? req.body.targetUid : '';
+      const action = req.body?.action === 'unfollow' ? 'unfollow' : 'follow';
+      const result = await discoveryAndPkEngine.recordFollowAction(identity, targetUid, action);
       res.json(result);
     } catch (err) {
       next(err);

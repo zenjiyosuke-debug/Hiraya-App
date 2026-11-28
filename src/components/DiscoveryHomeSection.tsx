@@ -1,18 +1,32 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronRight,
+  Compass,
   Flame,
+  MapPin,
   Mic,
+  Sparkles,
   Star,
+  Swords,
+  Users,
   Video,
+  Zap,
 } from 'lucide-react';
 import type {
+  DiscoveryCategory,
+  DiscoveryFeedResponse,
+  DiscoveryRoomCardItem,
+  DiscoveryTab,
   FollowRelation,
   LiveRoom,
   MemberDirectoryProfile,
   UserAccount,
 } from '../types/community';
 import { toggleFollowUser } from '../services/communityService';
+import {
+  buildLocalFallbackDiscoveryFeed,
+  fetchDiscoveryFeed,
+} from '../services/discoveryService';
 import { DiscoverSearchBar } from './discovery/DiscoverSearchBar';
 import {
   DiscoverHeroBanner,
@@ -47,10 +61,61 @@ interface DiscoveryHomeSectionProps {
   onOpenMemberProfile: (member: MemberDirectoryProfile) => void;
 }
 
+const DISCOVERY_TABS: ReadonlyArray<{
+  id: DiscoveryTab;
+  label: string;
+  Icon: typeof Flame;
+}> = [
+  { id: 'follow', label: 'Follow', Icon: Users },
+  { id: 'popular', label: 'Popular', Icon: Flame },
+  { id: 'featured', label: 'Featured', Icon: Sparkles },
+  { id: 'explore', label: 'Explore', Icon: Compass },
+  { id: 'nearby', label: 'Nearby', Icon: MapPin },
+];
+
+const DISCOVERY_CATEGORIES: readonly DiscoveryCategory[] = [
+  'All',
+  'Music',
+  'Chat',
+  'Gaming',
+  'PK',
+];
+
 function formatCompactCount(num: number): string {
   if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
   if (num >= 1000) return `${(num / 1000).toFixed(1)}K`;
   return String(num);
+}
+
+function discoveryCardToLiveRoom(card: DiscoveryRoomCardItem): LiveRoom {
+  return {
+    id: card.id,
+    title: card.title,
+    roomType: card.roomType,
+    hostUid: card.hostUid,
+    hostName: card.hostName,
+    hostAvatar: card.hostAvatar,
+    hostBigoId: '',
+    maxSeats: card.roomType === 'voice' ? 9 : 6,
+    isRestricted: false,
+    isActive: true,
+    coverUrl: card.coverUrl,
+    category: card.category,
+    pkBattleId: card.pkBattleId,
+    diamondScore: card.diamondScore,
+    heatScore: card.heatScore,
+    heartCount: card.heartCount,
+    peakViewers: card.peakViewers,
+    activeViewers: card.activeViewers,
+    recentGiftDiamonds: card.recentGiftDiamonds,
+    chatAndLikes: card.chatAndLikes,
+    pkBonus: card.pkBonus,
+    newbieBoost: card.newbieBoost,
+    pkWins: card.pkWins,
+    startedAtMs: card.startedAtMs,
+    createdAt: null,
+    updatedAt: null,
+  };
 }
 
 export const DiscoveryHomeSection = memo(function DiscoveryHomeSection({
@@ -65,6 +130,12 @@ export const DiscoveryHomeSection = memo(function DiscoveryHomeSection({
   onOpenMemberProfile,
 }: DiscoveryHomeSectionProps) {
   const [filterQuery, setFilterQuery] = useState('');
+  const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>('popular');
+  const [discoveryCategory, setDiscoveryCategory] =
+    useState<DiscoveryCategory>('All');
+  const [serverFeed, setServerFeed] = useState<DiscoveryFeedResponse | null>(
+    null
+  );
   const [followBusyUid, setFollowBusyUid] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
@@ -95,7 +166,94 @@ export const DiscoveryHomeSection = memo(function DiscoveryHomeSection({
     return set;
   }, [liveRooms]);
 
+  const roomById = useMemo(() => {
+    const map = new Map<string, LiveRoom>();
+    for (const r of liveRooms) map.set(r.id, r);
+    return map;
+  }, [liveRooms]);
+
   const normalizedQuery = filterQuery.trim().toLowerCase();
+
+  // Fetch authoritative discovery feed from server.ts with instant fallback
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      if (!myAccount) return;
+      try {
+        const res = await fetchDiscoveryFeed({
+          tab: discoveryTab,
+          category: discoveryCategory,
+          q: filterQuery.trim() || undefined,
+          city: myAccount.city || undefined,
+        });
+        if (!cancelled) {
+          setServerFeed(res);
+        }
+      } catch {
+        // Fallback computed below seamlessly handles brief network/auth transitions
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => {
+      void load();
+    }, 8000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [
+    myAccount,
+    discoveryTab,
+    discoveryCategory,
+    filterQuery,
+    liveRooms.length,
+  ]);
+
+  const fallbackFeed = useMemo(
+    () =>
+      buildLocalFallbackDiscoveryFeed({
+        tab: discoveryTab,
+        category: discoveryCategory,
+        q: filterQuery,
+        viewerUid: myAccount?.uid ?? '',
+        viewerCity: myAccount?.city,
+        rooms: liveRooms,
+        members,
+        followingUids: followingSet,
+        pkBattles: [],
+      }),
+    [
+      discoveryTab,
+      discoveryCategory,
+      filterQuery,
+      myAccount?.uid,
+      myAccount?.city,
+      liveRooms,
+      members,
+      followingSet,
+    ]
+  );
+
+  const effectiveFeed = useMemo(() => {
+    const matchesCurrentScope =
+      serverFeed &&
+      serverFeed.tab === discoveryTab &&
+      serverFeed.category === discoveryCategory;
+    if (!matchesCurrentScope) return fallbackFeed;
+
+    // Merge any newly created local rooms not yet synced so newly started streams show immediately
+    const seen = new Set(serverFeed.rooms.map((c) => c.id));
+    const missingLocal = fallbackFeed.rooms.filter((c) => !seen.has(c.id));
+    if (missingLocal.length === 0) return serverFeed;
+    return {
+      ...serverFeed,
+      rooms: [...serverFeed.rooms, ...missingLocal].sort(
+        (a, b) => b.heatScore - a.heatScore
+      ),
+    };
+  }, [serverFeed, fallbackFeed, discoveryTab, discoveryCategory]);
+
+  const discoveryCards = effectiveFeed.rooms;
 
   const trendingLiveStreams = useMemo(() => {
     return liveRooms
@@ -184,9 +342,19 @@ export const DiscoveryHomeSection = memo(function DiscoveryHomeSection({
         artworkObjPosClass: 'object-[50%_10%]',
         artworkMaxWidthClass: 'sm:max-w-[780px] lg:max-w-[880px]',
         action: () => {
-          const topRoom = trendingLiveStreams[0];
-          if (topRoom) onOpenRoom(topRoom.id, 'live');
-          else onOpenGoLive('standard_live');
+          const topCard = discoveryCards[0];
+          if (topCard) {
+            onOpenRoom(
+              topCard.id,
+              topCard.roomType === 'voice'
+                ? 'voice'
+                : topCard.roomType === 'video'
+                  ? 'video'
+                  : 'live'
+            );
+          } else {
+            onOpenGoLive('standard_live');
+          }
         },
       },
       {
@@ -232,19 +400,28 @@ export const DiscoveryHomeSection = memo(function DiscoveryHomeSection({
         action: () => onNavigate('wallet'),
       },
     ],
-    [trendingLiveStreams, onOpenRoom, onOpenGoLive, onNavigate]
+    [discoveryCards, onOpenRoom, onOpenGoLive, onNavigate]
   );
 
   const spotlightImageUrl =
+    discoveryCards[0]?.hostAvatar ||
     trendingLiveStreams[0]?.hostAvatar ||
     recommendedCreators[0]?.profilePicture ||
     myAccount?.profilePicture ||
     '/hiraya-emblem.svg';
 
-  const handleOpenLiveRoom = useCallback(
-    (roomId: string) => onOpenRoom(roomId, 'live'),
-    [onOpenRoom]
+  const handleOpenDiscoveryRoom = useCallback(
+    (roomId: string) => {
+      const card = discoveryCards.find((c) => c.id === roomId);
+      const room = roomById.get(roomId);
+      const rType = card?.roomType ?? room?.roomType;
+      const mode: 'live' | 'voice' | 'video' =
+        rType === 'voice' ? 'voice' : rType === 'video' ? 'video' : 'live';
+      onOpenRoom(roomId, mode);
+    },
+    [discoveryCards, roomById, onOpenRoom]
   );
+
   const handleOpenVoiceRoom = useCallback(
     (roomId: string) => onOpenRoom(roomId, 'voice'),
     [onOpenRoom]
@@ -285,12 +462,12 @@ export const DiscoveryHomeSection = memo(function DiscoveryHomeSection({
   );
 
   return (
-    <section id="discovery-home" className="pb-3 overflow-x-clip">
+    <section id="discovery-home" className="pb-4 overflow-x-clip">
       {/* 1 & 2. Full-Width Sliding Hero Banner Extended Flush to Top with Search Bar Overlay */}
       <DiscoverHeroBanner
         slides={heroSlides}
         spotlightImageUrl={spotlightImageUrl}
-        hasLiveStream={trendingLiveStreams.length > 0}
+        hasLiveStream={discoveryCards.length > 0 || trendingLiveStreams.length > 0}
         onOpenGoLive={handleBannerGoLive}
         searchOverlay={
           <DiscoverSearchBar
@@ -301,51 +478,203 @@ export const DiscoveryHomeSection = memo(function DiscoveryHomeSection({
         }
       />
 
-      <div className="max-w-[1140px] mx-auto px-2.5 sm:px-5 pt-2 sm:pt-3.5 space-y-2 sm:space-y-3.5">
+      <div className="max-w-[1140px] mx-auto px-2.5 sm:px-5 pt-2.5 sm:pt-4 space-y-3 sm:space-y-4">
         {statusError && (
           <div className="rounded-xl bg-[#2A0A1E] border border-[#EF4444]/60 px-3 py-1.5 text-[11px] text-[#FECACA]">
             {statusError}
           </div>
         )}
 
-        {/* 3. Trending Live Streams */}
-        <div className="space-y-1.5 font-sans">
+        {/* 5-Tab Live Discovery Navigation Strip (Follow | Popular | Featured | Explore | Nearby) */}
+        <div className="space-y-2">
+          <div
+            role="tablist"
+            aria-label="Live Discovery Feed Tabs"
+            className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar border-b border-white/10 pb-1.5"
+          >
+            {DISCOVERY_TABS.map(({ id, label, Icon }) => {
+              const active = discoveryTab === id;
+              return (
+                <button
+                  key={id}
+                  role="tab"
+                  aria-selected={active}
+                  type="button"
+                  onClick={() => setDiscoveryTab(id)}
+                  className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] sm:text-[13px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                    active
+                      ? 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white shadow-[0_4px_14px_rgba(168,85,247,0.4)]'
+                      : 'bg-white/6 hover:bg-white/12 text-[#D8B4FE] hover:text-white border border-white/8'
+                  }`}
+                >
+                  <Icon size={13} aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Horizontal Category Filter Chips (All | Music | Chat | Gaming | PK) */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <Flame size={16} className="text-[#FB923C]" aria-hidden="true" />
-              <h2 className="font-sans text-[13.5px] sm:text-base font-bold text-white tracking-tight">
-                Trending Live Streams
-              </h2>
+            <div
+              role="group"
+              aria-label="Live Category Filters"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
+            >
+              {DISCOVERY_CATEGORIES.map((cat) => {
+                const active = discoveryCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setDiscoveryCategory(cat)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#F4D06F] text-[#1A0836] shadow-[0_2px_10px_rgba(244,208,111,0.35)]'
+                        : 'bg-[#1A093A] border border-[#8B5CF6]/35 text-[#E9D5FF] hover:border-[#C084FC]/70'
+                    }`}
+                  >
+                    {cat === 'PK' ? '⚔ PK' : cat}
+                  </button>
+                );
+              })}
             </div>
+
             <button
               type="button"
               onClick={() => onNavigate('live')}
-              className="inline-flex items-center gap-0.5 text-[11px] sm:text-xs font-medium text-[#E9D5FF] hover:text-[#F4D06F] min-h-[26px] cursor-pointer"
+              className="inline-flex items-center gap-0.5 text-[11px] sm:text-xs font-medium text-[#E9D5FF] hover:text-[#F4D06F] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>See All</span>
               <ChevronRight size={13} aria-hidden="true" />
             </button>
           </div>
+        </div>
 
-          {trendingLiveStreams.length > 0 ? (
-            <div className="flex gap-2 overflow-x-auto no-scrollbar snap-x pb-0.5 md:grid md:grid-cols-4 lg:grid-cols-5 md:overflow-visible">
-              {trendingLiveStreams.slice(0, 10).map((room) => (
-                <LiveStreamCard
-                  key={room.id}
-                  room={room}
-                  isMe={myAccount?.uid === room.hostUid}
-                  isFollowing={followingSet.has(room.hostUid)}
-                  isBusy={followBusyUid === room.hostUid}
-                  compactCountText={formatCompactCount(room.diamondScore ?? 0)}
-                  onOpenRoom={handleOpenLiveRoom}
-                  onToggleFollow={handleToggleFollow}
-                />
-              ))}
+        {/* Featured "PK EVENTS" Banner */}
+        <button
+          type="button"
+          onClick={() => {
+            if (effectiveFeed.activePkRoomId) {
+              handleOpenDiscoveryRoom(effectiveFeed.activePkRoomId);
+            } else {
+              setDiscoveryCategory((prev) => (prev === 'PK' ? 'All' : 'PK'));
+            }
+          }}
+          className="w-full rounded-2xl overflow-hidden bg-gradient-to-r from-[#2E094F] via-[#581C87] to-[#9D174D] border border-[#F4D06F]/55 px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left shadow-[0_6px_22px_rgba(168,85,247,0.3)] hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FACC15] to-[#EA580C] text-[#1A0836] flex items-center justify-center shrink-0 shadow">
+              <Swords size={18} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="px-1.5 py-[1px] rounded bg-[#F4D06F] text-[#1A0836] text-[9px] font-black uppercase tracking-wider shrink-0">
+                  PK EVENTS
+                </span>
+                <span className="text-[11px] font-extrabold text-white truncate">
+                  {effectiveFeed.pkEventCount > 0
+                    ? `${effectiveFeed.pkEventCount} Live PK Showdown${effectiveFeed.pkEventCount > 1 ? 's' : ''} Active`
+                    : 'Hourly & Random PK Arena'}
+                </span>
+              </div>
+              <p className="text-[10.5px] text-[#F5D0FE] truncate mt-0.5">
+                {effectiveFeed.activePkRoomId
+                  ? 'Tap to enter the hottest live PK battle and support your host!'
+                  : 'Go Live and tap Random PK to share viewers & climb Room Rank.'}
+              </p>
+            </div>
+          </div>
+
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/40 border border-[#F4D06F]/60 text-[10px] font-extrabold text-[#FEF08A] whitespace-nowrap shrink-0">
+            <Zap size={10} />
+            <span>{effectiveFeed.activePkRoomId ? 'Watch PK' : 'Filter PK'}</span>
+          </span>
+        </button>
+
+        {/* 3. Live Discovery 2-Column Room Grid */}
+        <div className="space-y-2 font-sans">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Flame size={16} className="text-[#FB923C]" aria-hidden="true" />
+              <h2 className="font-sans text-[13.5px] sm:text-base font-bold text-white tracking-tight">
+                {discoveryTab === 'popular'
+                  ? 'Popular Live Rooms'
+                  : discoveryTab === 'follow'
+                    ? 'Following Live'
+                    : discoveryTab === 'featured'
+                      ? 'Featured & Hot Rooms'
+                      : discoveryTab === 'explore'
+                        ? 'Explore Fresh Streams'
+                        : 'Nearby Live Rooms'}
+              </h2>
+              <span className="px-1.5 py-[1px] rounded-full bg-white/10 text-[10px] font-bold text-[#E9D5FF] tabular-nums">
+                {discoveryCards.length}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleBannerGoLive}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#EC4899] to-[#8B5CF6] text-[10.5px] font-bold text-white whitespace-nowrap shrink-0 cursor-pointer shadow"
+            >
+              <Zap size={10} />
+              <span>Go Live</span>
+            </button>
+          </div>
+
+          {discoveryCards.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+              {discoveryCards.slice(0, 20).map((card) => {
+                const room =
+                  roomById.get(card.id) ?? discoveryCardToLiveRoom(card);
+                return (
+                  <LiveStreamCard
+                    key={card.id}
+                    room={room}
+                    discoveryItem={card}
+                    gridMode
+                    isMe={myAccount?.uid === card.hostUid}
+                    isFollowing={
+                      card.isFollowingHost || followingSet.has(card.hostUid)
+                    }
+                    isBusy={followBusyUid === card.hostUid}
+                    compactCountText={formatCompactCount(card.diamondScore ?? 0)}
+                    viewerCountText={formatCompactCount(card.activeViewers ?? 1)}
+                    onOpenRoom={handleOpenDiscoveryRoom}
+                    onToggleFollow={handleToggleFollow}
+                  />
+                );
+              })}
             </div>
           ) : (
-            <p className="py-1 text-center text-[11px] sm:text-xs font-medium text-[#D8B4FE]/90">
-              Walang available na naka-live sa ngayon.
-            </p>
+            <div className="rounded-2xl bg-[#160736]/80 border border-white/10 py-6 px-4 text-center space-y-2">
+              <p className="text-xs font-semibold text-[#E9D5FF]">
+                {discoveryTab === 'follow'
+                  ? 'None of your followed hosts are live right now.'
+                  : discoveryCategory !== 'All'
+                    ? `No active ${discoveryCategory} streams right now.`
+                    : 'Walang available na naka-live sa ngayon.'}
+              </p>
+              <div className="flex items-center justify-center gap-2">
+                {discoveryCategory !== 'All' && (
+                  <button
+                    type="button"
+                    onClick={() => setDiscoveryCategory('All')}
+                    className="px-3 py-1 rounded-full bg-white/10 text-[11px] font-bold text-white cursor-pointer"
+                  >
+                    Show All Categories
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleBannerGoLive}
+                  className="px-3.5 py-1 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-[11px] font-bold text-white cursor-pointer"
+                >
+                  Start Live Room (+New Boost)
+                </button>
+              </div>
+            </div>
           )}
         </div>
 

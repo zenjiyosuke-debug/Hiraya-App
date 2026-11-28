@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from 'react';
 import {
   BadgeCheck,
   ChevronRight,
+  Crown,
   Flame,
   Heart,
   Home,
@@ -11,7 +12,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import type { LiveRoom } from '../../../types/community';
+import type { LiveRoom, RoomTopSupporterItem } from '../../../types/community';
 import { LiveNetworkIndicator } from './LiveNetworkIndicator';
 import {
   liveRoomVolatileStore,
@@ -41,12 +42,14 @@ interface ActualLiveHeaderProps {
   heartCount?: number;
   occupiedSeatsCount?: number;
   viewerAvatars: ViewerAvatarStackItem[];
+  topSupporters?: RoomTopSupporterItem[];
   signalQuality: 'stable' | 'weak';
   isConnecting?: boolean;
   isFullscreen: boolean;
   onToggleFollowHost: () => void;
   onOpenHostProfile: () => void;
   onOpenViewerList: () => void;
+  onOpenRichRank?: () => void;
   onToggleFullscreen: () => void;
   onMinimize: () => void;
   onCloseOrExit: () => void;
@@ -171,12 +174,14 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
   viewerCount,
   heartCount = 0,
   viewerAvatars,
+  topSupporters = [],
   signalQuality,
   isConnecting = false,
   isFullscreen,
   onToggleFollowHost,
   onOpenHostProfile,
   onOpenViewerList,
+  onOpenRichRank,
   onToggleFullscreen,
   onMinimize,
   onCloseOrExit,
@@ -187,6 +192,7 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
   taskProgressLabel = '0/50',
 }: ActualLiveHeaderProps) {
   const topThreeAvatars = viewerAvatars.slice(0, 3);
+  const topThreeSupporters = topSupporters.slice(0, 3);
 
   return (
     <header className="relative z-40 shrink-0 px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5 flex flex-col gap-1.5 bg-gradient-to-b from-[#160738]/28 via-[#160738]/8 to-transparent">
@@ -341,32 +347,90 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenViewerList}
-          aria-label={`View ${viewerCount} viewers`}
-          title="View active viewers"
-          className="inline-flex items-center gap-1 cursor-pointer shrink-0"
-        >
-          {topThreeAvatars.length > 0 && (
-            <div className="flex items-center -space-x-1.5">
-              {topThreeAvatars.map((v, idx) => (
-                <img
-                  key={v.uid}
-                  src={v.avatarUrl || '/hiraya-emblem.svg'}
-                  alt={v.displayName}
-                  data-avatar-uid={v.uid}
-                  style={{ zIndex: 3 - idx }}
-                  className="w-6 h-6 rounded-full object-cover border border-white/75 bg-[#1C0842]"
-                />
-              ))}
-            </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {topThreeSupporters.length > 0 ? (
+            <button
+              type="button"
+              onClick={onOpenRichRank ?? onOpenViewerList}
+              title="Top 1-3 Room Supporters · Open Rich Rank"
+              aria-label="Top Supporters"
+              className="flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              {topThreeSupporters.map((supporter) => {
+                const ringCls =
+                  supporter.rank === 1
+                    ? 'border-[#FACC15] shadow-[0_0_8px_rgba(250,204,21,0.55)]'
+                    : supporter.rank === 2
+                      ? 'border-[#93C5FD] shadow-[0_0_6px_rgba(147,197,253,0.4)]'
+                      : 'border-[#FDBA74] shadow-[0_0_6px_rgba(253,186,116,0.4)]';
+                const badgeCls =
+                  supporter.rank === 1
+                    ? 'bg-gradient-to-b from-[#FDE047] to-[#D97706] text-[#1A0836]'
+                    : supporter.rank === 2
+                      ? 'bg-gradient-to-b from-[#BFDBFE] to-[#2563EB] text-white'
+                      : 'bg-gradient-to-b from-[#FED7AA] to-[#C2410C] text-white';
+
+                return (
+                  <div
+                    key={supporter.uid}
+                    title={`#${supporter.rank} ${supporter.displayName} (${formatCompactCount(supporter.totalDiamonds)} 💎)`}
+                    className="relative shrink-0"
+                  >
+                    {supporter.rank === 1 && (
+                      <Crown
+                        size={9}
+                        className="absolute -top-1.5 left-1/2 -translate-x-1/2 text-[#FACC15] fill-[#FACC15] drop-shadow"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <img
+                      src={supporter.avatarUrl || '/hiraya-emblem.svg'}
+                      alt={`Top ${supporter.rank} ${supporter.displayName}`}
+                      referrerPolicy="no-referrer"
+                      className={`w-6 h-6 rounded-full object-cover border-[1.5px] bg-[#1C0842] ${ringCls}`}
+                    />
+                    <span
+                      className={`absolute -bottom-1 left-1/2 -translate-x-1/2 min-w-[12px] h-[12px] px-[2px] rounded-full text-[7.5px] font-black leading-none flex items-center justify-center border border-[#12052E] tabular-nums ${badgeCls}`}
+                    >
+                      {supporter.rank}
+                    </span>
+                  </div>
+                );
+              })}
+            </button>
+          ) : (
+            topThreeAvatars.length > 0 && (
+              <button
+                type="button"
+                onClick={onOpenViewerList}
+                aria-label={`View ${viewerCount} viewers`}
+                className="flex items-center -space-x-1.5 cursor-pointer shrink-0"
+              >
+                {topThreeAvatars.map((v, idx) => (
+                  <img
+                    key={v.uid}
+                    src={v.avatarUrl || '/hiraya-emblem.svg'}
+                    alt={v.displayName}
+                    data-avatar-uid={v.uid}
+                    referrerPolicy="no-referrer"
+                    style={{ zIndex: 3 - idx }}
+                    className="w-6 h-6 rounded-full object-cover border border-white/75 bg-[#1C0842]"
+                  />
+                ))}
+              </button>
+            )
           )}
 
-          <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-black/38 border border-white/15 text-[10.5px] font-bold text-white flex items-center justify-center tabular-nums whitespace-nowrap">
+          <button
+            type="button"
+            onClick={onOpenViewerList}
+            aria-label={`View ${viewerCount} viewers`}
+            title="View active viewers"
+            className="min-w-[24px] h-6 px-1.5 rounded-full bg-black/38 border border-white/15 text-[10.5px] font-bold text-white flex items-center justify-center tabular-nums whitespace-nowrap cursor-pointer shrink-0"
+          >
             {formatCompactCount(viewerCount)}
-          </span>
-        </button>
+          </button>
+        </div>
       </div>
     </header>
   );

@@ -9,6 +9,7 @@ interface LivePkBattleModalProps {
   pkBusy: boolean;
   onClose: () => void;
   onChallengePk: (targetRoom: LiveRoom) => void;
+  onRandomPkMatch?: () => Promise<void> | void;
 }
 
 type PkMainTab = 'match' | 'multi_pk';
@@ -22,6 +23,7 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
   pkBusy,
   onClose,
   onChallengePk,
+  onRandomPkMatch,
 }: LivePkBattleModalProps) {
   const [mainTab, setMainTab] = useState<PkMainTab>('match');
   const [pkMode, setPkMode] = useState<PkModeId>('room_pk');
@@ -32,7 +34,12 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
   const challengeableRooms = rooms.filter((r) => r.id !== activeRoom.id);
 
   const handleRandomPk = () => {
-    if (pkBusy || challengeableRooms.length === 0) return;
+    if (pkBusy) return;
+    if (onRandomPkMatch) {
+      void onRandomPkMatch();
+      return;
+    }
+    if (challengeableRooms.length === 0) return;
     const randomIdx = Math.floor(Math.random() * challengeableRooms.length);
     const chosen = challengeableRooms[randomIdx] ?? challengeableRooms[0];
     if (chosen) {
@@ -207,12 +214,12 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
               </div>
               <button
                 type="button"
-                disabled={pkBusy || challengeableRooms.length === 0}
+                disabled={pkBusy || (!onRandomPkMatch && challengeableRooms.length === 0)}
                 onClick={handleRandomPk}
                 className="h-9 px-4 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-[11px] font-extrabold text-white flex items-center gap-1 cursor-pointer disabled:opacity-45 shrink-0 shadow-[0_6px_14px_rgba(124,58,237,0.28)]"
               >
                 <Zap size={12} />
-                <span>Start</span>
+                <span>{pkBusy ? 'Matching...' : 'Start'}</span>
               </button>
             </div>
           </div>

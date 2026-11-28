@@ -377,6 +377,18 @@ const VirtualRankList = memo(function VirtualRankList({
                         <span className="font-medium text-[#4B5563]">
                           Lv.{item.userLevel}
                         </span>
+                        {(item.activeViewers ?? 0) > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{item.activeViewers} live</span>
+                          </>
+                        )}
+                        {(item.pkWins ?? 0) > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-[#D97706] font-semibold">{item.pkWins} PK W</span>
+                          </>
+                        )}
                         {item.regionLabel && (
                           <>
                             <span aria-hidden="true">·</span>
@@ -385,8 +397,16 @@ const VirtualRankList = memo(function VirtualRankList({
                         )}
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 text-[10.5px] text-[#6B7280] truncate">
                         <DiamondLevelPill level={item.userLevel} vipLevel={item.vipLevel} />
+                        {category === 'popularity' && (item.followersGained ?? 0) > 0 && (
+                          <span className="truncate">+{item.followersGained} fol</span>
+                        )}
+                        {category === 'popularity' && (item.pkPoints ?? 0) > 0 && (
+                          <span className="text-[#D97706] font-semibold truncate">
+                            +{item.pkPoints} PK
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
@@ -418,10 +438,12 @@ const VirtualRankList = memo(function VirtualRankList({
  * so parent leaderboard rows never re-render on timer ticks.
  */
 const AuthoritativeCountdownTimer = memo(function AuthoritativeCountdownTimer({
+  period,
   endsAtMs,
   serverNowMs,
   onExpired,
 }: {
+  period: RankingPeriod;
   endsAtMs: number;
   serverNowMs: number;
   onExpired: () => void;
@@ -429,6 +451,8 @@ const AuthoritativeCountdownTimer = memo(function AuthoritativeCountdownTimer({
   const offsetRef = useRef(serverNowMs - Date.now());
   const expiredForEndRef = useRef<number | null>(null);
   const [tickNow, setTickNow] = useState(() => serverNowMs);
+  const isAllTime =
+    period === 'all_time' || endsAtMs - serverNowMs > 365 * 86_400_000;
 
   useEffect(() => {
     offsetRef.current = serverNowMs - Date.now();
@@ -436,6 +460,7 @@ const AuthoritativeCountdownTimer = memo(function AuthoritativeCountdownTimer({
   }, [serverNowMs, endsAtMs]);
 
   useEffect(() => {
+    if (isAllTime) return;
     const id = window.setInterval(() => {
       const authoritativeNow = Date.now() + offsetRef.current;
       setTickNow(authoritativeNow);
@@ -449,7 +474,15 @@ const AuthoritativeCountdownTimer = memo(function AuthoritativeCountdownTimer({
       }
     }, 1000);
     return () => window.clearInterval(id);
-  }, [endsAtMs, onExpired]);
+  }, [endsAtMs, onExpired, isAllTime]);
+
+  if (isAllTime) {
+    return (
+      <span className="text-[12px] font-medium text-[#6B7280] whitespace-nowrap">
+        All-Time Hall of Fame · Lifetime Diamonds Spent
+      </span>
+    );
+  }
 
   const cd = formatAuthoritativeCountdown(endsAtMs, tickNow);
 
@@ -551,13 +584,27 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
   const handleSelectCategory = useCallback(
     (nextCat: RankingCategory) => {
       if (nextCat === category && viewMode === 'live') return;
+      const allowedPeriods: RankingPeriod[] =
+        nextCat === 'region_room'
+          ? ['hourly', 'daily', 'weekly']
+          : nextCat === 'popularity'
+            ? ['daily', 'weekly']
+            : ['daily', 'weekly', 'all_time'];
+      const nextPeriod = allowedPeriods.includes(period)
+        ? period
+        : allowedPeriods[0];
+
       onTabChange?.(nextCat);
+      if (nextPeriod !== period) {
+        onPeriodChange?.(nextPeriod);
+      }
       runSmoothContentSwitch(() => {
         setCategory(nextCat);
+        if (nextPeriod !== period) setPeriod(nextPeriod);
         if (viewMode !== 'live') setViewMode('live');
       });
     },
-    [category, viewMode, onTabChange, runSmoothContentSwitch]
+    [category, period, viewMode, onTabChange, onPeriodChange, runSmoothContentSwitch]
   );
 
   const handleSelectPeriod = useCallback(
@@ -881,7 +928,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
             >
               {(
                 [
-                  { id: 'region_room', label: 'Region Room Rank' },
+                  { id: 'region_room', label: 'Room Rank' },
                   { id: 'popularity', label: 'Popularity Rank' },
                   { id: 'rich', label: 'Rich Rank' },
                 ] as const
@@ -920,11 +967,18 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
           </button>
         </div>
 
-        {/* Period Selector Pills (Hourly | Daily | Weekly) + Outlined ? Help Icon */}
+        {/* Category-Aware Period Selector Pills */}
         <div className="px-4 py-2 flex items-center justify-between gap-2 shrink-0 bg-white">
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-            {(['hourly', 'daily', 'weekly'] as const).map((p) => {
+            {(
+              category === 'region_room'
+                ? (['hourly', 'daily', 'weekly'] as const)
+                : category === 'popularity'
+                  ? (['daily', 'weekly'] as const)
+                  : (['daily', 'weekly', 'all_time'] as const)
+            ).map((p) => {
               const active = period === p;
+              const label = p === 'all_time' ? 'All-Time' : p;
               return (
                 <button
                   key={p}
@@ -936,7 +990,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                       : 'bg-white border border-[#ECEEF2] text-[#6B7280] font-medium hover:text-[#111827]'
                   }`}
                 >
-                  {p}
+                  {label}
                 </button>
               );
             })}
@@ -986,12 +1040,13 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
         {/* Authoritative Count Down Line */}
         <div className="px-4 py-1 flex items-center justify-between gap-2 shrink-0 bg-white">
           <AuthoritativeCountdownTimer
+            period={period}
             endsAtMs={leaderboard.window.endsAtMs}
             serverNowMs={leaderboard.window.serverNowMs}
             onExpired={handlePeriodExpired}
           />
           <div className="flex items-center gap-2">
-            {viewMode === 'live' && (
+            {viewMode === 'live' && period !== 'all_time' && (
               <button
                 type="button"
                 onClick={handleToggleHistory}
@@ -1032,28 +1087,24 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
             </div>
             {category === 'region_room' && (
               <p>
-                Ranks livestream rooms in{' '}
+                Ranks active live rooms in{' '}
                 {regionId === 'room'
-                  ? 'this room only'
+                  ? 'this view'
                   : `the ${regions.find((r) => r.id === regionId)?.label || regionId} region`}{' '}
-                by verified <strong>Beans earned</strong> from completed gifts received
-                during the period.
+                by <strong>gift diamonds/beans earned</strong>, active viewer count, and PK wins.
               </p>
             )}
             {category === 'popularity' && (
               <p>
-                Ranks hosts strictly by verified <strong>Beans received</strong> from
-                completed gifts in the active Manila period. Room engagement (chat,
-                shares, and guest joins) boosts the separate Real-Time Heat List.
+                Ranks broadcasters (Daily &amp; Weekly) by total{' '}
+                <strong>gift diamonds/beans earned</strong>, new followers gained, and PK points.
               </p>
             )}
             {category === 'rich' && (
               <p>
-                Calculated strictly from{' '}
-                <strong>verified successful gift transactions</strong> (
-                {rules.richWeights.verifiedGiftDiamondWeight}x diamond value). Failed,
-                canceled, or refunded transactions are excluded and wallet balances are
-                never exposed.
+                Ranks supporters (Daily, Weekly &amp; All-Time) by total{' '}
+                <strong>diamonds spent</strong> on verified gifts. Top 1-3 supporters appear on
+                room seats inside live streams.
               </p>
             )}
           </div>
@@ -1201,7 +1252,8 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                 </div>
               )}
 
-              {/* Historical Ranking Horizontal Preview Card (available on all 3 ranking tabs) */}
+              {/* Historical Ranking Horizontal Preview Card */}
+              {period !== 'all_time' && (
               <button
                 type="button"
                 onClick={handleToggleHistory}
@@ -1255,6 +1307,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                   )}
                 </div>
               </button>
+              )}
 
               {/* TOP 3 PODIUM SECTION (Rank 2 Left | Rank 1 Center | Rank 3 Right) WITH BOTTOM FADE */}
               {topThree.length > 0 ? (

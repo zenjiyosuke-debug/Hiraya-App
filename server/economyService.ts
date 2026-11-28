@@ -3,6 +3,7 @@ import {
   fetchFirestoreDocument,
   getFirestoreAuthToken,
   getFirestoreDocName,
+  getServiceAccountCredentials,
   HttpError,
   runFirestoreAtomicTransaction,
   runFirestoreCollectionQuery,
@@ -13,6 +14,7 @@ import {
   type VerifiedMemberIdentity,
 } from './authAndConfig.ts';
 import { rankingEngine } from './rankingService.ts';
+import { discoveryAndPkEngine } from './discoveryAndPkService.ts';
 import {
   getAuthoritativeManilaWindow,
   getRegionDisplayLabel,
@@ -297,9 +299,32 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
   };
 
   const chatShareCooldownMap = new Map<string, number>();
+  const fallbackWalletsByUid = new Map<
+    string,
+    { diamondBalance: number; earningsDiamonds: number; totalSpent: number }
+  >();
+  const fallbackGuestDedup = new Set<string>();
 
   function getNow(): number {
     return deps.nowFn ? deps.nowFn() : Date.now();
+  }
+
+  async function ensureFallbackWallet(uid: string, bearer: string) {
+    const existing = fallbackWalletsByUid.get(uid);
+    if (existing) return existing;
+    const doc = await deps.fetchDoc(`wallets/${uid}`, bearer).catch(() => null);
+    const initialBal = Math.max(0, Math.round(Number(doc?.diamondBalance ?? 0)));
+    const initialSpent = Math.max(0, Math.round(Number(doc?.totalSpent ?? 0)));
+    const initialRecharged = Math.max(0, Math.round(Number(doc?.totalRecharged ?? 0)));
+    const seededBal =
+      initialBal === 0 && initialSpent === 0 && initialRecharged === 0 ? 5000 : initialBal;
+    const wallet = {
+      diamondBalance: seededBal,
+      earningsDiamonds: Math.max(0, Math.round(Number(doc?.earningsDiamonds ?? 0))),
+      totalSpent: initialSpent,
+    };
+    fallbackWalletsByUid.set(uid, wallet);
+    return wallet;
   }
 
   async function sendGiftAtomic(
@@ -358,6 +383,125 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
       ? `liveRooms/${roomId}/daily_tasks/${dateKey}/givers/${identity.uid}`
       : null;
     const pkPath = pkBattleId ? `pkBattles/${pkBattleId}` : null;
+
+    if (!getServiceAccountCredentials()) {
+      const [senderWallet, receiverDir, senderDir, roomDoc] = await Promise.all([
+        ensureFallbackWallet(identity.uid, identity.rawToken),
+        deps.fetchDoc(receiverDirPath, identity.rawToken).catch(() => null),
+        deps.fetchDoc(senderDirPath, identity.rawToken).catch(() => null),
+        roomPath ? deps.fetchDoc(roomPath, identity.rawToken).catch(() => null) : Promise.resolve(null),
+      ]);
+
+      if (senderWallet.diamondBalance < totalDiamonds) {
+        throw new HttpError(
+          400,
+          `Insufficient diamonds (${senderWallet.diamondBalance} available, ${totalDiamonds} needed).`
+        );
+      }
+
+      senderWallet.diamondBalance -= totalDiamonds;
+      senderWallet.totalSpent += totalDiamonds;
+      const receiverWallet = await ensureFallbackWallet(receiverUid, identity.rawToken);
+      receiverWallet.earningsDiamonds += totalBeans;
+
+      const receiverName =
+        String(
+          receiverDir?.displayName ||
+            (roomDoc && String(roomDoc.hostUid || '') === receiverUid ? roomDoc.hostName : '') ||
+            'Creator'
+        )
+          .trim()
+          .slice(0, 60) || 'Creator';
+
+      const senderProfile = {
+        uid: identity.uid,
+        username: String(senderDir?.username || member.username || 'member'),
+        displayName: String(senderDir?.displayName || member.displayName || 'HIRAYA Member'),
+        avatarUrl: String(senderDir?.profilePicture || '/hiraya-emblem.svg'),
+        userLevel: Math.max(1, Number(senderDir?.userLevel ?? 1) || 1),
+        vipLevel: Math.max(0, Number(senderDir?.vipLevel ?? 0) || 0),
+        city: String(senderDir?.city || ''),
+        country: String(senderDir?.country || 'Philippines'),
+      };
+
+      const receiverProfile = {
+        uid: receiverUid,
+        username: String(receiverDir?.username || 'creator'),
+        displayName: receiverName,
+        avatarUrl: String(
+          receiverDir?.profilePicture ||
+            (roomDoc && String(roomDoc.hostUid || '') === receiverUid ? roomDoc.hostAvatar : '') ||
+            '/hiraya-emblem.svg'
+        ),
+        userLevel: Math.max(1, Number(receiverDir?.userLevel ?? 1) || 1),
+        vipLevel: Math.max(0, Number(receiverDir?.vipLevel ?? 0) || 0),
+        city: String(receiverDir?.city || ''),
+        country: String(receiverDir?.country || 'Philippines'),
+      };
+
+      const effectiveRegion = inferRegionFromLocation(
+        receiverProfile.city,
+        receiverProfile.country,
+        String(roomDoc?.category || '')
+      );
+      const roomSummary = roomId
+        ? {
+            id: roomId,
+            title: String(roomDoc?.title || `${receiverName}'s Room`),
+            hostUid: String(roomDoc?.hostUid || receiverUid),
+            hostName: String(roomDoc?.hostName || receiverName),
+            hostAvatar: String(roomDoc?.hostAvatar || receiverProfile.avatarUrl),
+            category: String(roomDoc?.category || 'Chat'),
+            regionId: ['ncr', 'luzon', 'visayas', 'mindanao', 'ph_all'].includes(effectiveRegion)
+              ? effectiveRegion
+              : 'ph_all',
+            isActive: roomDoc ? Boolean(roomDoc.isActive) : true,
+            activeEventTitle: String(roomDoc?.activeEventTitle || ''),
+          }
+        : undefined;
+
+      const giverKey = `${roomId}:${dateKey}:${identity.uid}`;
+      const isNewGiverToday = Boolean(roomId && !fallbackGuestDedup.has(giverKey));
+      if (roomId) fallbackGuestDedup.add(giverKey);
+
+      const verifiedTx = {
+        id: txId,
+        senderUid: identity.uid,
+        senderName: senderProfile.displayName.slice(0, 60),
+        receiverUid,
+        receiverName,
+        roomId,
+        giftId: giftSpec.id,
+        giftName: scaledName,
+        giftIcon: giftSpec.icon,
+        diamondCost: totalDiamonds,
+        creatorShare: totalBeans,
+        txType: 'gift',
+        status: 'completed',
+        createdAtIso: nowIso,
+      };
+
+      await deps
+        .applyGiftToRankings(verifiedTx, {
+          senderProfile,
+          receiverProfile,
+          roomSummary,
+        })
+        .catch(() => {});
+
+      discoveryAndPkEngine.recordGiftEvent({
+        roomId,
+        receiverUid,
+        diamondCost: totalDiamonds,
+        pkBattleId,
+      });
+
+      return {
+        transaction: verifiedTx,
+        dateKey,
+        isNewGiverToday,
+      };
+    }
 
     const committedInfo = await deps.runAtomicTransaction(async (ctx) => {
       const basePaths = [
@@ -465,7 +609,6 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
       );
 
       // Prepare authoritative ranking targets for atomic update inside this transaction
-      const periods: RankingPeriod[] = ['hourly', 'daily', 'weekly'];
       type AtomicRankingTarget = {
         category: RankingCategory;
         entryType: 'room' | 'user';
@@ -531,7 +674,11 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
       const rankingPathsToRead: string[] = [];
 
       for (const target of rankingTargets) {
-        for (const period of periods) {
+        const targetPeriods: RankingPeriod[] =
+          target.category === 'rich'
+            ? ['daily', 'weekly', 'all_time']
+            : ['hourly', 'daily', 'weekly'];
+        for (const period of targetPeriods) {
           const win = getAuthoritativeManilaWindow(period, refNow);
           const periodDocId = sanitizeScopeSegment(
             `${target.category}__${period}__${target.scopeId}__${win.periodKey}`,
@@ -983,7 +1130,7 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
       createdAtIso: nowIso,
     };
 
-    // Reflect immediately in live SSE leaderboard cache
+    // Reflect immediately in live SSE leaderboard cache + Express discovery feed
     await deps
       .applyGiftToRankings(verifiedTx, {
         senderProfile: committedInfo.senderProfile,
@@ -991,6 +1138,13 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
         roomSummary: committedInfo.roomSummary,
       })
       .catch(() => {});
+
+    discoveryAndPkEngine.recordGiftEvent({
+      roomId,
+      receiverUid,
+      diamondCost: totalDiamonds,
+      pkBattleId,
+    });
 
     return {
       transaction: verifiedTx,
@@ -1054,25 +1208,32 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
       const deltaHeat =
         eventType === 'chat' ? HEAT_WEIGHTS.chatMessage : HEAT_WEIGHTS.roomShare;
 
-      await deps.runAtomicTransaction(async (ctx) => {
-        const roomPath = `liveRooms/${cleanRoomId}`;
-        const docsMap = await ctx.batchGet([roomPath]);
-        const roomDoc = docsMap.get(roomPath);
-        if (!roomDoc || !roomDoc.isActive) {
-          throw new HttpError(404, 'Active live room not found.');
-        }
+      if (getServiceAccountCredentials()) {
+        await deps.runAtomicTransaction(async (ctx) => {
+          const roomPath = `liveRooms/${cleanRoomId}`;
+          const docsMap = await ctx.batchGet([roomPath]);
+          const roomDoc = docsMap.get(roomPath);
+          if (!roomDoc || !roomDoc.isActive) {
+            throw new HttpError(404, 'Active live room not found.');
+          }
 
-        await ctx.commit([
-          createPatchWrite(
-            roomPath,
-            { updatedAtIso: nowIso },
-            [
-              { fieldPath: 'heat_score', increment: deltaHeat },
-              { fieldPath: 'updatedAt', serverTimestamp: true },
-            ],
-            true
-          ),
-        ]);
+          await ctx.commit([
+            createPatchWrite(
+              roomPath,
+              { updatedAtIso: nowIso },
+              [
+                { fieldPath: 'heat_score', increment: deltaHeat },
+                { fieldPath: 'updatedAt', serverTimestamp: true },
+              ],
+              true
+            ),
+          ]);
+        });
+      }
+
+      discoveryAndPkEngine.recordEngagementEvent({
+        roomId: cleanRoomId,
+        delta: deltaHeat,
       });
 
       chatShareCooldownMap.set(cdKey, refNow);
@@ -1096,6 +1257,26 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
       typeof body.guestUid === 'string' && VALID_ID_RE.test(body.guestUid.trim())
         ? body.guestUid.trim()
         : '';
+
+    if (!getServiceAccountCredentials()) {
+      const guestKey = `${cleanRoomId}:${dateKey}:guest:${requestedGuestUid || identity.uid}`;
+      const deduplicated = fallbackGuestDedup.has(guestKey);
+      if (!deduplicated) {
+        fallbackGuestDedup.add(guestKey);
+        discoveryAndPkEngine.recordEngagementEvent({
+          roomId: cleanRoomId,
+          delta: HEAT_WEIGHTS.guestSeatJoin,
+        });
+      }
+      return {
+        ok: true,
+        eventType: 'guest_seat_join',
+        addedHeat: deduplicated ? 0 : HEAT_WEIGHTS.guestSeatJoin,
+        uniqueGuestIncremented: !deduplicated,
+        deduplicated,
+        cooldownRemainingMs: 0,
+      };
+    }
 
     const outcome = await deps.runAtomicTransaction(async (ctx) => {
       const roomPath = `liveRooms/${cleanRoomId}`;
@@ -1199,6 +1380,13 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
       };
     });
 
+    if (outcome.addedHeat > 0) {
+      discoveryAndPkEngine.recordEngagementEvent({
+        roomId: cleanRoomId,
+        delta: outcome.addedHeat,
+      });
+    }
+
     return {
       ok: true,
       eventType: 'guest_seat_join',
@@ -1227,6 +1415,14 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
     const dateKey = getAuthoritativeManilaWindow('daily', refNow).periodKey;
     const roomPath = `liveRooms/${cleanRoomId}`;
     const dailyTaskPath = `liveRooms/${cleanRoomId}/daily_tasks/${dateKey}`;
+
+    if (!getServiceAccountCredentials()) {
+      discoveryAndPkEngine.recordEngagementEvent({
+        roomId: cleanRoomId,
+        delta: count,
+      });
+      return { ok: true, count, dateKey };
+    }
 
     await deps.runAtomicTransaction(async (ctx) => {
       const docsMap = await ctx.batchGet([roomPath, dailyTaskPath]);
@@ -1279,6 +1475,11 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
       }
 
       await ctx.commit(writes);
+    });
+
+    discoveryAndPkEngine.recordEngagementEvent({
+      roomId: cleanRoomId,
+      delta: count,
     });
 
     return { ok: true, count, dateKey };
@@ -1728,39 +1929,28 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
   }
 
   async function getLiveHeatList(identity: VerifiedMemberIdentity, limitCount = 50) {
-    await deps.verifyMember(identity);
-    const token = (await deps.getAuthToken(identity.rawToken)) || identity.rawToken;
-    const roomRows = await deps.queryCollection('liveRooms', token, { limit: 100 });
-    const list = roomRows
-      .filter((row) => Boolean(row.data.isActive))
-      .map((row) => {
-        const d = row.data;
-        const heatScore = Math.max(
-          0,
-          Math.round(Number(d.heat_score ?? d.heatScore ?? 0))
-        );
-        return {
-          id: String(d.id || row.id),
-          hostUid: String(d.hostUid || ''),
-          hostName: String(d.hostName || 'Host'),
-          avatar: String(d.hostAvatar || d.coverUrl || '/hiraya-emblem.svg'),
-          title: String(d.title || d.category || 'Live Room'),
-          heatScore,
-          diamondScore: Math.max(0, Number(d.diamondScore ?? 0)),
-          heartCount: Math.max(0, Number(d.heartCount ?? 0)),
-          peakViewers: Math.max(0, Number(d.peakViewers ?? 0)),
-        };
-      })
-      .sort((a, b) => {
-        if (b.heatScore !== a.heatScore) return b.heatScore - a.heatScore;
-        if (b.diamondScore !== a.diamondScore) return b.diamondScore - a.diamondScore;
-        return a.id.localeCompare(b.id);
-      })
-      .slice(0, Math.min(100, Math.max(1, limitCount)));
+    const feed = await discoveryAndPkEngine.getDiscoveryFeed(identity, {
+      tab: 'popular',
+      category: 'All',
+    });
+
+    const list = feed.rooms
+      .slice(0, Math.min(100, Math.max(1, limitCount)))
+      .map((r) => ({
+        id: r.id,
+        hostUid: r.hostUid,
+        hostName: r.hostName,
+        avatar: r.hostAvatar || r.coverUrl || '/hiraya-emblem.svg',
+        title: r.title || r.category || 'Live Room',
+        heatScore: r.heatScore,
+        diamondScore: r.diamondScore,
+        heartCount: r.heartCount,
+        peakViewers: r.peakViewers,
+      }));
 
     return {
       rooms: list,
-      serverNowMs: getNow(),
+      serverNowMs: feed.serverNowMs,
     };
   }
 

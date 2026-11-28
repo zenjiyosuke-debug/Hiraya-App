@@ -92,6 +92,11 @@ interface InternalEntryAccumulator {
   score: number;
   beansEarned: number;
   uniqueViewers: number;
+  activeViewers: number;
+  viewerBonusScore: number;
+  pkWins: number;
+  followersGained: number;
+  pkPoints: number;
   giftContributionDiamonds: number;
   giftCount: number;
   engagementScore: number;
@@ -174,7 +179,7 @@ export interface SseSubscriber {
 }
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
-const PERIODS: RankingPeriod[] = ['hourly', 'daily', 'weekly'];
+const PERIODS: RankingPeriod[] = ['hourly', 'daily', 'weekly', 'all_time'];
 const REJECTED_TX_STATUSES = new Set([
   'failed',
   'canceled',
@@ -228,6 +233,9 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
   >();
   const engagementUsageByKey = new Map<string, { points: number; lastAtMs: number }>();
   const uniqueViewerPeriods = new Set<string>();
+  const roomSupportersByRoomId = new Map<string, Map<string, number>>();
+  const processedFollowKeys = new Set<string>();
+  const processedPkOutcomeIds = new Set<string>();
   let hasActivePlatformEvent = false;
   let lastHydratedMs = 0;
   let leaderboardSequence = 0;
@@ -542,9 +550,15 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
             hostName,
             regionLabel,
             beansEarned: acc.beansEarned,
+            activeViewers: acc.activeViewers,
+            pkWins: acc.pkWins,
           }
         : bucket.category === 'popularity'
-          ? { beansEarned: acc.beansEarned }
+          ? {
+              beansEarned: acc.beansEarned,
+              followersGained: acc.followersGained,
+              pkPoints: acc.pkPoints,
+            }
           : {}),
       ...(acc.uniqueViewers > 0 ? { uniqueViewers: acc.uniqueViewers } : {}),
       userLevel,
@@ -1073,8 +1087,23 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
       eventBonus: 0,
     });
 
+    // Track per-room Top Supporters (verified gift diamonds spent per sender in room)
+    if (tx.roomId && !processedContribKeys.has(`room_supporters__${tx.id}`)) {
+      processedContribKeys.add(`room_supporters__${tx.id}`);
+      let supMap = roomSupportersByRoomId.get(tx.roomId);
+      if (!supMap) {
+        supMap = new Map<string, number>();
+        roomSupportersByRoomId.set(tx.roomId, supMap);
+      }
+      supMap.set(tx.senderUid, (supMap.get(tx.senderUid) ?? 0) + diamondCost);
+    }
+
     for (const target of targets) {
-      for (const period of PERIODS) {
+      const targetPeriods: RankingPeriod[] =
+        target.category === 'rich'
+          ? ['daily', 'weekly', 'all_time']
+          : ['hourly', 'daily', 'weekly'];
+      for (const period of targetPeriods) {
         const window = getAuthoritativeManilaWindow(period, txMs);
         const contribKey = `${target.category}__${period}__${target.scopeId}__${window.periodKey}__gift__${tx.id}`;
         if (processedContribKeys.has(contribKey)) {
@@ -1158,6 +1187,11 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
             score: target.points,
             beansEarned: target.beans,
             uniqueViewers: 0,
+            activeViewers: 0,
+            viewerBonusScore: 0,
+            pkWins: 0,
+            followersGained: 0,
+            pkPoints: 0,
             giftContributionDiamonds: diamondCost,
             giftCount: 1,
             engagementScore: 0,
@@ -1194,6 +1228,11 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
             score: target.points,
             beansEarned: target.beans,
             uniqueViewers: 0,
+            activeViewers: 0,
+            viewerBonusScore: 0,
+            pkWins: 0,
+            followersGained: 0,
+            pkPoints: 0,
             giftContributionDiamonds: diamondCost,
             giftCount: 1,
             engagementScore: 0,
@@ -1578,6 +1617,11 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
           score,
           beansEarned: Math.max(0, Math.round(Number(d.beansEarned ?? 0))),
           uniqueViewers: 0,
+          activeViewers: Math.max(0, Math.round(Number(d.activeViewers ?? 0))),
+          viewerBonusScore: 0,
+          pkWins: Math.max(0, Math.round(Number(d.pkWins ?? 0))),
+          followersGained: Math.max(0, Math.round(Number(d.followersGained ?? 0))),
+          pkPoints: Math.max(0, Math.round(Number(d.pkPoints ?? 0))),
           giftContributionDiamonds: Math.max(
             0,
             Math.round(Number(d.giftContributionDiamonds ?? 0))
@@ -2320,6 +2364,11 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
           score: newScore,
           beansEarned: isRoom ? newScore : 0,
           uniqueViewers: 0,
+          activeViewers: 0,
+          viewerBonusScore: 0,
+          pkWins: 0,
+          followersGained: 0,
+          pkPoints: 0,
           giftContributionDiamonds: 0,
           giftCount: 0,
           engagementScore: 0,
@@ -2560,6 +2609,434 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
     });
   }
 
+  function upsertLiveRoomSummary(
+    summary: LiveRoomSummary,
+    activeViewers = 0,
+    pkWins = 0
+  ): void {
+    roomById.set(summary.id, summary);
+    if (summary.isActive && summary.hostUid) {
+      activeRoomByHostUid.set(summary.hostUid, summary);
+    } else if (!summary.isActive && summary.hostUid) {
+      const curr = activeRoomByHostUid.get(summary.hostUid);
+      if (curr && curr.id === summary.id) {
+        activeRoomByHostUid.delete(summary.hostUid);
+      }
+    }
+
+    if (!summary.isActive) return;
+
+    const refNow = nowMs();
+    const nowIso = new Date(refNow).toISOString();
+    const hostProfile = memberByUid.get(summary.hostUid);
+    const derivedRegion = resolveRoomRegion(summary, hostProfile);
+    const cleanRoom = sanitizeScopeSegment(summary.id, 'room');
+    const scopes = new Set<{ scopeId: string; regionId: string }>([
+      { scopeId: `room_${cleanRoom}`, regionId: 'room' },
+      { scopeId: 'region_ph_all', regionId: 'ph_all' },
+    ]);
+    if (['ncr', 'luzon', 'visayas', 'mindanao'].includes(derivedRegion)) {
+      scopes.add({ scopeId: `region_${derivedRegion}`, regionId: derivedRegion });
+    }
+
+    const nextViewerBonus = Math.max(0, Math.round(activeViewers)) * 5;
+    let changed = false;
+
+    for (const s of scopes) {
+      for (const p of ['hourly', 'daily', 'weekly'] as const) {
+        const bucket = getOrCreateBucketForTimestamp(
+          'region_room',
+          p,
+          s.scopeId,
+          s.regionId,
+          cleanRoom,
+          refNow,
+          refNow
+        );
+        const existing = bucket.entries.get(cleanRoom);
+        if (existing) {
+          if (
+            existing.activeViewers !== activeViewers ||
+            existing.viewerBonusScore !== nextViewerBonus ||
+            existing.pkWins < pkWins
+          ) {
+            existing.score = Math.max(
+              0,
+              existing.score - existing.viewerBonusScore + nextViewerBonus
+            );
+            existing.viewerBonusScore = nextViewerBonus;
+            existing.activeViewers = Math.max(0, Math.round(activeViewers));
+            if (pkWins > existing.pkWins) {
+              const winDiff = pkWins - existing.pkWins;
+              existing.pkWins = pkWins;
+              existing.score += winDiff * 100;
+            }
+            existing.roomName = summary.title || existing.roomName;
+            existing.hostName = summary.hostName || existing.hostName;
+            existing.roomThumbnail = summary.hostAvatar || existing.roomThumbnail;
+            existing.avatarUrl = summary.hostAvatar || existing.avatarUrl;
+            existing.updatedAtIso = nowIso;
+            recomputeRanksAndMovement(bucket, true);
+            changed = true;
+          }
+        } else if (nextViewerBonus > 0 || pkWins > 0) {
+          bucket.entries.set(cleanRoom, {
+            entryType: 'room',
+            uid: cleanRoom,
+            username: hostProfile?.username || 'host',
+            displayName: summary.title || 'Live Room',
+            avatarUrl: summary.hostAvatar || '/hiraya-emblem.svg',
+            roomId: cleanRoom,
+            roomName: summary.title || 'Live Room',
+            roomThumbnail: summary.hostAvatar || '/hiraya-emblem.svg',
+            hostUid: summary.hostUid,
+            hostName: summary.hostName || 'HIRAYA Host',
+            regionId: derivedRegion,
+            regionLabel: getRegionDisplayLabel(derivedRegion, rulesConfig.regions),
+            userLevel: hostProfile?.userLevel ?? 1,
+            vipLevel: hostProfile?.vipLevel ?? 0,
+            score: nextViewerBonus + pkWins * 100,
+            beansEarned: 0,
+            uniqueViewers: Math.max(0, Math.round(activeViewers)),
+            activeViewers: Math.max(0, Math.round(activeViewers)),
+            viewerBonusScore: nextViewerBonus,
+            pkWins,
+            followersGained: 0,
+            pkPoints: 0,
+            giftContributionDiamonds: 0,
+            giftCount: 0,
+            engagementScore: 0,
+            eventBonusScore: 0,
+            previousRank: null,
+            rank: 0,
+            movement: 'new',
+            rankDelta: 0,
+            updatedAtIso: nowIso,
+          });
+          recomputeRanksAndMovement(bucket, true);
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      bumpSequence();
+    }
+  }
+
+  function recordNewFollower(params: {
+    followerUid: string;
+    targetHostUid: string;
+    targetProfile?: MemberDirectorySummary;
+  }): void {
+    const { followerUid, targetHostUid, targetProfile } = params;
+    if (!followerUid || !targetHostUid || followerUid === targetHostUid) return;
+    const dedupKey = `${followerUid}__${targetHostUid}`;
+    if (processedFollowKeys.has(dedupKey)) return;
+    processedFollowKeys.add(dedupKey);
+
+    if (targetProfile) {
+      memberByUid.set(targetProfile.uid, targetProfile);
+    }
+    const profile = targetProfile || memberByUid.get(targetHostUid);
+    const refNow = nowMs();
+    const nowIso = new Date(refNow).toISOString();
+    const followerPoints = 25;
+
+    for (const p of ['daily', 'weekly'] as const) {
+      const bucket = getOrCreateBucketForTimestamp(
+        'popularity',
+        p,
+        'global',
+        'global',
+        '',
+        refNow,
+        refNow
+      );
+      const existing = bucket.entries.get(targetHostUid);
+      if (existing) {
+        existing.score += followerPoints;
+        existing.followersGained += 1;
+        existing.engagementScore += followerPoints;
+        existing.updatedAtIso = nowIso;
+      } else {
+        bucket.entries.set(targetHostUid, {
+          entryType: 'user',
+          uid: targetHostUid,
+          username: profile?.username || 'host',
+          displayName: profile?.displayName || 'HIRAYA Host',
+          avatarUrl: profile?.avatarUrl || '/hiraya-emblem.svg',
+          roomId: '',
+          roomName: '',
+          roomThumbnail: '',
+          hostUid: targetHostUid,
+          hostName: '',
+          regionId: 'global',
+          regionLabel: '',
+          userLevel: profile?.userLevel ?? 1,
+          vipLevel: profile?.vipLevel ?? 0,
+          score: followerPoints,
+          beansEarned: 0,
+          uniqueViewers: 0,
+          activeViewers: 0,
+          viewerBonusScore: 0,
+          pkWins: 0,
+          followersGained: 1,
+          pkPoints: 0,
+          giftContributionDiamonds: 0,
+          giftCount: 0,
+          engagementScore: followerPoints,
+          eventBonusScore: 0,
+          previousRank: null,
+          rank: 0,
+          movement: 'new',
+          rankDelta: 0,
+          updatedAtIso: nowIso,
+        });
+      }
+      recomputeRanksAndMovement(bucket, true);
+      scheduleBroadcast({
+        category: 'popularity',
+        period: p,
+        scopeId: 'global',
+        roomId: '',
+        regionId: 'global',
+      });
+    }
+    bumpSequence();
+  }
+
+  function recordPkOutcome(params: {
+    battleId: string;
+    challengerUid: string;
+    challengerRoomId: string;
+    opponentUid: string;
+    opponentRoomId: string;
+    winnerUid: string; // uid or 'draw'
+  }): void {
+    if (!params.battleId || processedPkOutcomeIds.has(params.battleId)) return;
+    processedPkOutcomeIds.add(params.battleId);
+
+    const refNow = nowMs();
+    const nowIso = new Date(refNow).toISOString();
+    const isDraw = params.winnerUid === 'draw' || !params.winnerUid;
+
+    const awards: Array<{ uid: string; roomId: string; popPoints: number; wonRoom: boolean }> = [
+      {
+        uid: params.challengerUid,
+        roomId: params.challengerRoomId,
+        popPoints: isDraw ? 60 : params.winnerUid === params.challengerUid ? 120 : 30,
+        wonRoom: !isDraw && params.winnerUid === params.challengerUid,
+      },
+      {
+        uid: params.opponentUid,
+        roomId: params.opponentRoomId,
+        popPoints: isDraw ? 60 : params.winnerUid === params.opponentUid ? 120 : 30,
+        wonRoom: !isDraw && params.winnerUid === params.opponentUid,
+      },
+    ];
+
+    for (const item of awards) {
+      if (item.uid && item.popPoints > 0) {
+        const profile = memberByUid.get(item.uid);
+        for (const p of ['daily', 'weekly'] as const) {
+          const bucket = getOrCreateBucketForTimestamp(
+            'popularity',
+            p,
+            'global',
+            'global',
+            '',
+            refNow,
+            refNow
+          );
+          const existing = bucket.entries.get(item.uid);
+          if (existing) {
+            existing.score += item.popPoints;
+            existing.pkPoints += item.popPoints;
+            existing.eventBonusScore += item.popPoints;
+            existing.updatedAtIso = nowIso;
+          } else {
+            bucket.entries.set(item.uid, {
+              entryType: 'user',
+              uid: item.uid,
+              username: profile?.username || 'host',
+              displayName: profile?.displayName || 'HIRAYA Host',
+              avatarUrl: profile?.avatarUrl || '/hiraya-emblem.svg',
+              roomId: item.roomId,
+              roomName: '',
+              roomThumbnail: '',
+              hostUid: item.uid,
+              hostName: '',
+              regionId: 'global',
+              regionLabel: '',
+              userLevel: profile?.userLevel ?? 1,
+              vipLevel: profile?.vipLevel ?? 0,
+              score: item.popPoints,
+              beansEarned: 0,
+              uniqueViewers: 0,
+              activeViewers: 0,
+              viewerBonusScore: 0,
+              pkWins: 0,
+              followersGained: 0,
+              pkPoints: item.popPoints,
+              giftContributionDiamonds: 0,
+              giftCount: 0,
+              engagementScore: 0,
+              eventBonusScore: item.popPoints,
+              previousRank: null,
+              rank: 0,
+              movement: 'new',
+              rankDelta: 0,
+              updatedAtIso: nowIso,
+            });
+          }
+          recomputeRanksAndMovement(bucket, true);
+          scheduleBroadcast({
+            category: 'popularity',
+            period: p,
+            scopeId: 'global',
+            roomId: '',
+            regionId: 'global',
+          });
+        }
+      }
+
+      if (item.wonRoom && item.roomId) {
+        const roomMeta = roomById.get(item.roomId);
+        const hostProfile = memberByUid.get(item.uid);
+        const derivedRegion = resolveRoomRegion(roomMeta, hostProfile);
+        const cleanRoom = sanitizeScopeSegment(item.roomId, 'room');
+        const scopes = [
+          { scopeId: `room_${cleanRoom}`, regionId: 'room' },
+          { scopeId: 'region_ph_all', regionId: 'ph_all' },
+        ];
+        if (['ncr', 'luzon', 'visayas', 'mindanao'].includes(derivedRegion)) {
+          scopes.push({ scopeId: `region_${derivedRegion}`, regionId: derivedRegion });
+        }
+        for (const s of scopes) {
+          for (const p of ['hourly', 'daily', 'weekly'] as const) {
+            const bucket = getOrCreateBucketForTimestamp(
+              'region_room',
+              p,
+              s.scopeId,
+              s.regionId,
+              cleanRoom,
+              refNow,
+              refNow
+            );
+            const existing = bucket.entries.get(cleanRoom);
+            if (existing) {
+              existing.pkWins += 1;
+              existing.score += 100;
+              existing.eventBonusScore += 100;
+              existing.updatedAtIso = nowIso;
+            } else {
+              bucket.entries.set(cleanRoom, {
+                entryType: 'room',
+                uid: cleanRoom,
+                username: hostProfile?.username || 'host',
+                displayName: roomMeta?.title || 'Live Room',
+                avatarUrl: roomMeta?.hostAvatar || hostProfile?.avatarUrl || '/hiraya-emblem.svg',
+                roomId: cleanRoom,
+                roomName: roomMeta?.title || 'Live Room',
+                roomThumbnail: roomMeta?.hostAvatar || hostProfile?.avatarUrl || '/hiraya-emblem.svg',
+                hostUid: item.uid,
+                hostName: roomMeta?.hostName || hostProfile?.displayName || 'HIRAYA Host',
+                regionId: derivedRegion,
+                regionLabel: getRegionDisplayLabel(derivedRegion, rulesConfig.regions),
+                userLevel: hostProfile?.userLevel ?? 1,
+                vipLevel: hostProfile?.vipLevel ?? 0,
+                score: 100,
+                beansEarned: 0,
+                uniqueViewers: 0,
+                activeViewers: 0,
+                viewerBonusScore: 0,
+                pkWins: 1,
+                followersGained: 0,
+                pkPoints: 0,
+                giftContributionDiamonds: 0,
+                giftCount: 0,
+                engagementScore: 0,
+                eventBonusScore: 100,
+                previousRank: null,
+                rank: 0,
+                movement: 'new',
+                rankDelta: 0,
+                updatedAtIso: nowIso,
+              });
+            }
+            recomputeRanksAndMovement(bucket, true);
+            scheduleBroadcast({
+              category: 'region_room',
+              period: p,
+              scopeId: s.scopeId,
+              roomId: cleanRoom,
+              regionId: s.regionId,
+            });
+          }
+        }
+      }
+    }
+    bumpSequence();
+  }
+
+  function getRoomTopSupporters(
+    roomId: string,
+    limit = 3
+  ): Array<{
+    rank: 1 | 2 | 3;
+    uid: string;
+    displayName: string;
+    username: string;
+    avatarUrl: string;
+    totalDiamonds: number;
+    userLevel: number;
+    vipLevel: number;
+    supporterTier: string;
+  }> {
+    const supMap = roomSupportersByRoomId.get(roomId);
+    if (!supMap || supMap.size === 0) return [];
+    const sorted = Array.from(supMap.entries())
+      .filter(([, diamonds]) => diamonds > 0)
+      .sort((a, b) => {
+        if (b[1] !== a[1]) return b[1] - a[1];
+        return a[0].localeCompare(b[0]);
+      })
+      .slice(0, Math.min(3, Math.max(1, limit)));
+
+    return sorted.map(([uid, totalDiamonds], idx) => {
+      const prof = memberByUid.get(uid);
+      const userLevel = prof?.userLevel ?? 1;
+      const vipLevel = prof?.vipLevel ?? 0;
+      return {
+        rank: (idx + 1) as 1 | 2 | 3,
+        uid,
+        displayName: prof?.displayName || 'HIRAYA Supporter',
+        username: prof?.username || 'member',
+        avatarUrl: prof?.avatarUrl || '/hiraya-emblem.svg',
+        totalDiamonds,
+        userLevel,
+        vipLevel,
+        supporterTier: getSupporterTierLabel(totalDiamonds, userLevel, vipLevel),
+      };
+    });
+  }
+
+  function getHourTopRoomId(): string | null {
+    const refNow = nowMs();
+    const win = getAuthoritativeManilaWindow('hourly', refNow);
+    const bucket = activeBuckets.get(makeBucketKey('region_room', 'hourly', 'region_ph_all'));
+    if (!bucket || bucket.periodKey !== win.periodKey) return null;
+    const sorted = sortBucketEntries(bucket);
+    for (const acc of sorted) {
+      const room = roomById.get(acc.roomId || acc.uid);
+      if (room && room.isActive && acc.score > 0) {
+        return room.id;
+      }
+    }
+    return null;
+  }
+
   return {
     getLeaderboard,
     getHistory,
@@ -2577,6 +3054,11 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
     finalizeExpiredPeriods: (ts?: number) =>
       enqueueWrite(() => finalizeExpiredPeriodsInternal(ts ?? nowMs())),
     seedTestState,
+    upsertLiveRoomSummary,
+    recordNewFollower,
+    recordPkOutcome,
+    getRoomTopSupporters,
+    getHourTopRoomId,
   };
 }
 
@@ -2590,6 +3072,7 @@ function parseCategory(raw: unknown): RankingCategory {
 function parsePeriod(raw: unknown): RankingPeriod {
   if (raw === 'daily') return 'daily';
   if (raw === 'weekly') return 'weekly';
+  if (raw === 'all_time') return 'all_time';
   return 'hourly';
 }
 

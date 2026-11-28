@@ -729,6 +729,7 @@ export function buildFallbackHistoricalSnapshots(params: {
   regionId?: string;
   nowMs?: number;
 }): RankingSnapshotRecord[] {
+  if (params.period === 'all_time') return [];
   const refNow = params.nowMs ?? Date.now();
   const currentWin = getAuthoritativeManilaWindow(params.period, refNow);
   const memberMap = new Map<string, MemberDirectoryProfile>();

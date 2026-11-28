@@ -338,6 +338,13 @@ export interface LiveRoom {
   kickedUids?: string[];
   hostNetworkStatus?: 'stable' | 'weak' | 'connecting';
   youtubeVideo?: LiveRoomYouTubeState | null;
+  activeViewers?: number;
+  recentGiftDiamonds?: number;
+  chatAndLikes?: number;
+  pkBonus?: number;
+  newbieBoost?: number;
+  pkWins?: number;
+  startedAtMs?: number;
   createdAt: TnoTimestamp | null;
   updatedAt: TnoTimestamp | null;
 }
@@ -644,8 +651,65 @@ export interface IntegrationStatus {
 }
 
 export type RankingCategory = 'region_room' | 'popularity' | 'rich';
-export type RankingPeriod = 'hourly' | 'daily' | 'weekly';
+export type RankingPeriod = 'hourly' | 'daily' | 'weekly' | 'all_time';
 export type RankingMovement = 'up' | 'down' | 'new' | 'same';
+
+export type DiscoveryTab = 'follow' | 'popular' | 'featured' | 'explore' | 'nearby';
+export type DiscoveryCategory = 'All' | 'Music' | 'Chat' | 'Gaming' | 'PK';
+export type DiscoveryBadgeType = 'Hour Top 1' | 'Trending' | 'Room PK' | 'New';
+
+export interface DiscoveryRoomCardItem {
+  id: string;
+  title: string;
+  roomType: LiveRoomType;
+  roomTypeLabel: string;
+  hostUid: string;
+  hostName: string;
+  hostAvatar: string;
+  coverUrl: string;
+  category: string;
+  regionId: string;
+  regionLabel: string;
+  activeViewers: number;
+  peakViewers: number;
+  recentGiftDiamonds: number;
+  diamondScore: number;
+  heartCount: number;
+  chatAndLikes: number;
+  pkBonus: number;
+  newbieBoost: number;
+  newbieBoostRemainingMs: number;
+  isNew: boolean;
+  pkBattleId: string;
+  isInPk: boolean;
+  pkWins: number;
+  heatScore: number;
+  badges: DiscoveryBadgeType[];
+  startedAtMs: number;
+  isFollowingHost: boolean;
+}
+
+export interface RoomTopSupporterItem {
+  rank: 1 | 2 | 3;
+  uid: string;
+  displayName: string;
+  username: string;
+  avatarUrl: string;
+  totalDiamonds: number;
+  userLevel: number;
+  vipLevel: number;
+  supporterTier: string;
+}
+
+export interface DiscoveryFeedResponse {
+  tab: DiscoveryTab;
+  category: DiscoveryCategory;
+  rooms: DiscoveryRoomCardItem[];
+  pkEventCount: number;
+  activePkRoomId?: string;
+  totalActiveRooms: number;
+  serverNowMs: number;
+}
 
 export interface RankingRegionConfig {
   id: string;
@@ -734,6 +798,10 @@ export interface RankingEntryItem {
   regionLabel?: string;
   beansEarned?: number;
   uniqueViewers?: number;
+  activeViewers?: number;
+  pkWins?: number;
+  followersGained?: number;
+  pkPoints?: number;
   userLevel: number;
   vipLevel: number;
   supporterTier: string;

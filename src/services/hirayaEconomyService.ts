@@ -18,6 +18,10 @@ import {
   isFirebaseClientConfigured,
 } from '../firebase';
 import { getManilaDateKey } from '../utils/missionTracking';
+import {
+  createPkInviteOnServer,
+  updatePkStatusOnServer,
+} from './discoveryService';
 import type {
   AdminAuditLog,
   DiamondPackage,
@@ -826,6 +830,17 @@ export async function createPkBattleInvite(params: {
 }): Promise<string> {
   const battleId = `pk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const nowIso = new Date().toISOString();
+
+  await createPkInviteOnServer({
+    battleId,
+    challengerRoomId: params.challengerRoomId,
+    opponentRoomId: params.opponentRoomId,
+    opponentUid: params.opponentUid,
+    opponentName: params.opponentName,
+    opponentAvatar: params.opponentAvatar,
+    durationSec: params.durationSec ?? 180,
+  });
+
   await setDoc(doc(db, 'pkBattles', battleId), {
     id: battleId,
     challengerRoomId: params.challengerRoomId,
@@ -844,7 +859,7 @@ export async function createPkBattleInvite(params: {
     endsAtMs: 0,
     winnerUid: '',
     createdAtIso: nowIso,
-  });
+  }).catch(() => {});
 
   await addDoc(collection(db, 'notifications'), {
     recipientUid: params.opponentUid,
@@ -866,10 +881,12 @@ export async function respondToPkBattle(
   accept: boolean
 ): Promise<void> {
   const nowMs = Date.now();
+  await updatePkStatusOnServer(battle.id, accept ? 'accept' : 'decline');
+
   if (!accept) {
     await updateDoc(doc(db, 'pkBattles', battle.id), {
       status: 'declined',
-    });
+    }).catch(() => {});
     return;
   }
 
@@ -877,7 +894,7 @@ export async function respondToPkBattle(
     status: 'active',
     startedAtMs: nowMs,
     endsAtMs: nowMs + battle.durationSec * 1000,
-  });
+  }).catch(() => {});
 
   if (battle.challengerRoomId) {
     await updateDoc(doc(db, 'liveRooms', battle.challengerRoomId), {
@@ -901,10 +918,12 @@ export async function endPkBattle(battle: PkBattle): Promise<void> {
       ? battle.opponentUid
       : 'draw';
 
+  await updatePkStatusOnServer(battle.id, 'end');
+
   await updateDoc(doc(db, 'pkBattles', battle.id), {
     status: 'ended',
     winnerUid,
-  });
+  }).catch(() => {});
 }
 
 // -----------------------------------------------------------------------------

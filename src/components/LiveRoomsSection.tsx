@@ -107,6 +107,7 @@ import type {
   RankingCategory,
   RankingPeriod,
   RoomDailyTaskDoc,
+  RoomTopSupporterItem,
   UserAccount,
   VirtualGiftItem,
   WalletAccount,
@@ -164,6 +165,11 @@ import {
   toggleFollowUser,
 } from '../services/communityService';
 import { fetchUserRankingBadges } from '../services/rankingService';
+import {
+  fetchActivePkBattlesFromServer,
+  fetchRoomTopSupporters,
+  requestRandomPkMatchOnServer,
+} from '../services/discoveryService';
 import { auth } from '../firebase';
 import { uploadLiveCover } from '../services/storageService';
 import { NeonCorners } from './NeonCorners';
@@ -1378,6 +1384,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const [sendingGift, setSendingGift] = useState(false);
   const [pkModalOpen, setPkModalOpen] = useState(false);
   const [pkBusy, setPkBusy] = useState(false);
+  const [serverPkBattles, setServerPkBattles] = useState<PkBattle[]>([]);
+  const [roomTopSupporters, setRoomTopSupporters] = useState<
+    RoomTopSupporterItem[]
+  >([]);
   const [requestingSeat, setRequestingSeat] = useState(false);
 
   // Enhanced Live POV Controls: Signal, Speaker Mute, Join Prompt, Effects/Music/Guests/More/Ranking, Hearts, Follow, Draggable Mini-Player
@@ -7381,6 +7391,35 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     }, 500);
     return () => window.clearTimeout(timer);
   }, [activeRoom?.id, myAccount?.uid, giftTransactions.length, refreshRoomRankingBadges]);
+
+  const refreshServerRoomSignals = useCallback(async (roomId: string) => {
+    const [battles, supporters] = await Promise.all([
+      fetchActivePkBattlesFromServer(roomId),
+      fetchRoomTopSupporters(roomId),
+    ]);
+    setServerPkBattles(battles);
+    setRoomTopSupporters(supporters);
+  }, []);
+
+  useEffect(() => {
+    if (!activeRoom?.id || !myAccount?.uid) {
+      setServerPkBattles([]);
+      setRoomTopSupporters([]);
+      return;
+    }
+    const roomId = activeRoom.id;
+    void refreshServerRoomSignals(roomId);
+    const pkTimer = window.setInterval(() => {
+      void fetchActivePkBattlesFromServer(roomId).then(setServerPkBattles);
+    }, 5000);
+    const supporterTimer = window.setInterval(() => {
+      void fetchRoomTopSupporters(roomId).then(setRoomTopSupporters);
+    }, 10000);
+    return () => {
+      window.clearInterval(pkTimer);
+      window.clearInterval(supporterTimer);
+    };
+  }, [activeRoom?.id, myAccount?.uid, refreshServerRoomSignals]);
   const handleOpenTasksSheet = useCallback(() => {
     closeLiveOverlays('tasks');
     setTasksSheetOpen(true);
@@ -7873,11 +7912,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     [publishRoomPacket]
   );
 
-  // Virtual Gift Sending
+  // Virtual Gift Sending & Merged Server/Client PK State
+  const mergedPkBattles = useMemo(() => {
+    const map = new Map<string, PkBattle>();
+    for (const b of pkBattles) map.set(b.id, b);
+    for (const sb of serverPkBattles) map.set(sb.id, sb);
+    return Array.from(map.values());
+  }, [pkBattles, serverPkBattles]);
+
   const activePkBattle = useMemo(() => {
     if (!activeRoom) return null;
     return (
-      pkBattles.find(
+      mergedPkBattles.find(
         (b) =>
           (b.status === 'active' || b.status === 'pending') &&
           (b.challengerRoomId === activeRoom.id ||
@@ -7885,7 +7931,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             b.id === activeRoom.pkBattleId)
       ) ?? null
     );
-  }, [pkBattles, activeRoom]);
+  }, [mergedPkBattles, activeRoom]);
   hasActivePkRef.current = Boolean(
     activePkBattle && activePkBattle.status === 'active'
   );
@@ -8081,6 +8127,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       // Deduplicate confirmed tx.id BEFORE broadcasting so sender never replays or double-counts beans
       seenGiftKeysRef.current.add(tx.id);
       void refreshRoomRankingBadges();
+      void refreshServerRoomSignals(activeRoom.id);
       setLiveGiftBeansMap((prev) => {
         const next = { ...prev };
         delete next[optimisticKey];
@@ -8195,11 +8242,42 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         opponentAvatar: targetRoom.hostAvatar,
         durationSec: 180,
       });
+      void fetchActivePkBattlesFromServer(activeRoom.id).then(setServerPkBattles);
       setPkModalOpen(false);
       setPermissionError(`PK Challenge sent to ${targetRoom.hostName}!`);
     } catch (err) {
       setPermissionError(
         err instanceof Error ? err.message : 'Unable to send PK challenge.'
+      );
+    } finally {
+      setPkBusy(false);
+    }
+  };
+
+  const handleRandomPkMatch = async () => {
+    if (!activeRoom || !myAccount || pkBusy) return;
+    setPkBusy(true);
+    setPermissionError(null);
+    try {
+      const res = await requestRandomPkMatchOnServer(activeRoom.id);
+      if (res.matched && res.battle) {
+        const matchedBattle = res.battle;
+        setServerPkBattles((prev) => [
+          matchedBattle,
+          ...prev.filter((b) => b.id !== matchedBattle.id),
+        ]);
+        setPkModalOpen(false);
+        setPermissionError(
+          `Random PK matched with ${res.opponentRoom?.hostName || matchedBattle.opponentName}!`
+        );
+      } else {
+        setPermissionError(
+          res.message || 'No other live room available for Random PK right now.'
+        );
+      }
+    } catch (err) {
+      setPermissionError(
+        err instanceof Error ? err.message : 'Unable to match Random PK right now.'
       );
     } finally {
       setPkBusy(false);
@@ -9102,12 +9180,19 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 heartCount={activeRoom.heartCount ?? 0}
                 occupiedSeatsCount={seats.length}
                 viewerAvatars={viewerAvatarStack}
+                topSupporters={roomTopSupporters}
                 signalQuality={signalQuality}
                 isConnecting={isHeaderConnecting}
                 isFullscreen={isFullscreen}
                 onToggleFollowHost={handleToggleFollowHost}
                 onOpenHostProfile={handleOpenHostProfile}
                 onOpenViewerList={handleOpenViewerList}
+                onOpenRichRank={() => {
+                  closeLiveOverlays('ranking');
+                  setRankingSheetTab('rich');
+                  setRankingSheetPeriod('daily');
+                  setRankingSheetOpen(true);
+                }}
                 onToggleFullscreen={handleToggleFullscreen}
                 onMinimize={onMinimize}
                 onCloseOrExit={
@@ -9124,6 +9209,20 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 taskProgressLabel={headerTaskProgressLabel}
                 onOpenSeatAdjust={handleOpenSeatAdjustSheet}
               />
+
+              {isHost && !activePkBattle && (
+                <div className="mx-3 mt-0.5 flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    disabled={pkBusy}
+                    onClick={() => void handleRandomPkMatch()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#E11D48]/90 via-[#9333EA]/90 to-[#7C3AED]/90 border border-[#F4D06F]/60 text-[10px] font-extrabold text-white shadow cursor-pointer disabled:opacity-50 active:scale-95 transition-transform"
+                  >
+                    <Swords size={10.5} className="text-[#FDE047]" />
+                    <span>{pkBusy ? 'Matching PK...' : 'Random PK'}</span>
+                  </button>
+                </div>
+              )}
 
               {activePkBattle && (
                 <div className="mx-3 mt-1 rounded-2xl bg-[#160836]/95 border border-[#F4D06F]/55 p-2 space-y-1.5">
@@ -9142,7 +9241,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     {activePkBattle.status === 'active' && isHost && (
                       <button
                         type="button"
-                        onClick={() => void endPkBattle(activePkBattle)}
+                        onClick={() => {
+                          void endPkBattle(activePkBattle).then(() => {
+                            setServerPkBattles((prev) =>
+                              prev.filter((b) => b.id !== activePkBattle.id)
+                            );
+                          });
+                        }}
                         className="text-[10px] font-semibold text-[#FCA5A5] hover:underline cursor-pointer"
                       >
                         End PK
@@ -9159,14 +9264,26 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => void respondToPkBattle(activePkBattle, true)}
+                            onClick={() => {
+                              void respondToPkBattle(activePkBattle, true).then(() =>
+                                fetchActivePkBattlesFromServer(activeRoom.id).then(
+                                  setServerPkBattles
+                                )
+                              );
+                            }}
                             className="hiraya-btn-gold px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer"
                           >
                             Accept PK
                           </button>
                           <button
                             type="button"
-                            onClick={() => void respondToPkBattle(activePkBattle, false)}
+                            onClick={() => {
+                              void respondToPkBattle(activePkBattle, false).then(() =>
+                                setServerPkBattles((prev) =>
+                                  prev.filter((b) => b.id !== activePkBattle.id)
+                                )
+                              );
+                            }}
                             className="px-3 py-1 rounded-full bg-white/10 text-[11px] text-[#DDD6FE] cursor-pointer"
                           >
                             Decline
@@ -9842,6 +9959,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   pkBusy={pkBusy}
                   onClose={() => setPkModalOpen(false)}
                   onChallengePk={handleChallengePk}
+                  onRandomPkMatch={handleRandomPkMatch}
                 />
               </Suspense>
             )}
