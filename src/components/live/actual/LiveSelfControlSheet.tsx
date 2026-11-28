@@ -130,7 +130,7 @@ const LiveSelfControlSheetContent = memo(function LiveSelfControlSheetContent({
         {/* Header */}
         <div className="px-4 pt-3.5 pb-2.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-white">
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
             <h3 className="text-[14px] font-extrabold text-[#1E103C]">
               {isHost || isSeatedGuest ? 'Connected' : 'Stage Controls'}
             </h3>

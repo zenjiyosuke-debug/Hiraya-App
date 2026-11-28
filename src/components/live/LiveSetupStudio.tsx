@@ -1679,6 +1679,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                     speaking={effectiveMicLevel > 12}
                     preview={voiceWaveId !== 'none'}
                     level={effectiveMicLevel}
+                    lightweightPreview={effectiveMicLevel <= 12}
                   >
                     <img
                       src={hostAvatarFallback}
@@ -1973,7 +1974,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                     key={chip.id}
                     type="button"
                     onClick={() => handleSelectCategoryChip(chip)}
-                    className={`px-3 py-1 rounded-full text-[11.5px] font-semibold whitespace-nowrap cursor-pointer transition-all shrink-0 ${
+                    className={`px-3 py-1 rounded-full text-[11.5px] font-semibold whitespace-nowrap cursor-pointer transition-colors shrink-0 ${
                       isSelected
                         ? 'bg-white/25 text-white border border-white/60 shadow-sm'
                         : 'bg-black/35 text-white/70 border border-white/15 hover:text-white'
@@ -2047,7 +2048,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
             <div className="relative w-full h-full">
               {standardExpanded && (
                 <div className="absolute bottom-2 inset-x-4 z-30 flex items-center justify-center gap-2">
-                  <div className="inline-flex items-center gap-2 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 px-3 py-2 shadow-xl">
+                  <div className="inline-flex items-center gap-2 rounded-2xl bg-black/88 border border-white/15 px-3 py-2 shadow-xl">
                     <button
                       type="button"
                       onClick={() =>
@@ -2129,6 +2130,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                       speaking={effectiveMicLevel > 12}
                       preview={voiceWaveId !== 'none'}
                       level={effectiveMicLevel}
+                      lightweightPreview={effectiveMicLevel <= 12}
                     >
                       <img
                         src={myAccount.profilePicture || '/hiraya-emblem.svg'}
@@ -2154,6 +2156,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                       speaking={effectiveMicLevel > 12}
                       preview={voiceWaveId !== 'none'}
                       level={effectiveMicLevel}
+                      lightweightPreview={effectiveMicLevel <= 12}
                     >
                       <img
                         src={myAccount.profilePicture || '/hiraya-emblem.svg'}
@@ -2180,6 +2183,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                       speaking={effectiveMicLevel > 12}
                       preview={voiceWaveId !== 'none'}
                       level={effectiveMicLevel}
+                      lightweightPreview={effectiveMicLevel <= 12}
                       compact
                     >
                       <img
@@ -2207,6 +2211,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                       speaking={effectiveMicLevel > 12}
                       preview={voiceWaveId !== 'none'}
                       level={effectiveMicLevel}
+                      lightweightPreview={effectiveMicLevel <= 12}
                     >
                       <img
                         src={myAccount.profilePicture || '/hiraya-emblem.svg'}
@@ -2252,7 +2257,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
                 <button
                   type="button"
                   onClick={() => toggleToolSheet('connector')}
-                  className="inline-flex flex-col items-center gap-3 p-6 rounded-2xl bg-white/8 hover:bg-white/12 border border-white/15 backdrop-blur-md cursor-pointer transition-colors"
+                  className="inline-flex flex-col items-center gap-3 p-6 rounded-2xl bg-[#15082E]/90 hover:bg-[#1E0C40]/95 border border-white/15 cursor-pointer transition-colors"
                 >
                   <div className="w-14 h-14 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-300">
                     <QrCode size={28} />

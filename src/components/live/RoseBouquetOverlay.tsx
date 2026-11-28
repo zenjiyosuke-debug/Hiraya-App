@@ -1,25 +1,35 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import {
+  giftAnimationManager,
+  useGiftAnimationState,
+  type GiftVideoEffectType,
+} from '../../utils/giftAnimationManager';
+import { performanceManager, usePerformanceTier } from '../../utils/performanceManager';
 
-export type GiftVideoEffectType = 'rose_bouquet' | 'supercar';
+export type { GiftVideoEffectType };
 
 export interface RoseBouquetGiftEvent {
   key: string;
   senderName: string;
   receiverName: string;
   diamonds: number;
+  totalDiamonds?: number;
+  comboCount?: number;
   giftEffect?: GiftVideoEffectType;
 }
 
 interface RoseBouquetOverlayProps {
   activeGift: RoseBouquetGiftEvent | null;
+  upcomingEffect?: GiftVideoEffectType | null;
   onComplete: (key: string) => void;
 }
 
-const ROSE_BOUQUET_VIDEO_SRC =
-  '/assets/aistudio/3D_rose_bouquet_gift_animation_8d23bac8_693a9b63.mp4';
-
-const SUPERCAR_VIDEO_SRC =
-  '/assets/aistudio/Supercar_gift_animation_24a3788d_03b113ad.mp4';
+const GIFT_VIDEO_SRC: Record<GiftVideoEffectType, string> = {
+  rose_bouquet:
+    '/assets/aistudio/3D_rose_bouquet_gift_animation_8d23bac8_693a9b63.mp4',
+  supercar:
+    '/assets/aistudio/Supercar_gift_animation_24a3788d_03b113ad.mp4',
+};
 
 const VERTEX_SHADER_SRC = `
   attribute vec2 a_pos;
@@ -42,7 +52,6 @@ const ROSE_FRAGMENT_SHADER_SRC = `
   void main() {
     vec4 raw = texture2D(u_tex, v_uv);
 
-    // 1. Subtract H.264 TV-range black lift (~15/255) so background noise is true zero
     float floorLevel = 0.062;
     vec3 c = max(raw.rgb - vec3(floorLevel), vec3(0.0)) / (1.0 - floorLevel);
 
@@ -51,8 +60,6 @@ const ROSE_FRAGMENT_SHADER_SRC = `
     float sat = maxC - minC;
     float chromaRatio = maxC > 0.001 ? sat / maxC : 0.0;
 
-    // 2. Keep saturated purple/magenta rose shadows & bright gold/white highlights solid,
-    //    while treating outer sparkles, orbital rings, and aura as smooth luminous glow.
     float purpleSignal = max(0.0, min(c.r, c.b) - c.g * 1.15);
     float solidPurple = smoothstep(0.05, 0.22, purpleSignal) * smoothstep(0.58, 0.86, chromaRatio);
     float solidBright = smoothstep(0.45, 0.78, maxC);
@@ -64,7 +71,6 @@ const ROSE_FRAGMENT_SHADER_SRC = `
 
     float alpha = clamp(max(solidness, glowAlpha) * haloKill, 0.0, 1.0);
 
-    // Softly feather outer frame margins so edges never look boxed
     float edgeMask = smoothstep(0.0, 0.03, v_uv.x)
                    * smoothstep(1.0, 0.97, v_uv.x)
                    * smoothstep(0.0, 0.03, v_uv.y)
@@ -75,7 +81,6 @@ const ROSE_FRAGMENT_SHADER_SRC = `
       discard;
     }
 
-    // 3. Reconstruct true luminous foreground color on semi-transparent edges & sparkles
     float invAlpha = 1.0 / max(alpha, 0.06);
     float invHue = 1.0 / max(maxC, 0.02);
     float tSolid = smoothstep(0.55, 0.95, alpha);
@@ -86,8 +91,6 @@ const ROSE_FRAGMENT_SHADER_SRC = `
   }
 `;
 
-// Clean Mobile-Optimized Green-Screen Chroma Key + Background-Unmixed Luminous Glow Recovery
-// Eliminates grey/smoky halos around speed trails & gold sparks while keeping 24fps smooth on mobile GPUs.
 const SUPERCAR_FRAGMENT_SHADER_SRC = `
   #ifdef GL_FRAGMENT_PRECISION_HIGH
     precision highp float;
@@ -102,7 +105,6 @@ const SUPERCAR_FRAGMENT_SHADER_SRC = `
     float maxRB = max(rgb.r, rgb.b);
     float minRB = min(rgb.r, rgb.b);
     float warmRef = 0.78 * rgb.r + 0.22 * rgb.b;
-    // Purple/lavender trails (b > r) naturally keep G near min(r, b); white (r ~ b) keeps G near mid(r, b)
     float purpleBias = smoothstep(0.05, 0.18, rgb.b - rgb.r);
     float coolRef = mix(0.50 * (rgb.r + rgb.b), 0.88 * minRB + 0.12 * maxRB, purpleBias);
     return mix(coolRef, warmRef, smoothstep(-0.02, 0.12, rgb.r - rgb.b));
@@ -134,18 +136,15 @@ const SUPERCAR_FRAGMENT_SHADER_SRC = `
       discard;
     }
 
-    // 4 hardware-bilinear diagonal samples for smooth 3x3 anti-aliasing without inflating outer green pixels
     float aTL = rawKeyAlpha(texture2D(u_tex, v_uv + vec2(-0.80, -0.80) * u_texel).rgb);
     float aTR = rawKeyAlpha(texture2D(u_tex, v_uv + vec2( 0.80, -0.80) * u_texel).rgb);
     float aBL = rawKeyAlpha(texture2D(u_tex, v_uv + vec2(-0.80,  0.80) * u_texel).rgb);
     float aBR = rawKeyAlpha(texture2D(u_tex, v_uv + vec2( 0.80,  0.80) * u_texel).rgb);
     float aSmooth = (cAlpha * 2.0 + aTL + aTR + aBL + aBR) / 6.0;
 
-    // Never inflate green-screen edge pixels above cAlpha * 1.12 so dark green RGB never leaks as a grey halo
     float alpha = min(aSmooth, cAlpha * 1.12 + 0.005);
 
     float rbMax = max(center.r, center.b);
-    // Clean isolated dim 8x8 H.264 mosquito blocks around dark areas
     if (rbMax < 0.65) {
       float rTL = rawKeyAlpha(texture2D(u_tex, v_uv + vec2(-2.4, -2.4) * u_texel).rgb);
       float rTR = rawKeyAlpha(texture2D(u_tex, v_uv + vec2( 2.4, -2.4) * u_texel).rgb);
@@ -159,7 +158,6 @@ const SUPERCAR_FRAGMENT_SHADER_SRC = `
       }
     }
 
-    // Softly feather top/bottom borders only so left/right speed trails reach screen edges cleanly
     float edgeMask = smoothstep(0.0, 0.015, v_uv.y)
                    * smoothstep(1.0, 0.985, v_uv.y);
     alpha *= edgeMask;
@@ -168,7 +166,6 @@ const SUPERCAR_FRAGMENT_SHADER_SRC = `
       discard;
     }
 
-    // 1. Hue-preserving green despill FIRST so semi-transparent fringes never turn grey or shift gold to pink
     vec3 col = center;
     float natG = naturalGreenRef(col);
     if (col.g > natG) {
@@ -178,8 +175,6 @@ const SUPERCAR_FRAGMENT_SHADER_SRC = `
       col.b = min(1.0, col.b + spill * 0.08);
     }
 
-    // 2. Subtract green-screen RGB ambient leak (R~0.14, G~0.17, B~0.20 after G despill) on translucent edges
-    //    so particles and speed trails unmix cleanly to pure lavender, gold, or white instead of grey smoke
     if (alpha < 0.98 && rbMax > 0.12) {
       float bgFrac = 1.0 - alpha;
       float recGate = smoothstep(0.12, 0.34, rbMax) * (1.0 - smoothstep(0.78, 0.98, alpha));
@@ -257,35 +252,36 @@ function buildProgram(
 
 export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
   activeGift,
+  upcomingEffect = null,
   onComplete,
 }: RoseBouquetOverlayProps) {
-  const roseVideoRef = useRef<HTMLVideoElement | null>(null);
-  const supercarVideoRef = useRef<HTMLVideoElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const glResRef = useRef<PersistentWebGLResources | null>(null);
   const [useFallbackBlend, setUseFallbackBlend] = useState(false);
+  const perfTier = usePerformanceTier();
 
-  // Keep latest onComplete callback in a ref so playback effect never restarts mid-gift
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
   const activeEffect: GiftVideoEffectType =
     activeGift?.giftEffect === 'supercar' ? 'supercar' : 'rose_bouquet';
 
-  // Initialize WebGL context & compile both gift shaders ONCE per room session (zero delay on tap)
+  // Initialize WebGL context only when a gift has been triggered at least once or on mount,
+  // and dispose cleanly on unmount without warming heavy H.264 decoders on idle room join.
   useEffect(() => {
-    if (useFallbackBlend) return;
+    if (useFallbackBlend || !activeGift) return;
+    if (glResRef.current) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    let res: PersistentWebGLResources | null = null;
     try {
       const ctx =
         canvas.getContext('webgl', {
           alpha: true,
           premultipliedAlpha: true,
           antialias: false,
-          powerPreference: 'high-performance',
+          powerPreference: perfTier === 'low' ? 'default' : 'high-performance',
         }) ||
         (canvas.getContext('experimental-webgl', {
           alpha: true,
@@ -344,7 +340,7 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
       ctx.clearColor(0, 0, 0, 0);
       ctx.clear(ctx.COLOR_BUFFER_BIT);
 
-      res = {
+      glResRef.current = {
         gl: ctx,
         posBuffer,
         texture,
@@ -354,26 +350,13 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
         },
         activeEffect: null,
       };
-      glResRef.current = res;
     } catch {
       setUseFallbackBlend(true);
     }
+  }, [activeGift, perfTier, useFallbackBlend]);
 
-    // Warm both preloaded gift videos quietly in background so first click renders instantly
-    const warmTimer = window.setTimeout(() => {
-      for (const vid of [roseVideoRef.current, supercarVideoRef.current]) {
-        if (vid && vid.networkState === 0) {
-          try {
-            vid.load();
-          } catch {
-            // Ignore preload nudge failure
-          }
-        }
-      }
-    }, 150);
-
+  useEffect(() => {
     return () => {
-      window.clearTimeout(warmTimer);
       const activeRes = glResRef.current;
       glResRef.current = null;
       if (activeRes) {
@@ -384,33 +367,31 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
         gl.deleteProgram(programs.supercar.program);
       }
     };
-  }, [useFallbackBlend]);
+  }, []);
 
   useEffect(() => {
-    const roseVid = roseVideoRef.current;
-    const supercarVid = supercarVideoRef.current;
+    const video = videoRef.current;
     const res = glResRef.current;
 
     if (!activeGift) {
       if (res) {
         res.gl.clear(res.gl.COLOR_BUFFER_BIT);
       }
+      if (video) {
+        try {
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
+        } catch {
+          // Ignore release failure
+        }
+      }
       return;
     }
 
-    const video = activeEffect === 'supercar' ? supercarVid : roseVid;
-    const otherVideo = activeEffect === 'supercar' ? roseVid : supercarVid;
     if (!video) return;
 
-    if (otherVideo) {
-      try {
-        otherVideo.pause();
-        if (otherVideo.currentTime > 0.05) otherVideo.currentTime = 0;
-      } catch {
-        // Ignore
-      }
-    }
-
+    const targetSrc = GIFT_VIDEO_SRC[activeEffect];
     let cancelled = false;
     let finished = false;
     let rafId = 0;
@@ -422,7 +403,6 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
       onCompleteRef.current(activeGift.key);
     };
 
-    // Safety fallback timer in case mobile WebView suppresses 'ended' (Supercar is 10s)
     const safetyTimer = window.setTimeout(
       finish,
       activeEffect === 'supercar' ? 12000 : 9500
@@ -447,14 +427,17 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
     let lastTexelH = 0;
 
     const renderFrame = () => {
-      if (cancelled || !res || !canvas || useFallbackBlend) return;
+      if (cancelled || document.hidden || !res || !canvas || useFallbackBlend) return;
       if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
         const vw = video.videoWidth;
         const vh = video.videoHeight;
-        // Cap drawing buffer to ~540px portrait width so mobile GPUs sustain smooth 24fps
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
+        const budget = performanceManager.getEffectsBudget();
+        const dpr = Math.min(window.devicePixelRatio || 1, budget.maxGiftDpr);
         const cssW = canvas.clientWidth || 420;
-        const targetW = Math.min(vw, Math.max(400, Math.min(540, Math.round(cssW * dpr))));
+        const targetW = Math.min(
+          vw,
+          Math.max(320, Math.min(budget.maxGiftCanvasWidth, Math.round(cssW * dpr)))
+        );
         const targetH = Math.round((vh / vw) * targetW);
 
         if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -493,18 +476,45 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
       cancelVideoFrameCallback?: (id: number) => void;
     };
 
+    const cancelFrameLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (vfcId && typeof videoWithVfc.cancelVideoFrameCallback === 'function') {
+        videoWithVfc.cancelVideoFrameCallback(vfcId);
+        vfcId = 0;
+      }
+    };
+
     const scheduleNextFrame = () => {
-      if (cancelled || !res || useFallbackBlend) return;
+      if (cancelled || document.hidden || !res || useFallbackBlend) return;
       if (typeof videoWithVfc.requestVideoFrameCallback === 'function') {
         vfcId = videoWithVfc.requestVideoFrameCallback(() => {
+          vfcId = 0;
           renderFrame();
           scheduleNextFrame();
         });
       } else {
         rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
           renderFrame();
           scheduleNextFrame();
         });
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        cancelFrameLoop();
+        try {
+          video.pause();
+        } catch {
+          // Ignore
+        }
+      } else if (!cancelled && !finished) {
+        void video.play().catch(() => {});
+        scheduleNextFrame();
       }
     };
 
@@ -516,13 +526,15 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
     video.addEventListener('error', handleError);
     video.addEventListener('loadeddata', handleCanPlay);
     video.addEventListener('canplay', handleCanPlay);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     const startPlayback = async () => {
-      if (video.readyState === 0) {
+      if (video.getAttribute('src') !== targetSrc) {
+        video.setAttribute('src', targetSrc);
         try {
           video.load();
         } catch {
-          // Ignore preload trigger error
+          // Ignore load trigger error
         }
       }
       try {
@@ -539,7 +551,6 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
       try {
         await video.play();
       } catch {
-        // Autoplay with audio blocked for passive viewers: mute and play cleanly
         try {
           video.muted = true;
           await video.play();
@@ -558,17 +569,14 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
     return () => {
       cancelled = true;
       window.clearTimeout(safetyTimer);
-      if (rafId) window.cancelAnimationFrame(rafId);
-      if (vfcId && typeof videoWithVfc.cancelVideoFrameCallback === 'function') {
-        videoWithVfc.cancelVideoFrameCallback(vfcId);
-      }
+      cancelFrameLoop();
       video.removeEventListener('ended', handleEnded);
       video.removeEventListener('error', handleError);
       video.removeEventListener('loadeddata', handleCanPlay);
       video.removeEventListener('canplay', handleCanPlay);
+      document.removeEventListener('visibilitychange', handleVisibility);
       try {
         video.pause();
-        // Pre-park at frame 0 while idle so next trigger starts instantaneously
         if (video.currentTime > 0.04) {
           video.currentTime = 0;
         }
@@ -579,42 +587,46 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
         res.gl.clear(res.gl.COLOR_BUFFER_BIT);
       }
     };
-  }, [activeGift, activeEffect, useFallbackBlend]);
+  }, [activeGift?.key, activeEffect, useFallbackBlend]);
 
   const isSupercar = activeEffect === 'supercar';
+  const comboCount = activeGift?.comboCount ?? 1;
+  const displayDiamonds = activeGift?.totalDiamonds ?? activeGift?.diamonds ?? 0;
+  const shouldPreloadUpcoming =
+    Boolean(upcomingEffect) &&
+    upcomingEffect !== activeEffect &&
+    performanceManager.getEffectsBudget().preloadNextGiftAsset;
 
   return (
     <div
       aria-hidden={!activeGift}
-      className={`pointer-events-none absolute inset-0 z-[55] flex flex-col items-center justify-center overflow-hidden transition-opacity duration-200 ${
+      className={`pointer-events-none absolute inset-0 z-[55] flex flex-col items-center justify-center overflow-hidden transition-opacity duration-150 ${
         activeGift ? 'opacity-100 visible' : 'opacity-0 invisible'
       }`}
     >
-      {/* Pre-warmed source videos stay mounted & buffered so tapping Send Gift renders on frame 1 */}
+      {/* Single dynamic active video element (never keeps unused decoders alive on idle) */}
       <video
-        ref={roseVideoRef}
-        src={ROSE_BOUQUET_VIDEO_SRC}
+        ref={videoRef}
         playsInline
         muted
         preload="auto"
         className={
-          useFallbackBlend && activeGift && !isSupercar
-            ? 'w-full h-full max-w-[440px] object-contain mix-blend-screen brightness-110 contrast-110 pointer-events-none'
+          useFallbackBlend && activeGift
+            ? isSupercar
+              ? 'w-full aspect-[9/16] max-w-[480px] object-contain mix-blend-screen brightness-110 contrast-110 pointer-events-none'
+              : 'w-full h-full max-w-[440px] object-contain mix-blend-screen brightness-110 contrast-110 pointer-events-none'
             : 'opacity-0 w-[2px] h-[2px] pointer-events-none absolute -z-10'
         }
       />
-      <video
-        ref={supercarVideoRef}
-        src={SUPERCAR_VIDEO_SRC}
-        playsInline
-        muted
-        preload="auto"
-        className={
-          useFallbackBlend && activeGift && isSupercar
-            ? 'w-full aspect-[9/16] max-w-[480px] object-contain mix-blend-screen brightness-110 contrast-110 pointer-events-none'
-            : 'opacity-0 w-[2px] h-[2px] pointer-events-none absolute -z-10'
-        }
-      />
+
+      {/* Smart next-animation preload ONLY when next queued gift differs and hardware allows */}
+      {shouldPreloadUpcoming && upcomingEffect && (
+        <link
+          rel="preload"
+          as="video"
+          href={GIFT_VIDEO_SRC[upcomingEffect]}
+        />
+      )}
 
       {!useFallbackBlend && (
         <canvas
@@ -638,12 +650,33 @@ export const RoseBouquetOverlay = memo(function RoseBouquetOverlay({
               {isSupercar ? 'Super Car' : 'Rose Bouquet'} to{' '}
               <span className="text-[#FDE68A]">{activeGift.receiverName}</span>
             </p>
+            {comboCount > 1 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-[#14052B]/85 border border-[#FDE68A]/70 text-[10px] font-black italic text-[#FDE68A] shrink-0 tabular-nums">
+                x{comboCount}
+              </span>
+            )}
             <span className="text-[11px] font-extrabold text-[#FDE68A] shrink-0 tabular-nums">
-              +{activeGift.diamonds}💎
+              +{displayDiamonds.toLocaleString()}💎
             </span>
           </div>
         </div>
       )}
     </div>
+  );
+});
+
+/**
+ * Isolated Gift Animation Slot subscribing directly to giftAnimationManager
+ * so queue transitions & combo increments never re-render parent live rooms.
+ */
+export const LiveGiftAnimationLayer = memo(function LiveGiftAnimationLayer() {
+  const { activeGift, upcomingEffect } = useGiftAnimationState();
+
+  return (
+    <RoseBouquetOverlay
+      activeGift={activeGift}
+      upcomingEffect={upcomingEffect}
+      onComplete={(key) => giftAnimationManager.completeActive(key)}
+    />
   );
 });

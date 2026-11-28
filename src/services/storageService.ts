@@ -15,6 +15,10 @@ import {
   isFirebaseClientConfigured,
 } from '../firebase';
 import type { IntegrationStatus } from '../types/community';
+import {
+  fetchJsonDeduplicated,
+  invalidateNetworkCache,
+} from '../utils/networkClient';
 
 const ALLOWED_IMAGE_TYPES = new Set([
   'image/jpeg',
@@ -200,8 +204,9 @@ const DEFAULT_INTEGRATIONS_STATUS: IntegrationStatus = {
 export async function fetchIntegrationsStatus(
   forceRefresh = false
 ): Promise<IntegrationStatus> {
-  if (
-    !forceRefresh &&
+  if (forceRefresh) {
+    invalidateNetworkCache('integrations-status');
+  } else if (
     cachedIntegrationsStatus &&
     Date.now() - cachedIntegrationsFetchedAt < 60_000
   ) {
@@ -209,13 +214,17 @@ export async function fetchIntegrationsStatus(
   }
 
   try {
-    const res = await fetch('/api/integrations/status', {
-      cache: 'no-store',
-    });
-    if (!res.ok) {
-      return DEFAULT_INTEGRATIONS_STATUS;
-    }
-    const json = (await res.json()) as IntegrationStatus;
+    const json = await fetchJsonDeduplicated<IntegrationStatus>(
+      '/api/integrations/status',
+      {
+        cache: 'no-store',
+        cacheTtlMs: forceRefresh ? 0 : 60_000,
+        dedupeKey: 'integrations-status',
+        timeoutMs: 8_000,
+        retries: 1,
+        retryDelayMs: 250,
+      }
+    );
     cachedIntegrationsStatus = json;
     cachedIntegrationsFetchedAt = Date.now();
     return json;

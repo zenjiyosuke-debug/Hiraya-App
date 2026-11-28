@@ -317,10 +317,30 @@ function ThreeLineMenuSheetContent({
     null
   );
 
-  // Custom Countdown Timer local form
+  // Custom Countdown Timer local form & localized tick when Timer tab is visible
   const [timerHoursInput, setTimerHoursInput] = useState<number>(0);
   const [timerMinutesInput, setTimerMinutesInput] = useState<number>(5);
   const [timerLabelInput, setTimerLabelInput] = useState<string>('');
+  const [timerMenuNowMs, setTimerMenuNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    if (!open || tab !== 'timer' || liveTimer?.status !== 'running' || !liveTimer.endsAtMs) {
+      return;
+    }
+    setTimerMenuNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setTimerMenuNowMs(Date.now());
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [open, tab, liveTimer?.id, liveTimer?.status, liveTimer?.endsAtMs]);
+  const menuTimerRemainingSec = liveTimer
+    ? liveTimer.status === 'finished'
+      ? 0
+      : liveTimer.status === 'paused'
+        ? Math.max(0, liveTimer.pausedRemainingSec ?? liveTimer.remainingSec)
+        : liveTimer.endsAtMs
+          ? Math.max(0, Math.ceil((liveTimer.endsAtMs - timerMenuNowMs) / 1000))
+          : Math.max(0, liveTimer.remainingSec)
+    : 0;
 
   // Room settings local form
   const [draftTitle, setDraftTitle] = useState(room.title);
@@ -1067,7 +1087,7 @@ function ThreeLineMenuSheetContent({
                         <span
                           className={`absolute top-0.5 right-3 w-2.5 h-2.5 rounded-full ring-2 ring-white z-10 ${
                             phoneMusic?.isPlaying || activeMusicId
-                              ? 'bg-emerald-500 animate-pulse'
+                              ? 'bg-emerald-500'
                               : 'bg-amber-400'
                           }`}
                         />
@@ -1094,7 +1114,7 @@ function ThreeLineMenuSheetContent({
                       className="relative flex flex-col items-center gap-1.5 cursor-pointer group"
                     >
                       {activeYouTubeVideo && (
-                        <span className="absolute top-0.5 right-3 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white animate-pulse z-10" />
+                        <span className="absolute top-0.5 right-3 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white z-10" />
                       )}
                       <span
                         className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
@@ -1193,7 +1213,7 @@ function ThreeLineMenuSheetContent({
                         <span
                           className={`absolute top-0.5 right-3 w-2.5 h-2.5 rounded-full ring-2 ring-white z-10 ${
                             liveTimer.status === 'running'
-                              ? 'bg-emerald-500 animate-pulse'
+                              ? 'bg-emerald-500'
                               : liveTimer.status === 'paused'
                                 ? 'bg-amber-400'
                                 : 'bg-rose-500'
@@ -1803,7 +1823,7 @@ function ThreeLineMenuSheetContent({
                   </div>
 
                   <p className="text-center text-3xl font-black text-[#1E103C] tabular-nums tracking-wider py-1">
-                    {formatTimerDigits(liveTimer.remainingSec)}
+                    {formatTimerDigits(menuTimerRemainingSec)}
                   </p>
 
                   <div className="grid grid-cols-2 gap-2">

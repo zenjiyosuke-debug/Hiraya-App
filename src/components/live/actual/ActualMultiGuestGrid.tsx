@@ -19,7 +19,10 @@ import {
   GlassHeartPlusIcon,
   getMultiGuestGridLayout,
 } from '../MultiGuestStagePreview';
-import { MicWaveAvatarRing } from '../MicWaveAvatarRing';
+import {
+  IsolatedMicWaveAvatarRing,
+} from '../MicWaveAvatarRing';
+import { useSeatSpeakingLevel } from '../../../utils/liveRoomVolatileStore';
 import type {
   MicDecorId,
   MultiGuestLayoutVariant,
@@ -86,7 +89,7 @@ interface ActualMultiGuestGridProps {
   isHost: boolean;
   isMutedAccount: boolean;
   isHostMicOn: boolean;
-  isHostSpeaking: boolean;
+  isHostSpeaking?: boolean;
   hostVideoTrack?: VideoTrack;
   isLocalCameraOn: boolean;
   localFacingMode: 'user' | 'environment';
@@ -98,7 +101,7 @@ interface ActualMultiGuestGridProps {
   voiceWaveId?: VoiceWaveId;
   mirrorLocalCamera?: boolean;
   videoTracksByUid: Record<string, VideoTrack>;
-  speakingLevels: Record<string, VoiceLevel>;
+  speakingLevels?: Record<string, VoiceLevel>;
   networkStatusByUid?: Record<string, 'stable' | 'weak' | 'connecting'>;
   beansByUid?: Record<string, number>;
   lockedSeatsSet: Set<number>;
@@ -126,7 +129,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   isHost,
   isMutedAccount,
   isHostMicOn,
-  isHostSpeaking,
+  isHostSpeaking = false,
   hostVideoTrack,
   isLocalCameraOn,
   localFacingMode,
@@ -137,7 +140,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   voiceWaveId = 'none',
   mirrorLocalCamera = true,
   videoTracksByUid,
-  speakingLevels,
+  speakingLevels = {},
   networkStatusByUid = {},
   beansByUid = {},
   lockedSeatsSet,
@@ -424,10 +427,10 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
       ) : (
         <div className="relative z-10 w-full h-full flex items-center justify-center p-1">
           <AvatarFrameOrnament frameId={hostFrameId} compact={isStripCompact}>
-            <MicWaveAvatarRing
+            <IsolatedMicWaveAvatarRing
+              uid={room.hostUid}
+              micOn={isHostMicOn}
               voiceWaveId={voiceWaveId}
-              speaking={isHostSpeaking}
-              level={isHostSpeaking ? 2 : 0}
               compact={isStripCompact || (isThreeSlot && !isZoomedSelf) || (denseTile && !isSixBoxHero)}
             >
               <img
@@ -444,7 +447,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                         : 'w-11 h-11 sm:w-13 sm:h-13'
                 } rounded-full object-cover ring-1 ring-white/35`}
               />
-            </MicWaveAvatarRing>
+            </IsolatedMicWaveAvatarRing>
           </AvatarFrameOrnament>
         </div>
       )}
@@ -608,10 +611,10 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
             </div>
           ) : (
             <AvatarFrameOrnament frameId={guestFrameId} compact={isStripCompact}>
-              <MicWaveAvatarRing
+              <IsolatedMicWaveAvatarRing
+                uid={seat.uid}
+                micOn={seat.isMicOn}
                 voiceWaveId={voiceWaveId}
-                speaking={isSpeaking}
-                level={voiceLevel}
                 compact={isStripCompact || (isThreeSlot && !isZoomedSelf) || denseTile}
               >
                 <img
@@ -628,7 +631,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
                           : 'w-12 h-12 sm:w-14 sm:h-14'
                   } ring-1 ring-white/35`}
                 />
-              </MicWaveAvatarRing>
+              </IsolatedMicWaveAvatarRing>
             </AvatarFrameOrnament>
           )}
 

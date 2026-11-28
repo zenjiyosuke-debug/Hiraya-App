@@ -38,10 +38,26 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
 
   useEffect(() => {
     if (isPaused || slideCount <= 1) return;
-    const timer = window.setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % slideCount);
-    }, 5200);
-    return () => window.clearInterval(timer);
+    let timer: number | null = null;
+    const startTimer = () => {
+      if (timer !== null) window.clearInterval(timer);
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        timer = null;
+        return;
+      }
+      timer = window.setInterval(() => {
+        setActiveSlide((prev) => (prev + 1) % slideCount);
+      }, 5200);
+    };
+    const onVisibility = () => {
+      startTimer();
+    };
+    startTimer();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      if (timer !== null) window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [isPaused, slideCount]);
 
   const safeIndex = activeSlide % Math.max(1, slideCount);

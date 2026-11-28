@@ -13,6 +13,42 @@ export interface YouTubeSearchVideoResult {
 }
 
 const YOUTUBE_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+const YT_CACHE_TTL_MS = 180_000;
+const YT_CACHE_MAX_ENTRIES = 100;
+
+interface YouTubeCacheEntry {
+  items: YouTubeSearchVideoResult[];
+  expiresAt: number;
+}
+
+const youtubeSearchCache = new Map<string, YouTubeCacheEntry>();
+const youtubeInFlight = new Map<string, Promise<{ items: YouTubeSearchVideoResult[] }>>();
+
+function getCachedYouTubeSearch(key: string): YouTubeSearchVideoResult[] | null {
+  const entry = youtubeSearchCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    youtubeSearchCache.delete(key);
+    return null;
+  }
+  // Refresh LRU recency
+  youtubeSearchCache.delete(key);
+  youtubeSearchCache.set(key, entry);
+  return entry.items;
+}
+
+function setCachedYouTubeSearch(key: string, items: YouTubeSearchVideoResult[]): void {
+  if (youtubeSearchCache.size >= YT_CACHE_MAX_ENTRIES) {
+    const oldest = youtubeSearchCache.keys().next().value;
+    if (oldest !== undefined) {
+      youtubeSearchCache.delete(oldest);
+    }
+  }
+  youtubeSearchCache.set(key, {
+    items,
+    expiresAt: Date.now() + YT_CACHE_TTL_MS,
+  });
+}
 
 function decodeHtmlEntities(input: string): string {
   return input
@@ -251,7 +287,19 @@ export async function searchYouTubeVideosForMember(
     throw new HttpError(400, 'Please enter a YouTube search query or link.');
   }
 
-  const directVideoId = extractYouTubeVideoId(queryText);
+  const cacheKey = queryText.toLowerCase();
+  const cached = getCachedYouTubeSearch(cacheKey);
+  if (cached) {
+    return { items: cached };
+  }
+
+  const existingInFlight = youtubeInFlight.get(cacheKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const runSearch = async (): Promise<{ items: YouTubeSearchVideoResult[] }> => {
+    const directVideoId = extractYouTubeVideoId(queryText);
 
   if (directVideoId) {
     if (apiKey) {
@@ -419,4 +467,19 @@ export async function searchYouTubeVideosForMember(
   }
 
   return { items: items.slice(0, 25) };
+  };
+
+  const promise = runSearch()
+    .then((result) => {
+      if (result.items.length > 0) {
+        setCachedYouTubeSearch(cacheKey, result.items);
+      }
+      return result;
+    })
+    .finally(() => {
+      youtubeInFlight.delete(cacheKey);
+    });
+
+  youtubeInFlight.set(cacheKey, promise);
+  return promise;
 }

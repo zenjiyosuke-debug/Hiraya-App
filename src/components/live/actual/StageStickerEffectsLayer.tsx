@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { AnimatedStickerArt } from './AnimatedStickerArt';
 import type { StageFlyingSticker } from './liveOverlaysTypes';
+import { performanceManager, usePerformanceTier } from '../../../utils/performanceManager';
 
 interface StageStickerEffectsLayerProps {
   stickers: StageFlyingSticker[];
@@ -162,22 +163,26 @@ const FlyingStickerNode = memo(function FlyingStickerNode({
           <>
             <span className="hiraya-sticker-aura pointer-events-none absolute left-1/2 top-1/2 w-[88px] h-[88px] rounded-full bg-[radial-gradient(circle,rgba(236,72,153,0.48)_0%,rgba(124,58,237,0.22)_55%,transparent_72%)]" />
             <span className="hiraya-sticker-ring pointer-events-none absolute left-1/2 top-1/2 w-16 h-16 rounded-full border-[1.5px] border-[#F4D06F]/80 shadow-[0_0_16px_rgba(168,85,247,0.55)]" />
-            <span
-              style={{ '--sp-x': '-28px', '--sp-y': '-24px' } as CSSProperties}
-              className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2.5 h-2.5 rounded-full bg-[#FDE047]"
-            />
-            <span
-              style={{ '--sp-x': '28px', '--sp-y': '-22px' } as CSSProperties}
-              className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-[#F472B6]"
-            />
-            <span
-              style={{ '--sp-x': '-24px', '--sp-y': '24px' } as CSSProperties}
-              className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-[#38BDF8]"
-            />
-            <span
-              style={{ '--sp-x': '26px', '--sp-y': '24px' } as CSSProperties}
-              className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2.5 h-2.5 rounded-full bg-[#C084FC]"
-            />
+            {performanceManager.getEffectsBudget().enableSparkParticles && (
+              <>
+                <span
+                  style={{ '--sp-x': '-28px', '--sp-y': '-24px' } as CSSProperties}
+                  className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2.5 h-2.5 rounded-full bg-[#FDE047]"
+                />
+                <span
+                  style={{ '--sp-x': '28px', '--sp-y': '-22px' } as CSSProperties}
+                  className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-[#F472B6]"
+                />
+                <span
+                  style={{ '--sp-x': '-24px', '--sp-y': '24px' } as CSSProperties}
+                  className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-[#38BDF8]"
+                />
+                <span
+                  style={{ '--sp-x': '26px', '--sp-y': '24px' } as CSSProperties}
+                  className="hiraya-sticker-spark-burst pointer-events-none absolute left-1/2 top-1/2 w-2.5 h-2.5 rounded-full bg-[#C084FC]"
+                />
+              </>
+            )}
           </>
         )}
 
@@ -214,14 +219,18 @@ export const StageStickerEffectsLayer = memo(function StageStickerEffectsLayer({
   stickers,
   stageShellRef,
 }: StageStickerEffectsLayerProps) {
+  usePerformanceTier();
   if (stickers.length === 0) return null;
+  const maxStickers = performanceManager.getEffectsBudget().maxFlyingStickers;
+  const visibleStickers =
+    stickers.length > maxStickers ? stickers.slice(-maxStickers) : stickers;
 
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 z-[45] overflow-hidden"
     >
-      {stickers.map((item) => (
+      {visibleStickers.map((item) => (
         <FlyingStickerNode
           key={item.id}
           item={item}

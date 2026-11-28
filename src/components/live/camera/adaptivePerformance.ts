@@ -1,3 +1,5 @@
+import { performanceManager } from '../../../utils/performanceManager';
+
 export type PerformanceTier = 'high' | 'balanced' | 'eco';
 
 export interface AdaptiveBudget {
@@ -33,14 +35,10 @@ const BUDGETS: Record<PerformanceTier, AdaptiveBudget> = {
 };
 
 function detectInitialTier(): PerformanceTier {
-  if (typeof navigator === 'undefined') return 'high';
-  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  const cores = navigator.hardwareConcurrency || 4;
-  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-  if ((typeof mem === 'number' && mem <= 3) || cores <= 4) {
-    return isMobile ? 'balanced' : 'high';
-  }
-  return isMobile ? 'balanced' : 'high';
+  const globalTier = performanceManager.getTier();
+  if (globalTier === 'low') return 'eco';
+  if (globalTier === 'balanced') return 'balanced';
+  return 'high';
 }
 
 export class AdaptivePerformanceController {
@@ -55,6 +53,9 @@ export class AdaptivePerformanceController {
   }
 
   getBudget(): AdaptiveBudget {
+    if (performanceManager.getTier() === 'low' && this.tier !== 'eco') {
+      return BUDGETS.eco;
+    }
     return BUDGETS[this.tier];
   }
 
@@ -83,6 +84,7 @@ export class AdaptivePerformanceController {
         this.tier = 'eco';
         this.lastSwitchMs = nowMs;
       }
+      performanceManager.reportFrameFpsSample(1000 / Math.max(16, this.emaFrameMs));
     } else if (this.emaFrameMs < 13 && this.emaAiMs < 14) {
       if (this.tier === 'eco') {
         this.tier = 'balanced';

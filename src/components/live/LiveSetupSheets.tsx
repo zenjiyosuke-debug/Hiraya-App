@@ -395,7 +395,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
   if (activeSheet === 'tutorial') {
     return (
       <div
-        className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-5"
+        className="fixed inset-0 z-[70] bg-black/72 flex items-center justify-center p-5"
         onClick={() => onDismissGameTutorial(false)}
       >
         <div
@@ -434,7 +434,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
   if (activeSheet === 'announcement') {
     return (
       <div
-        className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-4"
+        className="fixed inset-0 z-[70] bg-black/72 flex items-center justify-center p-4"
         onClick={() => onCloseSheet()}
       >
         <div
@@ -495,7 +495,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
   if (activeSheet === 'connector') {
     return (
       <div
-        className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-4"
+        className="fixed inset-0 z-[70] bg-black/72 flex items-center justify-center p-4"
         onClick={() => onCloseSheet()}
       >
         <div
@@ -677,9 +677,9 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                         className="group text-left flex flex-col gap-1.5 cursor-pointer [contain:layout_style]"
                       >
                         <div
-                          className={`relative h-28 w-full rounded-xl overflow-hidden border-2 transition-colors bg-[#12062C] [contain:layout_paint] ${
+                          className={`relative h-28 w-full rounded-xl overflow-hidden border-2 bg-[#12062C] [contain:layout_paint] ${
                             selected
-                              ? 'border-[#06B6D4] shadow-[0_0_0_2px_rgba(6,182,212,0.22)]'
+                              ? 'border-[#06B6D4]'
                               : 'border-slate-200 group-hover:border-slate-300'
                           }`}
                         >
@@ -724,9 +724,9 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                             <div className="h-full bg-white/[0.04] flex items-center justify-center p-1">
                               <MicWaveAvatarRing
                                 voiceWaveId={theme.voiceWaveId}
-                                preview
+                                preview={false}
                                 compact
-                                lightweightPreview={!selected}
+                                staticPreview
                               >
                                 <img
                                   src={hostAvatar}
@@ -1158,10 +1158,10 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                               <MicWaveAvatarRing
                                 voiceWaveId={wave.id}
                                 speaking={selected}
-                                preview
-                                level={selected ? 2 : 1}
+                                preview={selected}
+                                level={selected ? 2 : 0}
                                 compact
-                                lightweightPreview={!selected}
+                                staticPreview={!selected}
                               >
                                 <img
                                   src={hostAvatar}

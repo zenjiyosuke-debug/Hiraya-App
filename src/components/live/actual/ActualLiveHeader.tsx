@@ -13,6 +13,12 @@ import {
 } from 'lucide-react';
 import type { LiveRoom } from '../../../types/community';
 import { LiveNetworkIndicator } from './LiveNetworkIndicator';
+import {
+  liveRoomVolatileStore,
+  useIsUserSpeaking,
+  useLiveHeartTapCount,
+} from '../../../utils/liveRoomVolatileStore';
+import { useSyncExternalStore } from 'react';
 
 export interface ViewerAvatarStackItem {
   uid: string;
@@ -24,7 +30,8 @@ interface ActualLiveHeaderProps {
   room: LiveRoom;
   isHost: boolean;
   isModerator?: boolean;
-  isHostSpeaking: boolean;
+  isHostSpeaking?: boolean;
+  isHostMicOn?: boolean;
   isHostVerified: boolean;
   isFollowingHost: boolean;
   followingBusy: boolean;
@@ -96,10 +103,65 @@ const LiveSessionClock = memo(function LiveSessionClock({
   return <span>{isConnecting ? 'Syncing' : formatDuration(elapsedSec)}</span>;
 });
 
+const IsolatedHostHeaderAvatar = memo(function IsolatedHostHeaderAvatar({
+  hostUid,
+  hostName,
+  hostAvatar,
+  isHostMicOn = false,
+  fallbackSpeaking = false,
+  isHostVerified,
+}: {
+  hostUid: string;
+  hostName: string;
+  hostAvatar?: string;
+  isHostMicOn?: boolean;
+  fallbackSpeaking?: boolean;
+  isHostVerified: boolean;
+}) {
+  const volatileSpeaking = useIsUserSpeaking(hostUid);
+  const speaking = fallbackSpeaking || (isHostMicOn && volatileSpeaking);
+
+  return (
+    <div className="relative shrink-0">
+      <img
+        src={hostAvatar || '/hiraya-emblem.svg'}
+        alt={hostName}
+        data-avatar-uid={hostUid}
+        className={`w-7.5 h-7.5 rounded-xl object-cover border transition-colors ${
+          speaking ? 'border-[#34D399]' : 'border-white/30'
+        }`}
+      />
+      {isHostVerified && (
+        <BadgeCheck
+          size={11}
+          aria-label="Verified Host"
+          className="absolute -bottom-0.5 -right-0.5 text-[#34D399] fill-[#09241B]"
+        />
+      )}
+    </div>
+  );
+});
+
+const IsolatedHeaderHeartCount = memo(function IsolatedHeaderHeartCount({
+  baseRoomHeartCount = 0,
+}: {
+  baseRoomHeartCount?: number;
+}) {
+  const tapCount = useLiveHeartTapCount();
+  const unflushed = useSyncExternalStore(
+    liveRoomVolatileStore.subscribeHearts,
+    liveRoomVolatileStore.getUnflushedHearts,
+    () => 0
+  );
+  const displayed = Math.max(baseRoomHeartCount + unflushed, tapCount);
+  return <span>{formatCompactCount(displayed)}</span>;
+});
+
 export const ActualLiveHeader = memo(function ActualLiveHeader({
   room,
   isHost,
-  isHostSpeaking,
+  isHostSpeaking = false,
+  isHostMicOn = false,
   isHostVerified,
   isFollowingHost,
   followingBusy,
@@ -135,23 +197,14 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
             className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
             title={`${room.hostName} profile`}
           >
-            <div className="relative shrink-0">
-              <img
-                src={room.hostAvatar || '/hiraya-emblem.svg'}
-                alt={room.hostName}
-                data-avatar-uid={room.hostUid}
-                className={`w-7.5 h-7.5 rounded-xl object-cover border transition-colors ${
-                  isHostSpeaking ? 'border-[#34D399]' : 'border-white/30'
-                }`}
-              />
-              {isHostVerified && (
-                <BadgeCheck
-                  size={11}
-                  aria-label="Verified Host"
-                  className="absolute -bottom-0.5 -right-0.5 text-[#34D399] fill-[#09241B]"
-                />
-              )}
-            </div>
+            <IsolatedHostHeaderAvatar
+              hostUid={room.hostUid}
+              hostName={room.hostName}
+              hostAvatar={room.hostAvatar}
+              isHostMicOn={isHostMicOn}
+              fallbackSpeaking={isHostSpeaking}
+              isHostVerified={isHostVerified}
+            />
 
             <div className="min-w-0 flex-1">
               <p className="text-[11.5px] font-bold text-white truncate leading-tight">
@@ -160,13 +213,13 @@ export const ActualLiveHeader = memo(function ActualLiveHeader({
               <div className="flex items-center gap-1.5 text-[9.5px] text-white/75 tabular-nums leading-none mt-0.5">
                 <span className="inline-flex items-center gap-0.5">
                   <Heart size={8.5} className="fill-white/80 text-white/80" />
-                  <span>{formatCompactCount(heartCount)}</span>
+                  <IsolatedHeaderHeartCount baseRoomHeartCount={heartCount} />
                 </span>
                 <span className="text-white/40">·</span>
                 <span className="inline-flex items-center gap-1">
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      isConnecting ? 'bg-[#FACC15] animate-pulse' : 'bg-[#34D399]'
+                      isConnecting ? 'bg-[#FACC15]' : 'bg-[#34D399]'
                     }`}
                   />
                   <LiveSessionClock

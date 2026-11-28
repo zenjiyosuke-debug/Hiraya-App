@@ -1,4 +1,6 @@
 import {
+  memo,
+  useCallback,
   useState,
   useRef,
   useEffect,
@@ -38,6 +40,7 @@ import {
 } from '../services/storageService';
 import { TnoVideoPlayer } from './TnoVideoPlayer';
 import type { LightboxImage } from '../utils/lightbox';
+import { useKeyboardInsetPx } from '../utils/viewportStabilizer';
 
 const QUICK_EMOJIS = [
   '👑',
@@ -67,7 +70,505 @@ interface GroupChatSectionProps {
   embedded?: boolean;
 }
 
-export function GroupChatSection({
+const GroupMessageRow = memo(function GroupMessageRow({
+  msg,
+  isFirstInGroup,
+  isLastInGroup,
+  isFirstMessage,
+  isMine,
+  canDelete,
+  isSenderOnline,
+  onSelectMemberByUid,
+  onEnlargeImage,
+  onReply,
+  onDelete,
+  onReport,
+}: {
+  msg: GroupMessage;
+  isFirstInGroup: boolean;
+  isLastInGroup: boolean;
+  isFirstMessage: boolean;
+  isMine: boolean;
+  canDelete: boolean;
+  isSenderOnline: boolean;
+  onSelectMemberByUid: (uid: string) => void;
+  onEnlargeImage: (img: LightboxImage) => void;
+  onReply: (msg: GroupMessage) => void;
+  onDelete: (msg: GroupMessage) => void;
+  onReport: (msg: GroupMessage) => void;
+}) {
+  const bubbleRadiusClass = isMine
+    ? `${isFirstInGroup ? 'rounded-tr-2xl' : 'rounded-tr-md'} ${
+        isLastInGroup ? 'rounded-br-2xl' : 'rounded-br-md'
+      } rounded-l-2xl`
+    : `${isFirstInGroup ? 'rounded-tl-2xl' : 'rounded-tl-md'} ${
+        isLastInGroup ? 'rounded-bl-2xl' : 'rounded-bl-md'
+      } rounded-r-2xl`;
+
+  return (
+    <div
+      className={`hiraya-cv-auto ${isFirstInGroup && !isFirstMessage ? 'mt-3' : 'mt-0.5'} flex items-end gap-2 ${
+        isMine ? 'justify-end' : 'justify-start'
+      }`}
+    >
+      {!isMine &&
+        (isLastInGroup ? (
+          <button
+            type="button"
+            onClick={() => onSelectMemberByUid(msg.senderUid)}
+            className="relative shrink-0 cursor-pointer mb-0.5"
+            title={`View ${msg.senderDisplayName}'s profile`}
+          >
+            <img
+              src={msg.senderAvatar || '/hiraya-emblem.svg'}
+              alt={msg.senderDisplayName}
+              loading="lazy"
+              decoding="async"
+              className="w-7 h-7 rounded-full object-cover border border-[#F4D06F]/40"
+            />
+            {isSenderOnline && (
+              <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#34D399] border border-[#0B041B]" />
+            )}
+          </button>
+        ) : (
+          <div className="w-7 shrink-0" aria-hidden="true" />
+        ))}
+
+      <div
+        className={`max-w-[78%] sm:max-w-[66%] flex flex-col ${
+          isMine ? 'items-end' : 'items-start'
+        }`}
+      >
+        {!isMine && isFirstInGroup && (
+          <button
+            type="button"
+            onClick={() => onSelectMemberByUid(msg.senderUid)}
+            className="ml-2 mb-0.5 text-[10px] font-semibold text-[#F4D06F] hover:text-[#FFF7D6] cursor-pointer"
+          >
+            {msg.senderDisplayName} ·{' '}
+            <span className="text-[#9E8EC4] font-normal">
+              {msg.senderRole}
+            </span>
+          </button>
+        )}
+
+        <div
+          className={`group/msg relative px-3 py-1.5 ${bubbleRadiusClass} ${
+            isMine
+              ? 'bg-gradient-to-br from-[#8B5CF6] to-[#5B21B6] text-white'
+              : 'bg-[#180A34] border border-[#3B1768] text-[#F8F5FF]'
+          }`}
+        >
+          {msg.replyToId && !msg.isDeleted && (
+            <div
+              className={`mb-1 px-2 py-1 rounded-lg text-[10px] ${
+                isMine
+                  ? 'bg-black/25 text-white/90'
+                  : 'bg-[#0D0407] text-[#CBBBA8]'
+              }`}
+            >
+              <p className="font-semibold text-[#FCD34D]">
+                {msg.replyToSender}
+              </p>
+              <p className="truncate">{msg.replyToText}</p>
+            </div>
+          )}
+
+          {msg.isDeleted ? (
+            <p className="text-xs italic opacity-70">Message unsent</p>
+          ) : (
+            <>
+              {msg.text && (
+                <p className="text-[13px] whitespace-pre-wrap break-words leading-snug">
+                  {msg.text}
+                </p>
+              )}
+              {msg.imageUrl && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onEnlargeImage({
+                      src: msg.imageUrl,
+                      title: msg.senderDisplayName,
+                      subtitle: `@${msg.senderUsername} · Group Chat`,
+                    })
+                  }
+                  className="mt-1 block rounded-xl overflow-hidden cursor-zoom-in"
+                >
+                  <img
+                    src={msg.imageUrl}
+                    alt="Chat attachment"
+                    className="max-h-52 w-auto object-cover"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </button>
+              )}
+              {msg.videoUrl && (
+                <TnoVideoPlayer
+                  src={msg.videoUrl}
+                  className="mt-1 max-h-60 max-w-full rounded-xl bg-black"
+                />
+              )}
+            </>
+          )}
+        </div>
+
+        {(isLastInGroup || !msg.isDeleted) && (
+          <div
+            className={`flex items-center gap-2 px-1 mt-0.5 text-[9px] text-[#8E7A73] ${
+              isLastInGroup
+                ? 'opacity-90'
+                : 'opacity-0 hover:opacity-100 focus-within:opacity-100'
+            } transition-opacity`}
+          >
+            {isLastInGroup && msg.createdAt && (
+              <span>
+                {msg.createdAt.toDate().toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+            )}
+            {!msg.isDeleted && (
+              <button
+                type="button"
+                onClick={() => onReply(msg)}
+                className="inline-flex items-center gap-0.5 hover:text-[#FCD34D] cursor-pointer"
+              >
+                <CornerUpLeft size={9} />
+                <span>Reply</span>
+              </button>
+            )}
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() => onDelete(msg)}
+                className="inline-flex items-center gap-0.5 hover:text-[#F87171] cursor-pointer"
+              >
+                <Trash2 size={9} />
+              </button>
+            )}
+            {!isMine && !msg.isDeleted && (
+              <button
+                type="button"
+                onClick={() => onReport(msg)}
+                className="inline-flex items-center gap-0.5 hover:text-[#F87171] cursor-pointer"
+                aria-label="Report"
+              >
+                <ShieldAlert size={9} />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
+const GroupChatComposer = memo(function GroupChatComposer({
+  myAccount,
+  isAdmin,
+  replyTo,
+  onClearReply,
+  onAfterSend,
+  externalError,
+  externalNotice,
+  onClearFeedback,
+}: {
+  myAccount: UserAccount;
+  isAdmin: boolean;
+  replyTo: GroupMessage | null;
+  onClearReply: () => void;
+  onAfterSend: () => void;
+  externalError: string | null;
+  externalNotice: string | null;
+  onClearFeedback: () => void;
+}) {
+  const [text, setText] = useState('');
+  const [showEmoji, setShowEmoji] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string>('');
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoPreview, setVideoPreview] = useState<string>('');
+  const [videoProgress, setVideoProgress] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
+
+  useEffect(() => {
+    return () => {
+      if (videoPreview) URL.revokeObjectURL(videoPreview);
+    };
+  }, [videoPreview]);
+
+  const clearImage = () => {
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    setImageFile(null);
+    setImagePreview('');
+    if (fileRef.current) fileRef.current.value = '';
+  };
+
+  const clearVideo = () => {
+    if (videoPreview) URL.revokeObjectURL(videoPreview);
+    setVideoFile(null);
+    setVideoPreview('');
+    setVideoProgress(null);
+    if (videoRef.current) videoRef.current.value = '';
+  };
+
+  const handleImagePick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    clearVideo();
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+    setLocalError(null);
+  };
+
+  const handleVideoPick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validationError = validateVideoFile(file);
+    if (validationError) {
+      setLocalError(validationError);
+      if (videoRef.current) videoRef.current.value = '';
+      return;
+    }
+    clearImage();
+    if (videoPreview) URL.revokeObjectURL(videoPreview);
+    setVideoFile(file);
+    setVideoPreview(URL.createObjectURL(file));
+    setLocalError(null);
+  };
+
+  const handleSend = async (e: FormEvent) => {
+    e.preventDefault();
+    if (myAccount.isMuted && !isAdmin) {
+      setLocalError('You are currently muted in group chat by an administrator.');
+      return;
+    }
+    if (!text.trim() && !imageFile && !videoFile) return;
+
+    setSending(true);
+    setLocalError(null);
+    onClearFeedback();
+    try {
+      let imageUrl = '';
+      let videoUrl = '';
+      if (imageFile) {
+        imageUrl = await uploadChatImage(myAccount.uid, imageFile);
+      } else if (videoFile) {
+        setVideoProgress(5);
+        videoUrl = await uploadChatVideo(myAccount.uid, videoFile, (pct) =>
+          setVideoProgress(pct)
+        );
+      }
+      await sendGroupMessage({
+        sender: myAccount,
+        text,
+        imageUrl,
+        videoUrl,
+        replyTo,
+      });
+      setText('');
+      onClearReply();
+      clearImage();
+      clearVideo();
+      setShowEmoji(false);
+      onAfterSend();
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : 'Unable to send message.'
+      );
+    } finally {
+      setSending(false);
+      setVideoProgress(null);
+    }
+  };
+
+  const activeError = localError || externalError;
+
+  return (
+    <div className="border-t border-[#2D1354] bg-[#0F0522] px-3 py-2 space-y-1.5 shrink-0">
+      {activeError && (
+        <p className="text-[11px] text-[#FCA5A5] px-1">{activeError}</p>
+      )}
+      {externalNotice && (
+        <p className="text-[11px] text-[#A7F3D0] px-1">{externalNotice}</p>
+      )}
+
+      {replyTo && (
+        <div className="flex items-center justify-between gap-2 px-3 py-1 rounded-xl bg-[#180A34] border border-[#F4D06F]/30 text-[11px]">
+          <div className="min-w-0 truncate">
+            <span className="font-semibold text-[#F4D06F]">
+              Replying to {replyTo.senderDisplayName}:{' '}
+            </span>
+            <span className="text-[#DDD3F3]">
+              {replyTo.text || (replyTo.videoUrl ? '[Video]' : '[Photo]')}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClearReply}
+            className="text-[#B8A7D9] hover:text-[#F4D06F] cursor-pointer"
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
+
+      {imagePreview && (
+        <div className="relative inline-block">
+          <img
+            src={imagePreview}
+            alt="Attachment preview"
+            className="h-16 w-auto rounded-xl border border-[#F4D06F]/45 object-cover"
+          />
+          <button
+            type="button"
+            onClick={clearImage}
+            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center cursor-pointer"
+          >
+            <X size={10} />
+          </button>
+        </div>
+      )}
+
+      {videoPreview && (
+        <div className="relative inline-block">
+          <video
+            src={videoPreview}
+            muted
+            playsInline
+            controls
+            className="h-20 rounded-xl border border-[#F4D06F]/45 bg-black"
+          />
+          <button
+            type="button"
+            onClick={clearVideo}
+            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center cursor-pointer"
+          >
+            <X size={10} />
+          </button>
+        </div>
+      )}
+
+      {videoProgress !== null && (
+        <div className="space-y-1 px-1">
+          <p className="text-[11px] text-[#F4D06F] tabular-nums">
+            Uploading video
+            {videoFile ? ` (${formatVideoBytes(videoFile.size)})` : ''}...{' '}
+            {videoProgress}%
+          </p>
+          <div className="w-full h-1.5 rounded-full bg-[#1C0B3B] overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-[#7C3AED] to-[#F4D06F] transition-[width] duration-150"
+              style={{ width: `${videoProgress}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {showEmoji && (
+        <div className="flex flex-wrap gap-1 p-1.5 rounded-xl bg-[#16082E] border border-[#F4D06F]/30">
+          {QUICK_EMOJIS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => setText((prev) => `${prev}${emoji}`)}
+              className="w-7 h-7 rounded-lg hover:bg-[#27104D] text-sm flex items-center justify-center cursor-pointer"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {myAccount.isMuted && !isAdmin ? (
+        <div className="rounded-xl bg-[#2A0A1E] border border-[#EF4444]/40 p-2 text-center text-xs text-[#FCA5A5]">
+          Your chat messaging is currently muted by a HIRAYA administrator.
+        </div>
+      ) : (
+        <form onSubmit={handleSend} className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            aria-label="Attach photo"
+            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <ImagePlus size={17} />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            onChange={handleImagePick}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => videoRef.current?.click()}
+            aria-label="Attach video"
+            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#C084FC] hover:text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <Video size={17} />
+          </button>
+          <input
+            ref={videoRef}
+            type="file"
+            accept="video/*"
+            onChange={handleVideoPick}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => setShowEmoji((v) => !v)}
+            aria-label="Toggle emoji picker"
+            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <Smile size={17} />
+          </button>
+
+          <input
+            type="text"
+            maxLength={2000}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Aa"
+            className="flex-1 min-w-0 px-3.5 py-1.5 text-xs sm:text-[13px] rounded-full bg-[#180A34] border border-[#3B1768] text-[#F8F5FF] placeholder-[#9483BD] focus:outline-none focus:border-[#F4D06F]"
+          />
+
+          <button
+            type="submit"
+            disabled={sending || (!text.trim() && !imageFile && !videoFile)}
+            aria-label="Send message"
+            className="tno-nav-active w-8 h-8 rounded-full text-white inline-flex items-center justify-center disabled:opacity-45 shrink-0 cursor-pointer"
+          >
+            {sending ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Send size={14} />
+            )}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+});
+
+export const GroupChatSection = memo(function GroupChatSection({
   myAccount,
   isAdmin,
   messages,
@@ -79,22 +580,13 @@ export function GroupChatSection({
   onSelectMemberByUid,
   embedded = false,
 }: GroupChatSectionProps) {
-  const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<GroupMessage | null>(null);
-  const [showEmoji, setShowEmoji] = useState(false);
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string>('');
-  const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [videoPreview, setVideoPreview] = useState<string>('');
-  const [videoProgress, setVideoProgress] = useState<number | null>(null);
-  const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const kbInsetPx = useKeyboardInsetPx();
 
   const listRef = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const videoRef = useRef<HTMLInputElement>(null);
   const initialScrolledRef = useRef(false);
 
   const onlineMembers = useMemo(
@@ -126,120 +618,31 @@ export function GroupChatSection({
     }
   }, [messages.length]);
 
-  useEffect(() => {
-    return () => {
-      if (imagePreview) URL.revokeObjectURL(imagePreview);
-    };
-  }, [imagePreview]);
-
-  useEffect(() => {
-    return () => {
-      if (videoPreview) URL.revokeObjectURL(videoPreview);
-    };
-  }, [videoPreview]);
-
-  const handleScroll = () => {
+  const handleScroll = useCallback(() => {
     const el = listRef.current;
     if (!el) return;
     const distanceFromBottom =
       el.scrollHeight - el.scrollTop - el.clientHeight;
     setShowScrollBottom(distanceFromBottom > 180);
-  };
+  }, []);
 
-  const scrollToLatest = () => {
+  const scrollToLatest = useCallback(() => {
     const el = listRef.current;
     if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  };
+    el.scrollTo({ top: el.scrollHeight, behavior: 'auto' });
+  }, []);
 
-  const clearImage = () => {
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImageFile(null);
-    setImagePreview('');
-    if (fileRef.current) fileRef.current.value = '';
-  };
+  const handleAfterSend = useCallback(() => {
+    requestAnimationFrame(scrollToLatest);
+  }, [scrollToLatest]);
 
-  const clearVideo = () => {
-    if (videoPreview) URL.revokeObjectURL(videoPreview);
-    setVideoFile(null);
-    setVideoPreview('');
-    setVideoProgress(null);
-    if (videoRef.current) videoRef.current.value = '';
-  };
-
-  const handleImagePick = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    clearVideo();
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
-    setErrorMsg(null);
-  };
-
-  const handleVideoPick = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const validationError = validateVideoFile(file);
-    if (validationError) {
-      setErrorMsg(validationError);
-      if (videoRef.current) videoRef.current.value = '';
-      return;
-    }
-    clearImage();
-    if (videoPreview) URL.revokeObjectURL(videoPreview);
-    setVideoFile(file);
-    setVideoPreview(URL.createObjectURL(file));
-    setErrorMsg(null);
-  };
-
-  const handleSend = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!myAccount || !isApproved) return;
-    if (myAccount.isMuted && !isAdmin) {
-      setErrorMsg('You are currently muted in group chat by an administrator.');
-      return;
-    }
-    if (!text.trim() && !imageFile && !videoFile) return;
-
-    setSending(true);
+  const handleClearReply = useCallback(() => setReplyTo(null), []);
+  const handleClearFeedback = useCallback(() => {
     setErrorMsg(null);
     setNoticeMsg(null);
-    try {
-      let imageUrl = '';
-      let videoUrl = '';
-      if (imageFile) {
-        imageUrl = await uploadChatImage(myAccount.uid, imageFile);
-      } else if (videoFile) {
-        setVideoProgress(5);
-        videoUrl = await uploadChatVideo(myAccount.uid, videoFile, (pct) =>
-          setVideoProgress(pct)
-        );
-      }
-      await sendGroupMessage({
-        sender: myAccount,
-        text,
-        imageUrl,
-        videoUrl,
-        replyTo,
-      });
-      setText('');
-      setReplyTo(null);
-      clearImage();
-      clearVideo();
-      setShowEmoji(false);
-      requestAnimationFrame(scrollToLatest);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Unable to send message.'
-      );
-    } finally {
-      setSending(false);
-      setVideoProgress(null);
-    }
-  };
+  }, []);
 
-  const handleDeleteMessage = async (msg: GroupMessage) => {
+  const handleDeleteMessage = useCallback(async (msg: GroupMessage) => {
     try {
       await softDeleteGroupMessage(msg.id);
     } catch (err) {
@@ -247,27 +650,30 @@ export function GroupChatSection({
         err instanceof Error ? err.message : 'Failed to remove message.'
       );
     }
-  };
+  }, []);
 
-  const handleReportMessage = async (msg: GroupMessage) => {
-    if (!myAccount) return;
-    try {
-      await submitModerationReport({
-        reporter: myAccount,
-        targetUid: msg.senderUid,
-        targetLabel: `@${msg.senderUsername}: ${msg.text.slice(0, 60)}`,
-        targetType: 'group_message',
-        targetId: msg.id,
-        reason: 'Reported from HIRAYA Community Group Chat',
-      });
-      setErrorMsg(null);
-      setNoticeMsg('Message flagged for HIRAYA Admin review.');
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Unable to submit report.'
-      );
-    }
-  };
+  const handleReportMessage = useCallback(
+    async (msg: GroupMessage) => {
+      if (!myAccount) return;
+      try {
+        await submitModerationReport({
+          reporter: myAccount,
+          targetUid: msg.senderUid,
+          targetLabel: `@${msg.senderUsername}: ${msg.text.slice(0, 60)}`,
+          targetType: 'group_message',
+          targetId: msg.id,
+          reason: 'Reported from HIRAYA Community Group Chat',
+        });
+        setErrorMsg(null);
+        setNoticeMsg('Message flagged for HIRAYA Admin review.');
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : 'Unable to submit report.'
+        );
+      }
+    },
+    [myAccount]
+  );
 
   if (!myAccount || !isApproved) {
     return (
@@ -313,8 +719,19 @@ export function GroupChatSection({
         }
       >
         <div
-          className={`rounded-2xl bg-[#0B041B] border border-[#3B1768] shadow-[0_18px_45px_rgba(0,0,0,0.85)] flex flex-col min-h-[380px] overflow-hidden ${
-            embedded
+          style={
+            kbInsetPx > 0
+              ? {
+                  height: `calc(var(--hiraya-stable-h, 100dvh) - ${
+                    embedded ? '9.2rem' : '6.2rem'
+                  } - ${kbInsetPx}px)`,
+                }
+              : undefined
+          }
+          className={`rounded-2xl bg-[#0B041B] border border-[#3B1768] shadow-[0_18px_45px_rgba(0,0,0,0.85)] flex flex-col min-h-[300px] overflow-hidden ${
+            kbInsetPx > 0
+              ? ''
+              : embedded
               ? 'h-[calc(100dvh-14.2rem)] sm:h-[calc(100dvh-14.8rem)]'
               : 'h-[calc(100dvh-11.2rem)] sm:h-[calc(100dvh-11.8rem)]'
           }`}
@@ -382,7 +799,7 @@ export function GroupChatSection({
           <div
             ref={listRef}
             onScroll={handleScroll}
-            className="flex-1 overflow-y-auto px-3 sm:px-4 py-3"
+            className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 py-3"
           >
             {messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center space-y-2 text-[#B8A7D9]">
@@ -401,173 +818,22 @@ export function GroupChatSection({
                 const canDelete = !msg.isDeleted && (isMine || isAdmin);
                 const isSenderOnline = onlineUids.has(msg.senderUid);
 
-                const bubbleRadiusClass = isMine
-                  ? `${isFirstInGroup ? 'rounded-tr-2xl' : 'rounded-tr-md'} ${
-                      isLastInGroup ? 'rounded-br-2xl' : 'rounded-br-md'
-                    } rounded-l-2xl`
-                  : `${isFirstInGroup ? 'rounded-tl-2xl' : 'rounded-tl-md'} ${
-                      isLastInGroup ? 'rounded-bl-2xl' : 'rounded-bl-md'
-                    } rounded-r-2xl`;
-
                 return (
-                  <div
+                  <GroupMessageRow
                     key={msg.id}
-                    className={`${isFirstInGroup && idx > 0 ? 'mt-3' : 'mt-0.5'} flex items-end gap-2 ${
-                      isMine ? 'justify-end' : 'justify-start'
-                    }`}
-                  >
-                    {/* Incoming Avatar Only on Last Message of Sender Run */}
-                    {!isMine &&
-                      (isLastInGroup ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelectMemberByUid(msg.senderUid)}
-                          className="relative shrink-0 cursor-pointer mb-0.5"
-                          title={`View ${msg.senderDisplayName}'s profile`}
-                        >
-                          <img
-                            src={msg.senderAvatar || '/hiraya-emblem.svg'}
-                            alt={msg.senderDisplayName}
-                            className="w-7 h-7 rounded-full object-cover border border-[#F4D06F]/40"
-                          />
-                          {isSenderOnline && (
-                            <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#34D399] border border-[#0B041B]" />
-                          )}
-                        </button>
-                      ) : (
-                        <div className="w-7 shrink-0" aria-hidden="true" />
-                      ))}
-
-                    <div
-                      className={`max-w-[78%] sm:max-w-[66%] flex flex-col ${
-                        isMine ? 'items-end' : 'items-start'
-                      }`}
-                    >
-                      {/* Sender Name Only on First Incoming Message of Run */}
-                      {!isMine && isFirstInGroup && (
-                        <button
-                          type="button"
-                          onClick={() => onSelectMemberByUid(msg.senderUid)}
-                          className="ml-2 mb-0.5 text-[10px] font-semibold text-[#F4D06F] hover:text-[#FFF7D6] cursor-pointer"
-                        >
-                          {msg.senderDisplayName} ·{' '}
-                          <span className="text-[#9E8EC4] font-normal">
-                            {msg.senderRole}
-                          </span>
-                        </button>
-                      )}
-
-                      <div
-                        className={`group/msg relative px-3 py-1.5 ${bubbleRadiusClass} ${
-                          isMine
-                            ? 'bg-gradient-to-br from-[#8B5CF6] to-[#5B21B6] text-white'
-                            : 'bg-[#180A34] border border-[#3B1768] text-[#F8F5FF]'
-                        }`}
-                      >
-                        {msg.replyToId && !msg.isDeleted && (
-                          <div
-                            className={`mb-1 px-2 py-1 rounded-lg text-[10px] ${
-                              isMine
-                                ? 'bg-black/25 text-white/90'
-                                : 'bg-[#0D0407] text-[#CBBBA8]'
-                            }`}
-                          >
-                            <p className="font-semibold text-[#FCD34D]">
-                              {msg.replyToSender}
-                            </p>
-                            <p className="truncate">{msg.replyToText}</p>
-                          </div>
-                        )}
-
-                        {msg.isDeleted ? (
-                          <p className="text-xs italic opacity-70">
-                            Message unsent
-                          </p>
-                        ) : (
-                          <>
-                            {msg.text && (
-                              <p className="text-[13px] whitespace-pre-wrap break-words leading-snug">
-                                {msg.text}
-                              </p>
-                            )}
-                            {msg.imageUrl && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onEnlargeImage({
-                                    src: msg.imageUrl,
-                                    title: msg.senderDisplayName,
-                                    subtitle: `@${msg.senderUsername} · Group Chat`,
-                                  })
-                                }
-                                className="mt-1 block rounded-xl overflow-hidden cursor-zoom-in"
-                              >
-                                <img
-                                  src={msg.imageUrl}
-                                  alt="Chat attachment"
-                                  className="max-h-52 w-auto object-cover"
-                                  loading="lazy"
-                                />
-                              </button>
-                            )}
-                            {msg.videoUrl && (
-                              <TnoVideoPlayer
-                                src={msg.videoUrl}
-                                className="mt-1 max-h-60 max-w-full rounded-xl bg-black"
-                              />
-                            )}
-                          </>
-                        )}
-                      </div>
-
-                      {/* Subtle Micro Actions + Timestamp on Last Bubble of Group */}
-                      {(isLastInGroup || !msg.isDeleted) && (
-                        <div
-                          className={`flex items-center gap-2 px-1 mt-0.5 text-[9px] text-[#8E7A73] ${
-                            isLastInGroup ? 'opacity-90' : 'opacity-0 hover:opacity-100 focus-within:opacity-100'
-                          } transition-opacity`}
-                        >
-                          {isLastInGroup && msg.createdAt && (
-                            <span>
-                              {msg.createdAt.toDate().toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </span>
-                          )}
-                          {!msg.isDeleted && (
-                            <button
-                              type="button"
-                              onClick={() => setReplyTo(msg)}
-                              className="inline-flex items-center gap-0.5 hover:text-[#FCD34D] cursor-pointer"
-                            >
-                              <CornerUpLeft size={9} />
-                              <span>Reply</span>
-                            </button>
-                          )}
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteMessage(msg)}
-                              className="inline-flex items-center gap-0.5 hover:text-[#F87171] cursor-pointer"
-                            >
-                              <Trash2 size={9} />
-                            </button>
-                          )}
-                          {!isMine && !msg.isDeleted && (
-                            <button
-                              type="button"
-                              onClick={() => handleReportMessage(msg)}
-                              className="inline-flex items-center gap-0.5 hover:text-[#F87171] cursor-pointer"
-                              aria-label="Report"
-                            >
-                              <ShieldAlert size={9} />
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                    msg={msg}
+                    isFirstInGroup={isFirstInGroup}
+                    isLastInGroup={isLastInGroup}
+                    isFirstMessage={idx === 0}
+                    isMine={isMine}
+                    canDelete={canDelete}
+                    isSenderOnline={isSenderOnline}
+                    onSelectMemberByUid={onSelectMemberByUid}
+                    onEnlargeImage={onEnlargeImage}
+                    onReply={setReplyTo}
+                    onDelete={handleDeleteMessage}
+                    onReport={handleReportMessage}
+                  />
                 );
               })
             )}
@@ -587,174 +853,18 @@ export function GroupChatSection({
           )}
 
           {/* Messenger Sticky Bottom Composer */}
-          <div className="border-t border-[#2D1354] bg-[#0F0522] px-3 py-2 space-y-1.5 shrink-0">
-            {errorMsg && (
-              <p className="text-[11px] text-[#FCA5A5] px-1">{errorMsg}</p>
-            )}
-            {noticeMsg && (
-              <p className="text-[11px] text-[#A7F3D0] px-1">{noticeMsg}</p>
-            )}
-
-            {replyTo && (
-              <div className="flex items-center justify-between gap-2 px-3 py-1 rounded-xl bg-[#180A34] border border-[#F4D06F]/30 text-[11px]">
-                <div className="min-w-0 truncate">
-                  <span className="font-semibold text-[#F4D06F]">
-                    Replying to {replyTo.senderDisplayName}:{' '}
-                  </span>
-                  <span className="text-[#DDD3F3]">
-                    {replyTo.text || (replyTo.videoUrl ? '[Video]' : '[Photo]')}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setReplyTo(null)}
-                  className="text-[#B8A7D9] hover:text-[#F4D06F] cursor-pointer"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            )}
-
-            {imagePreview && (
-              <div className="relative inline-block">
-                <img
-                  src={imagePreview}
-                  alt="Attachment preview"
-                  className="h-16 w-auto rounded-xl border border-[#F4D06F]/45 object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={clearImage}
-                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center cursor-pointer"
-                >
-                  <X size={10} />
-                </button>
-              </div>
-            )}
-
-            {videoPreview && (
-              <div className="relative inline-block">
-                <video
-                  src={videoPreview}
-                  muted
-                  playsInline
-                  controls
-                  className="h-20 rounded-xl border border-[#F4D06F]/45 bg-black"
-                />
-                <button
-                  type="button"
-                  onClick={clearVideo}
-                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center cursor-pointer"
-                >
-                  <X size={10} />
-                </button>
-              </div>
-            )}
-
-            {videoProgress !== null && (
-              <div className="space-y-1 px-1">
-                <p className="text-[11px] text-[#F4D06F] tabular-nums">
-                  Uploading video
-                  {videoFile ? ` (${formatVideoBytes(videoFile.size)})` : ''}...{' '}
-                  {videoProgress}%
-                </p>
-                <div className="w-full h-1.5 rounded-full bg-[#1C0B3B] overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#7C3AED] to-[#F4D06F] transition-all duration-150"
-                    style={{ width: `${videoProgress}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {showEmoji && (
-              <div className="flex flex-wrap gap-1 p-1.5 rounded-xl bg-[#16082E] border border-[#F4D06F]/30">
-                {QUICK_EMOJIS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => setText((prev) => `${prev}${emoji}`)}
-                    className="w-7 h-7 rounded-lg hover:bg-[#27104D] text-sm flex items-center justify-center cursor-pointer"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {myAccount.isMuted && !isAdmin ? (
-              <div className="rounded-xl bg-[#2A0A1E] border border-[#EF4444]/40 p-2 text-center text-xs text-[#FCA5A5]">
-                Your chat messaging is currently muted by a HIRAYA administrator.
-              </div>
-            ) : (
-              <form onSubmit={handleSend} className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
-                  aria-label="Attach photo"
-                  className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <ImagePlus size={17} />
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImagePick}
-                  className="hidden"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => videoRef.current?.click()}
-                  aria-label="Attach video"
-                  className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#C084FC] hover:text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <Video size={17} />
-                </button>
-                <input
-                  ref={videoRef}
-                  type="file"
-                  accept="video/*"
-                  onChange={handleVideoPick}
-                  className="hidden"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowEmoji((v) => !v)}
-                  aria-label="Toggle emoji picker"
-                  className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <Smile size={17} />
-                </button>
-
-                <input
-                  type="text"
-                  maxLength={2000}
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder="Aa"
-                  className="flex-1 min-w-0 px-3.5 py-1.5 text-xs sm:text-[13px] rounded-full bg-[#180A34] border border-[#3B1768] text-[#F8F5FF] placeholder-[#9483BD] focus:outline-none focus:border-[#F4D06F]"
-                />
-
-                <button
-                  type="submit"
-                  disabled={sending || (!text.trim() && !imageFile && !videoFile)}
-                  aria-label="Send message"
-                  className="tno-nav-active w-8 h-8 rounded-full text-white inline-flex items-center justify-center disabled:opacity-45 shrink-0 cursor-pointer"
-                >
-                  {sending ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Send size={14} />
-                  )}
-                </button>
-              </form>
-            )}
-          </div>
+          <GroupChatComposer
+            myAccount={myAccount}
+            isAdmin={isAdmin}
+            replyTo={replyTo}
+            onClearReply={handleClearReply}
+            onAfterSend={handleAfterSend}
+            externalError={errorMsg}
+            externalNotice={noticeMsg}
+            onClearFeedback={handleClearFeedback}
+          />
         </div>
       </div>
     </section>
   );
-}
+});

@@ -58,7 +58,7 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
                 Stickers
               </h3>
               <p className="text-[10.5px] font-medium text-slate-500">
-                Tap any 3D animated sticker — tap a seat box to send directly to a guest
+                Tap any sticker — tap a seat box to send directly to a guest
               </p>
             </div>
           </div>
@@ -117,13 +117,13 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
                 onPickSticker(item);
                 onClose();
               }}
-              className="p-2.5 rounded-2xl border border-[#EDE9FE] bg-[#FAF8FE] hover:bg-[#F3EEFF] hover:border-[#C4B5FD] flex flex-col items-center gap-1 cursor-pointer active:scale-90 transition-transform"
+              className="p-2.5 rounded-2xl border border-[#EDE9FE] bg-[#FAF8FE] hover:bg-[#F3EEFF] hover:border-[#C4B5FD] flex flex-col items-center gap-1 cursor-pointer active:opacity-80"
             >
               <AnimatedStickerArt
                 stickerId={item.id}
                 emoji={item.emoji}
-                animate={true}
-                className="w-10 h-10 drop-shadow-[0_4px_8px_rgba(109,40,217,0.22)]"
+                animate={false}
+                className="w-10 h-10"
               />
               <span className="text-[10px] font-bold text-[#3B2667] truncate w-full text-center">
                 {item.label}

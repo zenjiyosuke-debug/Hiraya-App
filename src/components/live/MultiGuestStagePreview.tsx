@@ -387,6 +387,7 @@ export const MultiGuestStagePreview = memo(function MultiGuestStagePreview({
             speaking={micActive}
             preview={voiceWaveId !== 'none'}
             level={previewMicLevel}
+            lightweightPreview={!micActive}
             compact={isThreeSlot || (denseTile && !isSixBoxHero)}
           >
             <img

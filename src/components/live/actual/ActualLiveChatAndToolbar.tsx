@@ -1,4 +1,12 @@
-import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import { flushSync } from 'react-dom';
 import {
   Armchair,
@@ -24,7 +32,14 @@ import type {
   LiveRoomViewer,
   MemberDirectoryProfile,
 } from '../../../types/community';
+import {
+  playTimerBassPulse,
+  playTimerEndSound,
+  subscribePhoneMusicSnapshot,
+} from '../../../utils/liveSound';
 import { AnimatedStickerArt } from './AnimatedStickerArt';
+import { useLiveHeartTapCount } from '../../../utils/liveRoomVolatileStore';
+import { useViewportMetrics } from '../../../utils/viewportStabilizer';
 
 export interface ActualLiveChatItem {
   id: string;
@@ -55,26 +70,109 @@ export interface LiveTimerDisplayState {
   label: string;
   durationSec: number;
   remainingSec: number;
+  endsAtMs?: number | null;
+  pausedRemainingSec?: number | null;
   status: 'running' | 'paused' | 'finished';
+}
+
+export interface LiveComposerCommand {
+  nonce: number;
+  mode: 'replace' | 'append';
+  text: string;
+  focus?: boolean;
+}
+
+function computeLiveTimerRemainingSec(timer: LiveTimerDisplayState, nowMs: number): number {
+  if (timer.status === 'finished') return 0;
+  if (timer.status === 'paused') {
+    return Math.max(0, timer.pausedRemainingSec ?? timer.remainingSec ?? 0);
+  }
+  if (timer.endsAtMs) {
+    return Math.max(0, Math.ceil((timer.endsAtMs - nowMs) / 1000));
+  }
+  return Math.max(0, timer.remainingSec ?? 0);
 }
 
 export const LiveCountdownTimerPill = memo(function LiveCountdownTimerPill({
   timer,
   canEdit = false,
   compact = false,
+  isSpeakerMuted = false,
   onTapTimer,
   onDismiss,
+  onAutoFinish,
 }: {
   timer: LiveTimerDisplayState;
   canEdit?: boolean;
   compact?: boolean;
+  isSpeakerMuted?: boolean;
   onTapTimer?: () => void;
   onDismiss?: () => void;
+  onAutoFinish?: (timerId: string) => void;
 }) {
+  const [liveRemainingSec, setLiveRemainingSec] = useState<number>(() =>
+    computeLiveTimerRemainingSec(timer, Date.now())
+  );
+  const lastSoundMarkerRef = useRef<string>('');
+  const notifiedFinishIdRef = useRef<string | null>(null);
+  const onAutoFinishRef = useRef(onAutoFinish);
+  onAutoFinishRef.current = onAutoFinish;
+
+  useEffect(() => {
+    setLiveRemainingSec(computeLiveTimerRemainingSec(timer, Date.now()));
+    if (timer.status !== 'running' || !timer.endsAtMs) return;
+
+    let lastSec = -1;
+    const tick = () => {
+      const now = Date.now();
+      const nextSec = timer.endsAtMs
+        ? Math.max(0, Math.ceil((timer.endsAtMs - now) / 1000))
+        : 0;
+      if (nextSec !== lastSec) {
+        lastSec = nextSec;
+        setLiveRemainingSec(nextSec);
+      }
+      if (timer.endsAtMs && now >= timer.endsAtMs && notifiedFinishIdRef.current !== timer.id) {
+        notifiedFinishIdRef.current = timer.id;
+        onAutoFinishRef.current?.(timer.id);
+      }
+    };
+
+    tick();
+    const id = window.setInterval(tick, 350);
+    return () => window.clearInterval(id);
+  }, [timer]);
+
+  const effectiveStatus: LiveTimerDisplayState['status'] =
+    timer.status === 'finished' || (timer.status === 'running' && liveRemainingSec <= 0)
+      ? 'finished'
+      : timer.status;
+
+  useEffect(() => {
+    if (isSpeakerMuted) return;
+    if (
+      effectiveStatus === 'running' &&
+      liveRemainingSec >= 1 &&
+      liveRemainingSec <= 10
+    ) {
+      const marker = `${timer.id}:sec:${liveRemainingSec}`;
+      if (lastSoundMarkerRef.current !== marker) {
+        lastSoundMarkerRef.current = marker;
+        playTimerBassPulse(liveRemainingSec);
+      }
+    } else if (effectiveStatus === 'finished' || liveRemainingSec === 0) {
+      const endMarker = `${timer.id}:end`;
+      if (lastSoundMarkerRef.current !== endMarker) {
+        lastSoundMarkerRef.current = endMarker;
+        playTimerEndSound();
+      }
+    }
+  }, [timer.id, effectiveStatus, liveRemainingSec, isSpeakerMuted]);
+
   const isCritical =
-    timer.status === 'running' && timer.remainingSec > 0 && timer.remainingSec <= 10;
-  const isFinished = timer.status === 'finished' || timer.remainingSec <= 0;
-  const isPaused = timer.status === 'paused';
+    effectiveStatus === 'running' && liveRemainingSec > 0 && liveRemainingSec <= 10;
+  const isFinished = effectiveStatus === 'finished' || liveRemainingSec <= 0;
+  const isPaused = effectiveStatus === 'paused';
 
   return (
     <div
@@ -83,9 +181,9 @@ export const LiveCountdownTimerPill = memo(function LiveCountdownTimerPill({
         compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
       } ${
         isFinished
-          ? 'bg-[#3D0920]/92 border-[#F4D06F]/85 text-[#FFF7D6] shadow-[0_0_18px_rgba(244,208,111,0.45)] animate-pulse'
+          ? 'bg-[#3D0920]/92 border-[#F4D06F]/85 text-[#FFF7D6] shadow-[0_0_18px_rgba(244,208,111,0.45)]'
           : isCritical
-            ? 'bg-[#3E0819]/92 border-[#F43F5E] text-[#FFE4E6] shadow-[0_0_18px_rgba(244,63,94,0.6)] animate-pulse'
+            ? 'bg-[#3E0819]/92 border-[#F43F5E] text-[#FFE4E6] shadow-[0_0_18px_rgba(244,63,94,0.6)]'
             : isPaused
               ? 'bg-[#1D0B3F]/88 border-[#F59E0B]/65 text-[#FDE68A]'
               : 'bg-[#13052E]/85 border-[#C084FC]/55 text-[#FFF7D6] shadow-[0_6px_18px_rgba(124,58,237,0.35)]'
@@ -125,7 +223,7 @@ export const LiveCountdownTimerPill = memo(function LiveCountdownTimerPill({
               compact ? 'text-[11px]' : 'text-[12.5px]'
             } font-extrabold tabular-nums tracking-tight`}
           >
-            {isFinished ? 'TIME UP' : formatDuration(timer.remainingSec)}
+            {isFinished ? 'TIME UP' : formatDuration(liveRemainingSec)}
           </span>
         </div>
         {isPaused && (
@@ -158,6 +256,7 @@ export interface LiveMusicDisplayState {
   currentTimeSec: number;
   durationSec: number;
   source?: 'phone' | 'ambient';
+  updatedAtMs?: number;
 }
 
 export const LiveMusicDiscPill = memo(function LiveMusicDiscPill({
@@ -171,8 +270,39 @@ export const LiveMusicDiscPill = memo(function LiveMusicDiscPill({
   compact?: boolean;
   onTapMusic?: () => void;
 }) {
+  const [tickNowMs, setTickNowMs] = useState(() => Date.now());
+  const [localPhoneCurrentSec, setLocalPhoneCurrentSec] = useState<number>(
+    music.currentTimeSec
+  );
+
+  useEffect(() => {
+    setLocalPhoneCurrentSec(music.currentTimeSec);
+    if (!music.isPlaying || music.source !== 'phone' || music.updatedAtMs) {
+      return;
+    }
+    return subscribePhoneMusicSnapshot((snap) => {
+      setLocalPhoneCurrentSec(snap.currentTimeSec);
+    });
+  }, [music.isPlaying, music.source, music.updatedAtMs, music.currentTimeSec]);
+
+  useEffect(() => {
+    if (!music.isPlaying || !music.updatedAtMs || music.durationSec <= 0) return;
+    setTickNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setTickNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [music.isPlaying, music.updatedAtMs, music.durationSec, music.title]);
+
   const safeDuration = Math.max(0, Number(music.durationSec || 0));
-  const safeCurrent = Math.max(0, Number(music.currentTimeSec || 0));
+  const rawCurrent = music.updatedAtMs
+    ? Number(music.currentTimeSec || 0) +
+      (music.isPlaying ? Math.max(0, (tickNowMs - music.updatedAtMs) / 1000) : 0)
+    : Number(localPhoneCurrentSec || 0);
+  const safeCurrent =
+    safeDuration > 0
+      ? Math.max(0, Math.min(safeDuration, rawCurrent))
+      : Math.max(0, rawCurrent);
   const progress =
     safeDuration > 0
       ? Math.max(0, Math.min(1, safeCurrent / safeDuration))
@@ -303,6 +433,7 @@ interface ActualLiveChatAndToolbarProps {
   vvKeyboardInsetPx?: number;
   vvHeightPx?: number;
   isKeyboardOpen?: boolean;
+  isSpeakerMuted?: boolean;
   messages: ActualLiveChatItem[];
   members?: MemberDirectoryProfile[];
   viewers?: LiveRoomViewer[];
@@ -320,23 +451,20 @@ interface ActualLiveChatAndToolbarProps {
     receiver: string;
     diamonds: number;
   } | null;
-  floatingHearts: Array<{ id: string; drift: number; size: number }>;
+  heartBurstNonce?: number;
   giftCountBadge: number;
   liveTimer?: LiveTimerDisplayState | null;
   liveMusic?: LiveMusicDisplayState | null;
-  chatInput: string;
-  composerTriggerNonce?: number;
+  composerCommand?: LiveComposerCommand | null;
   isMicEnabled?: boolean;
   emojiPickerOpen: boolean;
   quickReactions: readonly string[];
   events?: HirayaEvent[];
   onTapEventBanner?: (event: HirayaEvent, activeImageIdx: number) => void;
-  onChangeChatInput: (val: string) => void;
   onChatInputFocus?: () => void;
   onChatInputBlur?: () => void;
   onToggleEmojiPicker: () => void;
-  onPickQuickEmoji: (emoji: string) => void;
-  onSendChat: (e: FormEvent) => void;
+  onSendChatText: (text: string) => void;
   onOpenThreeLineMenu: () => void;
   onOpenSelfControl?: () => void;
   onOpenGuestsSheet?: () => void;
@@ -345,6 +473,7 @@ interface ActualLiveChatAndToolbarProps {
   onJoinOpenSeat?: () => void;
   onOpenTimerMenu?: () => void;
   onDismissFinishedTimer?: () => void;
+  onAutoFinishTimer?: (timerId: string) => void;
   onTapMusic?: () => void;
   onOpenGiftDrawer: () => void;
   onTapHeart: () => void;
@@ -434,7 +563,7 @@ const LiveEventMiniSlideshowBanner = memo(function LiveEventMiniSlideshowBanner(
             {slides.slice(0, 6).map((_, idx) => (
               <span
                 key={idx}
-                className={`h-1 rounded-full transition-all duration-200 ${
+                className={`h-1 rounded-full transition-[width,background-color] duration-200 ${
                   idx === safeIdx % Math.min(6, slides.length)
                     ? 'w-2.5 bg-[#F4D06F]'
                     : 'w-1 bg-white/55'
@@ -459,146 +588,210 @@ function formatDuration(totalSeconds: number): string {
   return hrs > 0 ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
-  room,
+const LiveFloatingHeartsLayer = memo(function LiveFloatingHeartsLayer({
+  burstNonce = 0,
+}: {
+  burstNonce?: number;
+}) {
+  const volatileTapCount = useLiveHeartTapCount();
+  const effectiveNonce = Math.max(burstNonce, volatileTapCount);
+  const [hearts, setHearts] = useState<
+    Array<{ id: string; drift: number; size: number }>
+  >([]);
+  const prevNonceRef = useRef(effectiveNonce);
+
+  useEffect(() => {
+    if (effectiveNonce <= prevNonceRef.current) {
+      prevNonceRef.current = effectiveNonce;
+      return;
+    }
+    prevNonceRef.current = effectiveNonce;
+    const id = `h_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const drift = Math.round((Math.random() - 0.5) * 34);
+    const size = 20 + Math.floor(Math.random() * 10);
+    setHearts((prev) => [...prev.slice(-12), { id, drift, size }]);
+    const tid = window.setTimeout(() => {
+      setHearts((prev) => prev.filter((item) => item.id !== id));
+    }, 1500);
+    return () => {
+      window.clearTimeout(tid);
+    };
+  }, [effectiveNonce]);
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-x-0 bottom-1 h-full overflow-visible"
+    >
+      {hearts.map((fh) => (
+        <span
+          key={fh.id}
+          style={{ '--heart-drift': `${fh.drift}px` } as Record<string, string>}
+          className="hiraya-float-heart pointer-events-none absolute bottom-0 right-2 text-[#C084FC]"
+        >
+          <Heart size={fh.size} className="fill-[#A855F7] text-[#F5D0FE]" />
+        </span>
+      ))}
+    </div>
+  );
+});
+
+const LiveChatMessageRow = memo(function LiveChatMessageRow({
+  msg,
+  isRoomHost,
+  isRoomAdmin,
+  level,
+  vip,
+  famBadge,
+  onTapChatUser,
+}: {
+  msg: ActualLiveChatItem;
+  isRoomHost: boolean;
+  isRoomAdmin: boolean;
+  level?: number;
+  vip: number;
+  famBadge: string;
+  onTapChatUser: (uid: string) => void;
+}) {
+  return (
+    <div className="flex items-start text-[12.5px] leading-[1.38]">
+      <button
+        type="button"
+        onClick={() => msg.uid && onTapChatUser(msg.uid)}
+        className={`inline-flex items-start gap-1 max-w-[300px] sm:max-w-[340px] text-left cursor-pointer border-0 overflow-hidden ${
+          msg.type === 'gift'
+            ? 'pl-2.5 pr-4 py-1 rounded-xl bg-gradient-to-r from-[#1A073B]/62 via-[#1A073B]/34 to-transparent hover:from-[#240B4F]/72'
+            : 'pl-2.5 pr-4 py-1 rounded-xl bg-gradient-to-r from-[#0B0420]/48 via-[#0E0528]/26 to-transparent hover:from-[#16083B]/58'
+        }`}
+      >
+        <div className="min-w-0 leading-[1.38] [text-shadow:0_1px_2px_rgba(6,2,18,0.88)]">
+          {/* Inline Badges & Sender Name */}
+          <span className="inline-flex items-center flex-wrap gap-1 mr-1.5 align-middle">
+            {isRoomHost && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#0D9488] text-[9px] font-extrabold text-white leading-none shadow-sm">
+                <Crown size={8.5} className="text-[#FDE68A]" />
+                Host
+              </span>
+            )}
+            {!isRoomHost && isRoomAdmin && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-[#FFF7D6] leading-none shadow-sm">
+                <ShieldCheck size={8.5} className="text-[#F4D06F]" />
+                Admin
+              </span>
+            )}
+            {typeof level === 'number' && level > 0 && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-full bg-[#240E52]/75 text-[9px] font-extrabold text-[#FDE68A] tabular-nums leading-none">
+                💎 {level}
+              </span>
+            )}
+            {famBadge && (
+              <span className="px-1.5 py-[2px] rounded-full bg-[#4C1D95]/65 text-[9px] font-bold text-[#E9D5FF] leading-none">
+                {famBadge}
+              </span>
+            )}
+            {vip > 0 && (
+              <span className="px-1.5 py-[2px] rounded-full bg-gradient-to-r from-[#F59E0B] to-[#F4D06F] text-[9px] font-extrabold text-[#1A0836] tabular-nums leading-none">
+                VIP {vip}
+              </span>
+            )}
+            <span
+              className={
+                msg.type === 'gift'
+                  ? 'font-bold text-[#FDE68A]'
+                  : 'font-semibold text-[#C4B5FD]'
+              }
+            >
+              {msg.type === 'join' ? msg.name : `${msg.name} :`}
+            </span>
+          </span>
+          {msg.type === 'reaction' && msg.stickerEmoji ? (
+            <>
+              {msg.targetName && msg.targetName !== msg.name && (
+                <span className="font-semibold text-[#DDD6FE]">
+                  @{msg.targetName}
+                </span>
+              )}
+              <span className="block mt-1">
+                <AnimatedStickerArt
+                  stickerId={msg.stickerId}
+                  emoji={msg.stickerEmoji}
+                  animate={false}
+                  className="w-7 h-7"
+                />
+              </span>
+            </>
+          ) : (
+            <span
+              className={
+                msg.type === 'reaction'
+                  ? 'text-[18px] leading-none align-middle'
+                  : msg.type === 'join'
+                    ? 'text-[#DDD3F3]/90 font-medium'
+                    : msg.type === 'gift'
+                      ? 'text-[#FEF08A] font-semibold'
+                      : 'text-white font-medium break-words'
+              }
+            >
+              {msg.text}
+            </span>
+          )}
+        </div>
+      </button>
+    </div>
+  );
+});
+
+const LiveChatComposer = memo(function LiveChatComposer({
   isHost,
-  isSeatedGuest: _isSeatedGuest,
-  vvKeyboardInsetPx: _vvKeyboardInsetPx = 0,
-  vvHeightPx = 0,
-  isKeyboardOpen = false,
-  messages,
-  members = [],
-  viewers = [],
-  recentGiftToasts,
-  floatingGiftBanner,
-  floatingHearts,
+  isKeyboardOpen,
   giftCountBadge,
-  liveTimer = null,
-  liveMusic = null,
-  events = [],
-  onTapEventBanner,
-  chatInput,
-  composerTriggerNonce = 0,
-  onChangeChatInput,
+  composerCommand = null,
+  onSendChatText,
+  onAfterSend,
   onChatInputFocus,
   onChatInputBlur,
   onToggleEmojiPicker,
-  onSendChat,
   onOpenThreeLineMenu,
   onOpenSeatAdjust,
   onOpenPkModal,
-  onOpenTimerMenu,
-  onDismissFinishedTimer,
-  onTapMusic,
   onOpenGiftDrawer,
-  onTapHeart,
-  onTapChatUser,
-}: ActualLiveChatAndToolbarProps) {
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const justSentRef = useRef(false);
+}: {
+  isHost: boolean;
+  isKeyboardOpen: boolean;
+  giftCountBadge: number;
+  composerCommand?: LiveComposerCommand | null;
+  onSendChatText: (text: string) => void;
+  onAfterSend: () => void;
+  onChatInputFocus?: () => void;
+  onChatInputBlur?: () => void;
+  onToggleEmojiPicker: () => void;
+  onOpenThreeLineMenu: () => void;
+  onOpenSeatAdjust?: () => void;
+  onOpenPkModal?: () => void;
+  onOpenGiftDrawer: () => void;
+}) {
+  const [draft, setDraft] = useState('');
   const [composeOpen, setComposeOpen] = useState(false);
-  const [isScrolledUp, setIsScrolledUp] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const prevLenRef = useRef(messages.length);
-  const prevKeyboardOpenRef = useRef(isKeyboardOpen);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const lastCommandNonceRef = useRef(0);
 
-  const memberByUid = useMemo(() => {
-    const map = new Map<string, MemberDirectoryProfile>();
-    for (const m of members) map.set(m.uid, m);
-    return map;
-  }, [members]);
-
-  const viewerByUid = useMemo(() => {
-    const map = new Map<string, LiveRoomViewer>();
-    for (const v of viewers) map.set(v.uid, v);
-    return map;
-  }, [viewers]);
-
-  const adminUidSet = useMemo(() => new Set(room.adminIds ?? []), [room.adminIds]);
-
-  const scrollToLatest = (smooth = false) => {
-    const el = scrollRef.current;
-    if (el) {
-      if (smooth) {
-        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-      } else {
-        el.scrollTop = el.scrollHeight;
-      }
+  useEffect(() => {
+    if (!composerCommand || composerCommand.nonce === lastCommandNonceRef.current) {
+      return;
+    }
+    lastCommandNonceRef.current = composerCommand.nonce;
+    if (composerCommand.mode === 'replace') {
+      setDraft(composerCommand.text);
     } else {
-      endRef.current?.scrollIntoView({
-        behavior: smooth ? 'smooth' : 'auto',
-        block: 'end',
+      setDraft((prev) => `${prev}${composerCommand.text}`);
+    }
+    if (composerCommand.focus !== false) {
+      flushSync(() => {
+        setComposeOpen(true);
       });
+      inputRef.current?.focus();
     }
-    setIsScrolledUp(false);
-    setUnreadCount(0);
-  };
-
-  useEffect(() => {
-    const prevLen = prevLenRef.current;
-    prevLenRef.current = messages.length;
-    if (messages.length <= prevLen) return;
-    if (justSentRef.current || !isScrolledUp) {
-      justSentRef.current = false;
-      scrollToLatest(false);
-      const rafId = window.requestAnimationFrame(() => scrollToLatest(false));
-      const t1 = window.setTimeout(() => scrollToLatest(false), 160);
-      return () => {
-        window.cancelAnimationFrame(rafId);
-        window.clearTimeout(t1);
-      };
-    }
-    setUnreadCount((c) => c + (messages.length - prevLen));
-  }, [messages.length, isScrolledUp]);
-
-  useEffect(() => {
-    const wasOpen = prevKeyboardOpenRef.current;
-    prevKeyboardOpenRef.current = isKeyboardOpen;
-    if (wasOpen === isKeyboardOpen) return;
-    if (justSentRef.current || !isScrolledUp) {
-      scrollToLatest(false);
-      const rafId = window.requestAnimationFrame(() => scrollToLatest(false));
-      const t1 = window.setTimeout(() => scrollToLatest(false), 140);
-      const t2 = window.setTimeout(() => {
-        justSentRef.current = false;
-        scrollToLatest(false);
-      }, 280);
-      return () => {
-        window.cancelAnimationFrame(rafId);
-        window.clearTimeout(t1);
-        window.clearTimeout(t2);
-      };
-    }
-  }, [isKeyboardOpen, isScrolledUp]);
-
-  const handleScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const away = distanceFromBottom > 28;
-    setIsScrolledUp(away);
-    if (!away) {
-      setUnreadCount(0);
-    }
-  };
-
-  const lastComposerNonceRef = useRef(composerTriggerNonce);
-  useEffect(() => {
-    if (composerTriggerNonce !== lastComposerNonceRef.current) {
-      lastComposerNonceRef.current = composerTriggerNonce;
-      if (composerTriggerNonce > 0) {
-        flushSync(() => {
-          setComposeOpen(true);
-        });
-        inputRef.current?.focus();
-      }
-    }
-  }, [composerTriggerNonce]);
-
-  const showExpandedComposer =
-    composeOpen || isKeyboardOpen || chatInput.trim().length > 0;
+  }, [composerCommand]);
 
   const handleOpenComposer = () => {
     flushSync(() => {
@@ -607,32 +800,38 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
     inputRef.current?.focus();
   };
 
-  const toolbarRowNode = (
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const clean = draft.trim();
+    if (!clean) return;
+    setDraft('');
+    setComposeOpen(false);
+    inputRef.current?.blur();
+    onAfterSend();
+    onSendChatText(clean);
+  };
+
+  const showExpandedComposer =
+    composeOpen || isKeyboardOpen || draft.trim().length > 0;
+
+  return (
     <div className="space-y-1.5 shrink-0">
       {showExpandedComposer ? (
         <div className="flex items-center gap-1.5">
           <form
-            onSubmit={(e) => {
-              justSentRef.current = true;
-              setIsScrolledUp(false);
-              setUnreadCount(0);
-              onSendChat(e);
-              setComposeOpen(false);
-              inputRef.current?.blur();
-              window.requestAnimationFrame(() => scrollToLatest(false));
-            }}
-            className="flex-1 min-w-0 flex items-center gap-1.5 bg-[#1B0840]/88 border border-[#C084FC]/35 rounded-full pl-3.5 pr-1.5 h-9.5"
+            onSubmit={handleSubmit}
+            className="flex-1 min-w-0 flex items-center gap-1.5 bg-[#1B0840]/92 border border-[#C084FC]/35 rounded-full pl-3.5 pr-1.5 h-9.5"
           >
             <input
               ref={inputRef}
               type="text"
               enterKeyHint="send"
-              value={chatInput}
-              onChange={(e) => onChangeChatInput(e.target.value)}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
               onFocus={onChatInputFocus}
               onBlur={() => {
                 onChatInputBlur?.();
-                if (!chatInput.trim()) {
+                if (!draft.trim()) {
                   setComposeOpen(false);
                 }
               }}
@@ -641,7 +840,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               className="flex-1 bg-transparent text-xs text-white placeholder-[#E9D5FF]/65 focus:outline-none min-w-0"
             />
 
-            {chatInput.trim() && (
+            {draft.trim() && (
               <button
                 type="submit"
                 onMouseDown={(e) => e.preventDefault()}
@@ -658,7 +857,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             onMouseDown={(e) => e.preventDefault()}
             onClick={onToggleEmojiPicker}
             aria-label="Stickers"
-            className="w-9.5 h-9.5 rounded-full bg-[#1C0945]/82 border border-[#C084FC]/35 text-[#EDE9FE] flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform duration-75"
+            className="w-9.5 h-9.5 rounded-full bg-[#1C0945]/82 border border-[#C084FC]/35 text-[#EDE9FE] flex items-center justify-center cursor-pointer shrink-0 active:scale-95"
           >
             <Smile size={17} />
           </button>
@@ -670,7 +869,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               inputRef.current?.blur();
             }}
             aria-label="Close comment input"
-            className="w-9.5 h-9.5 rounded-full bg-[#1C0945]/82 border border-[#C084FC]/35 text-[#E9D5FF] flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform duration-75"
+            className="w-9.5 h-9.5 rounded-full bg-[#1C0945]/82 border border-[#C084FC]/35 text-[#E9D5FF] flex items-center justify-center cursor-pointer shrink-0 active:scale-95"
           >
             <X size={16} />
           </button>
@@ -684,7 +883,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               type="button"
               onClick={handleOpenComposer}
               aria-label="Say Hi"
-              className="h-9 px-3.5 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-white/80 text-xs font-medium flex items-center justify-start min-w-[92px] max-w-[140px] flex-1 cursor-pointer active:scale-[0.98] transition-transform duration-75 truncate"
+              className="h-9 px-3.5 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-white/80 text-xs font-medium flex items-center justify-start min-w-[92px] max-w-[140px] flex-1 cursor-pointer active:scale-[0.98] truncate"
             >
               Say Hi...
             </button>
@@ -695,7 +894,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               onMouseDown={(e) => e.preventDefault()}
               onClick={onToggleEmojiPicker}
               aria-label="Open Stickers"
-              className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-white/90 flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform duration-75"
+              className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-white/90 flex items-center justify-center cursor-pointer shrink-0 active:scale-95"
             >
               <Smile size={17} />
             </button>
@@ -704,7 +903,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               type="button"
               onClick={onOpenThreeLineMenu}
               aria-label="Open live menu"
-              className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-white/90 flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform duration-75"
+              className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-white/90 flex items-center justify-center cursor-pointer shrink-0 active:scale-95"
             >
               <Menu size={17} />
             </button>
@@ -712,14 +911,13 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
 
           {/* Right: [Host Seat Adjust] [Host PK] [Gift Box] */}
           <div className="flex items-center gap-1.5 shrink-0">
-
             {isHost && onOpenSeatAdjust && (
               <button
                 type="button"
                 onClick={onOpenSeatAdjust}
                 aria-label="Adjust Seat Slots"
                 title="Adjust Seat Slots"
-                className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-[#D8B4FE] flex items-center justify-center cursor-pointer active:scale-95 transition-transform duration-75"
+                className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 text-[#D8B4FE] flex items-center justify-center cursor-pointer active:scale-95"
               >
                 <Armchair size={16} />
               </button>
@@ -731,7 +929,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
                 onClick={onOpenPkModal}
                 aria-label="Start PK Battle"
                 title="PK Battle"
-                className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 flex items-center justify-center cursor-pointer active:scale-95 transition-transform duration-75"
+                className="w-9 h-9 rounded-full bg-black/32 hover:bg-black/48 border border-white/14 flex items-center justify-center cursor-pointer active:scale-95"
               >
                 <span className="text-[12.5px] font-black italic tracking-tight bg-gradient-to-r from-[#FEF08A] via-[#F4D06F] to-[#D8B4FE] bg-clip-text text-transparent">
                   PK
@@ -743,7 +941,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
               type="button"
               onClick={onOpenGiftDrawer}
               aria-label="Send Gift"
-              className="relative w-9.5 h-9.5 rounded-full bg-gradient-to-br from-[#7C3AED] via-[#A855F7] to-[#EC4899] border border-[#F4D06F]/65 text-[#FFF7D6] flex items-center justify-center cursor-pointer active:scale-95 transition-transform duration-75 shadow-[0_3px_12px_rgba(124,58,237,0.4)]"
+              className="relative w-9.5 h-9.5 rounded-full bg-gradient-to-br from-[#7C3AED] via-[#A855F7] to-[#EC4899] border border-[#F4D06F]/65 text-[#FFF7D6] flex items-center justify-center cursor-pointer active:scale-95 shadow-[0_3px_12px_rgba(124,58,237,0.4)]"
             >
               <Gift size={17} />
               {giftCountBadge > 0 && (
@@ -757,16 +955,146 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
       )}
     </div>
   );
+});
+
+export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
+  room,
+  isHost,
+  isSeatedGuest: _isSeatedGuest,
+  vvKeyboardInsetPx: _vvKeyboardInsetPx = 0,
+  vvHeightPx = 0,
+  isKeyboardOpen = false,
+  isSpeakerMuted = false,
+  messages,
+  members = [],
+  viewers = [],
+  recentGiftToasts,
+  floatingGiftBanner,
+  heartBurstNonce = 0,
+  giftCountBadge,
+  liveTimer = null,
+  liveMusic = null,
+  events = [],
+  onTapEventBanner,
+  composerCommand = null,
+  onChatInputFocus,
+  onChatInputBlur,
+  onToggleEmojiPicker,
+  onSendChatText,
+  onOpenThreeLineMenu,
+  onOpenSeatAdjust,
+  onOpenPkModal,
+  onOpenTimerMenu,
+  onDismissFinishedTimer,
+  onAutoFinishTimer,
+  onTapMusic,
+  onOpenGiftDrawer,
+  onTapHeart,
+  onTapChatUser,
+}: ActualLiveChatAndToolbarProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const justSentRef = useRef(false);
+  const [isScrolledUp, setIsScrolledUp] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const viewportMetrics = useViewportMetrics();
+  const effectiveKeyboardInset =
+    _vvKeyboardInsetPx > 0 ? _vvKeyboardInsetPx : viewportMetrics.keyboardInsetPx;
+  const effectiveKeyboardOpen = isKeyboardOpen || viewportMetrics.isKeyboardOpen;
+  const effectiveVisibleHeight =
+    vvHeightPx > 0
+      ? vvHeightPx
+      : Math.max(240, viewportMetrics.stableHeightPx - effectiveKeyboardInset);
+
+  const prevLenRef = useRef(messages.length);
+  const prevKeyboardOpenRef = useRef(effectiveKeyboardOpen);
+
+  const memberByUid = useMemo(() => {
+    const map = new Map<string, MemberDirectoryProfile>();
+    for (const m of members) map.set(m.uid, m);
+    return map;
+  }, [members]);
+
+  const viewerByUid = useMemo(() => {
+    const map = new Map<string, LiveRoomViewer>();
+    for (const v of viewers) map.set(v.uid, v);
+    return map;
+  }, [viewers]);
+
+  const adminUidSet = useMemo(() => new Set(room.adminIds ?? []), [room.adminIds]);
+
+  const scrollToLatest = useCallback((smooth = false) => {
+    const el = scrollRef.current;
+    if (el) {
+      if (smooth) {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      } else {
+        el.scrollTop = el.scrollHeight;
+      }
+    } else {
+      endRef.current?.scrollIntoView({
+        behavior: smooth ? 'smooth' : 'auto',
+        block: 'end',
+      });
+    }
+    setIsScrolledUp(false);
+    setUnreadCount(0);
+  }, []);
+
+  useEffect(() => {
+    const prevLen = prevLenRef.current;
+    prevLenRef.current = messages.length;
+    if (messages.length <= prevLen) return;
+    if (justSentRef.current || !isScrolledUp) {
+      justSentRef.current = false;
+      const rafId = window.requestAnimationFrame(() => scrollToLatest(false));
+      return () => {
+        window.cancelAnimationFrame(rafId);
+      };
+    }
+    setUnreadCount((c) => c + (messages.length - prevLen));
+  }, [messages.length, isScrolledUp, scrollToLatest]);
+
+  useEffect(() => {
+    const wasOpen = prevKeyboardOpenRef.current;
+    prevKeyboardOpenRef.current = effectiveKeyboardOpen;
+    if (wasOpen === effectiveKeyboardOpen) return;
+    if (justSentRef.current || !isScrolledUp) {
+      justSentRef.current = false;
+      const rafId = window.requestAnimationFrame(() => scrollToLatest(false));
+      return () => {
+        window.cancelAnimationFrame(rafId);
+      };
+    }
+  }, [effectiveKeyboardOpen, isScrolledUp, scrollToLatest]);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const away = distanceFromBottom > 28;
+    setIsScrolledUp((prev) => (prev === away ? prev : away));
+    if (!away) {
+      setUnreadCount((prev) => (prev === 0 ? prev : 0));
+    }
+  }, []);
+
+  const handleAfterSend = useCallback(() => {
+    justSentRef.current = true;
+    setIsScrolledUp(false);
+    setUnreadCount(0);
+    window.requestAnimationFrame(() => scrollToLatest(false));
+  }, [scrollToLatest]);
 
   const availableBelowHeaderPx =
-    vvHeightPx > 0 ? Math.max(108, vvHeightPx - 64) : 180;
+    effectiveVisibleHeight > 0 ? Math.max(108, effectiveVisibleHeight - 64) : 180;
   const dockedChatHeightPx =
-    vvHeightPx > 0
+    effectiveVisibleHeight > 0
       ? Math.max(
           64,
           Math.min(
             90,
-            Math.round(vvHeightPx * 0.25),
+            Math.round(effectiveVisibleHeight * 0.25),
             availableBelowHeaderPx - 48
           )
         )
@@ -775,17 +1103,19 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
   return (
     <div
       style={
-        isKeyboardOpen
-          ? { maxHeight: `${availableBelowHeaderPx}px` }
+        effectiveKeyboardOpen
+          ? {
+              maxHeight: `${availableBelowHeaderPx}px`,
+              transform: 'translate3d(0, calc(-1 * var(--hiraya-kb-inset, 0px)), 0)',
+            }
           : undefined
       }
       className={
-        isKeyboardOpen
-          ? 'absolute inset-x-0 bottom-0 z-[35] flex flex-col justify-end px-2 pb-1.5 pt-2 rounded-t-2xl bg-gradient-to-t from-[#090218]/84 via-[#0E0426]/55 to-transparent gap-1 transition-[padding,gap,background-color] duration-150 ease-out'
-          : 'relative z-30 flex-1 min-h-0 flex flex-col justify-end px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-0 bg-gradient-to-t from-[#090218]/65 via-[#0C0422]/26 to-transparent gap-1.5 transition-[padding,gap,background-color] duration-150 ease-out'
+        effectiveKeyboardOpen
+          ? 'absolute inset-x-0 bottom-0 z-[35] flex flex-col justify-end px-2 pb-1.5 pt-2 rounded-t-2xl bg-gradient-to-t from-[#090218]/84 via-[#0E0426]/55 to-transparent gap-1 will-change-transform'
+          : 'relative z-30 flex-1 min-h-0 flex flex-col justify-end px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-0 bg-gradient-to-t from-[#090218]/65 via-[#0C0422]/26 to-transparent gap-1.5'
       }
     >
-      {/* Compact 2-3 Line Scrollable Comments During Typing / Full-Height Feed Flush to Grid When Closed */}
       <div
         onClick={(e) => {
           if (isHost) return;
@@ -800,7 +1130,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
           onTapHeart();
         }}
         style={
-          isKeyboardOpen
+          effectiveKeyboardOpen
             ? {
                 height: `${dockedChatHeightPx}px`,
                 maxHeight: `${dockedChatHeightPx}px`,
@@ -808,13 +1138,13 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             : undefined
         }
         className={
-          isKeyboardOpen
+          effectiveKeyboardOpen
             ? 'relative flex-none min-h-0 flex items-stretch justify-between gap-2 overflow-visible'
             : 'relative flex-1 min-h-0 flex items-stretch justify-between gap-2 overflow-visible'
         }
       >
         <div className="min-w-0 flex-1 self-stretch min-h-0 max-w-[80%] sm:max-w-[74%] flex flex-col justify-end space-y-1 relative overflow-hidden">
-          {recentGiftToasts.length > 0 && !isKeyboardOpen && (
+          {recentGiftToasts.length > 0 && !effectiveKeyboardOpen && (
             <div className="flex flex-col items-start gap-1 shrink-0">
               {recentGiftToasts.map((toast) => (
                 <div
@@ -843,7 +1173,7 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             </div>
           )}
 
-          {floatingGiftBanner && recentGiftToasts.length === 0 && !isKeyboardOpen && (
+          {floatingGiftBanner && recentGiftToasts.length === 0 && !effectiveKeyboardOpen && (
             <div className="hiraya-comment-in inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/55 border border-white/15 text-[10.5px] font-semibold text-white max-w-full shrink-0">
               <span>{floatingGiftBanner.giftIcon}</span>
               <span className="truncate">
@@ -859,17 +1189,17 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             data-live-chat-scroll="true"
             onScroll={handleScroll}
             style={{
-              ...(isKeyboardOpen
+              ...(effectiveKeyboardOpen
                 ? { maxHeight: `${dockedChatHeightPx}px` }
                 : undefined),
-              WebkitMaskImage: isKeyboardOpen
+              WebkitMaskImage: effectiveKeyboardOpen
                 ? 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.55) 8px, #000 18px, #000 100%)'
                 : 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.65) 10px, #000 24px, #000 100%)',
-              maskImage: isKeyboardOpen
+              maskImage: effectiveKeyboardOpen
                 ? 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.55) 8px, #000 18px, #000 100%)'
                 : 'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.65) 10px, #000 24px, #000 100%)',
             }}
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y pr-1 no-scrollbar transition-[max-height] duration-200 ease-out"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y pr-1 no-scrollbar [contain:layout_style]"
           >
             <div className="min-h-full flex flex-col justify-end gap-1.5 pt-1">
               {(room.setupConfig?.announcement ||
@@ -916,101 +1246,16 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
                       : '');
 
                   return (
-                    <div
+                    <LiveChatMessageRow
                       key={msg.id}
-                      className="flex items-start text-[12.5px] leading-[1.38]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => msg.uid && onTapChatUser(msg.uid)}
-                        style={{
-                          WebkitMaskImage:
-                            'linear-gradient(to right, #000 0%, #000 84%, transparent 100%)',
-                          maskImage:
-                            'linear-gradient(to right, #000 0%, #000 84%, transparent 100%)',
-                        }}
-                        className={`inline-flex items-start gap-1 max-w-[300px] sm:max-w-[340px] text-left cursor-pointer border-0 transition-colors duration-75 ${
-                          msg.type === 'gift'
-                            ? 'pl-2.5 pr-5 py-1 rounded-xl bg-gradient-to-r from-[#1A073B]/60 via-[#1A073B]/34 to-transparent hover:from-[#240B4F]/72'
-                            : 'pl-2.5 pr-5 py-1 rounded-xl bg-gradient-to-r from-[#0B0420]/46 via-[#0E0528]/26 to-transparent hover:from-[#16083B]/58'
-                        }`}
-                      >
-                        <div className="min-w-0 leading-[1.38] [text-shadow:0_1px_4px_rgba(6,2,18,0.94),0_0_10px_rgba(6,2,18,0.58)]">
-                          {/* Inline Badges & Sender Name */}
-                          <span className="inline-flex items-center flex-wrap gap-1 mr-1.5 align-middle">
-                            {isRoomHost && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#0D9488] text-[9px] font-extrabold text-white leading-none shadow-sm">
-                                <Crown size={8.5} className="text-[#FDE68A]" />
-                                Host
-                              </span>
-                            )}
-                            {!isRoomHost && isRoomAdmin && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-[#FFF7D6] leading-none shadow-sm">
-                                <ShieldCheck size={8.5} className="text-[#F4D06F]" />
-                                Admin
-                              </span>
-                            )}
-                            {typeof level === 'number' && level > 0 && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-full bg-[#240E52]/75 text-[9px] font-extrabold text-[#FDE68A] tabular-nums leading-none">
-                                💎 {level}
-                              </span>
-                            )}
-                            {famBadge && (
-                              <span className="px-1.5 py-[2px] rounded-full bg-[#4C1D95]/65 text-[9px] font-bold text-[#E9D5FF] leading-none">
-                                {famBadge}
-                              </span>
-                            )}
-                            {vip > 0 && (
-                              <span className="px-1.5 py-[2px] rounded-full bg-gradient-to-r from-[#F59E0B] to-[#F4D06F] text-[9px] font-extrabold text-[#1A0836] tabular-nums leading-none">
-                                VIP {vip}
-                              </span>
-                            )}
-                            <span
-                              className={
-                                msg.type === 'gift'
-                                  ? 'font-bold text-[#FDE68A]'
-                                  : msg.type === 'join'
-                                    ? 'font-semibold text-[#C4B5FD]'
-                                    : 'font-semibold text-[#C4B5FD]'
-                              }
-                            >
-                              {msg.type === 'join' ? msg.name : `${msg.name} :`}
-                            </span>
-                          </span>
-                          {msg.type === 'reaction' && msg.stickerEmoji ? (
-                            <>
-                              {msg.targetName && msg.targetName !== msg.name && (
-                                <span className="font-semibold text-[#DDD6FE]">
-                                  @{msg.targetName}
-                                </span>
-                              )}
-                              <span className="block mt-1">
-                                <AnimatedStickerArt
-                                  stickerId={msg.stickerId}
-                                  emoji={msg.stickerEmoji}
-                                  animate={false}
-                                  className="w-7 h-7"
-                                />
-                              </span>
-                            </>
-                          ) : (
-                            <span
-                              className={
-                                msg.type === 'reaction'
-                                  ? 'text-[18px] leading-none align-middle'
-                                  : msg.type === 'join'
-                                    ? 'text-[#DDD3F3]/90 font-medium'
-                                    : msg.type === 'gift'
-                                      ? 'text-[#FEF08A] font-semibold'
-                                      : 'text-white font-medium break-words'
-                              }
-                            >
-                              {msg.text}
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    </div>
+                      msg={msg}
+                      isRoomHost={isRoomHost}
+                      isRoomAdmin={isRoomAdmin}
+                      level={level}
+                      vip={vip}
+                      famBadge={famBadge}
+                      onTapChatUser={onTapChatUser}
+                    />
                   );
                 })
               )}
@@ -1042,16 +1287,18 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
                 <LiveCountdownTimerPill
                   timer={liveTimer}
                   canEdit={isHost}
-                  compact={isKeyboardOpen}
+                  compact={effectiveKeyboardOpen}
+                  isSpeakerMuted={isSpeakerMuted}
                   onTapTimer={isHost ? onOpenTimerMenu : undefined}
                   onDismiss={isHost ? onDismissFinishedTimer : undefined}
+                  onAutoFinish={onAutoFinishTimer}
                 />
               )}
               {liveMusic && (
                 <LiveMusicDiscPill
                   music={liveMusic}
                   canEdit={isHost}
-                  compact={isKeyboardOpen}
+                  compact={effectiveKeyboardOpen}
                   onTapMusic={isHost ? onTapMusic : undefined}
                 />
               )}
@@ -1067,25 +1314,12 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
             aria-label={isHost ? 'Viewer likes area' : 'Tap right side to send heart like'}
             className={`relative w-16 sm:w-20 flex-1 shrink-0 flex items-end justify-end bg-transparent focus:outline-none overflow-visible ${
               isHost ? 'cursor-default' : 'cursor-pointer'
-            } ${isKeyboardOpen ? 'min-h-[36px]' : 'min-h-[60px]'}`}
+            } ${effectiveKeyboardOpen ? 'min-h-[36px]' : 'min-h-[60px]'}`}
           >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-1 h-full overflow-visible"
-            >
-              {floatingHearts.map((fh) => (
-                <span
-                  key={fh.id}
-                  style={{ '--heart-drift': `${fh.drift}px` } as Record<string, string>}
-                  className="hiraya-float-heart pointer-events-none absolute bottom-0 right-2 text-[#C084FC] drop-shadow-[0_0_8px_rgba(192,132,252,0.85)]"
-                >
-                  <Heart size={fh.size} className="fill-[#A855F7] text-[#F5D0FE]" />
-                </span>
-              ))}
-            </div>
+            <LiveFloatingHeartsLayer burstNonce={heartBurstNonce} />
           </button>
 
-          {!isKeyboardOpen && (
+          {!effectiveKeyboardOpen && (
             <LiveEventMiniSlideshowBanner
               events={events}
               onTapBanner={onTapEventBanner}
@@ -1094,7 +1328,21 @@ export const ActualLiveChatAndToolbar = memo(function ActualLiveChatAndToolbar({
         </div>
       </div>
 
-      {toolbarRowNode}
+      <LiveChatComposer
+        isHost={isHost}
+        isKeyboardOpen={effectiveKeyboardOpen}
+        giftCountBadge={giftCountBadge}
+        composerCommand={composerCommand}
+        onSendChatText={onSendChatText}
+        onAfterSend={handleAfterSend}
+        onChatInputFocus={onChatInputFocus}
+        onChatInputBlur={onChatInputBlur}
+        onToggleEmojiPicker={onToggleEmojiPicker}
+        onOpenThreeLineMenu={onOpenThreeLineMenu}
+        onOpenSeatAdjust={onOpenSeatAdjust}
+        onOpenPkModal={onOpenPkModal}
+        onOpenGiftDrawer={onOpenGiftDrawer}
+      />
     </div>
   );
 });

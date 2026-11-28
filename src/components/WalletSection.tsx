@@ -43,6 +43,7 @@ interface WalletSectionProps {
 }
 
 type WalletTab = 'recharge' | 'history' | 'cashout';
+const WALLET_LIST_STEP = 35;
 
 export const WalletSection = memo(function WalletSection({
   myAccount,
@@ -68,6 +69,15 @@ export const WalletSection = memo(function WalletSection({
   const [wdGcashNumber, setWdGcashNumber] = useState('');
   const [wdAccountName, setWdAccountName] = useState('');
   const [wdBusy, setWdBusy] = useState(false);
+  const [txLimit, setTxLimit] = useState(WALLET_LIST_STEP);
+  const [orderLimit, setOrderLimit] = useState(WALLET_LIST_STEP);
+  const [wdLimit, setWdLimit] = useState(WALLET_LIST_STEP);
+
+  useEffect(() => {
+    setTxLimit(WALLET_LIST_STEP);
+    setOrderLimit(WALLET_LIST_STEP);
+    setWdLimit(WALLET_LIST_STEP);
+  }, [tab]);
 
   useEffect(() => {
     void fetchDiamondPackagesFromServer().then((list) => setPackages(list));
@@ -408,13 +418,13 @@ export const WalletSection = memo(function WalletSection({
               </div>
 
               {transactions.length > 0 ? (
-                <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
-                  {transactions.map((tx) => {
+                <div className="space-y-2 max-h-[420px] overflow-y-auto overscroll-contain pr-1">
+                  {transactions.slice(0, txLimit).map((tx) => {
                     const isPositive = tx.amountDiamonds >= 0;
                     return (
                       <div
                         key={tx.id}
-                        className="p-3 rounded-xl bg-[#0D0521] border border-[#3D1F6E] flex items-center justify-between gap-2"
+                        className="hiraya-cv-auto p-3 rounded-xl bg-[#0D0521] border border-[#3D1F6E] flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
@@ -452,6 +462,15 @@ export const WalletSection = memo(function WalletSection({
                       </div>
                     );
                   })}
+                  {transactions.length > txLimit && (
+                    <button
+                      type="button"
+                      onClick={() => setTxLimit((prev) => prev + WALLET_LIST_STEP)}
+                      className="w-full py-2 rounded-xl bg-[#160931] border border-[#F4D06F]/35 text-[11px] font-semibold text-[#F4D06F] cursor-pointer"
+                    >
+                      Show More ({transactions.length - txLimit} more)
+                    </button>
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-[#9E8EC4] py-6 text-center">
@@ -472,11 +491,11 @@ export const WalletSection = memo(function WalletSection({
               </div>
 
               {rechargeOrders.length > 0 ? (
-                <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
-                  {rechargeOrders.map((ord) => (
+                <div className="space-y-2 max-h-[420px] overflow-y-auto overscroll-contain pr-1">
+                  {rechargeOrders.slice(0, orderLimit).map((ord) => (
                     <div
                       key={ord.id}
-                      className="p-3 rounded-xl bg-[#0D0521] border border-[#3D1F6E] flex items-center justify-between gap-2"
+                      className="hiraya-cv-auto p-3 rounded-xl bg-[#0D0521] border border-[#3D1F6E] flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0 space-y-0.5">
                         <p className="text-xs font-bold text-[#F8F5FF] tabular-nums">
@@ -503,6 +522,15 @@ export const WalletSection = memo(function WalletSection({
                       )}
                     </div>
                   ))}
+                  {rechargeOrders.length > orderLimit && (
+                    <button
+                      type="button"
+                      onClick={() => setOrderLimit((prev) => prev + WALLET_LIST_STEP)}
+                      className="w-full py-2 rounded-xl bg-[#160931] border border-[#F4D06F]/35 text-[11px] font-semibold text-[#F4D06F] cursor-pointer"
+                    >
+                      Show More ({rechargeOrders.length - orderLimit} more)
+                    </button>
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-[#9E8EC4] py-6 text-center">
@@ -592,11 +620,11 @@ export const WalletSection = memo(function WalletSection({
                 Withdrawal Requests
               </h2>
               {withdrawals.length > 0 ? (
-                <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-                  {withdrawals.map((wd) => (
+                <div className="space-y-2 max-h-[380px] overflow-y-auto overscroll-contain pr-1">
+                  {withdrawals.slice(0, wdLimit).map((wd) => (
                     <div
                       key={wd.id}
-                      className="p-3 rounded-xl bg-[#0D0521] border border-[#3D1F6E] space-y-1"
+                      className="hiraya-cv-auto p-3 rounded-xl bg-[#0D0521] border border-[#3D1F6E] space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-[#F4D06F] tabular-nums">
@@ -616,6 +644,15 @@ export const WalletSection = memo(function WalletSection({
                       )}
                     </div>
                   ))}
+                  {withdrawals.length > wdLimit && (
+                    <button
+                      type="button"
+                      onClick={() => setWdLimit((prev) => prev + WALLET_LIST_STEP)}
+                      className="w-full py-2 rounded-xl bg-[#160931] border border-[#F4D06F]/35 text-[11px] font-semibold text-[#F4D06F] cursor-pointer"
+                    >
+                      Show More ({withdrawals.length - wdLimit} more)
+                    </button>
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-[#9E8EC4] py-6 text-center">

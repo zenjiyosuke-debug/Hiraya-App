@@ -5,6 +5,7 @@ import {
   getThreeDStickerPresetForEffect,
 } from './camera/presetRegistry';
 import { ThreeStickerRenderer } from './camera/threeStickerRenderer';
+import { performanceManager } from '../../utils/performanceManager';
 import {
   LIVE_STICKERS_CATALOG,
   type LiveEffectConfig,
@@ -721,9 +722,8 @@ export function LiveEffectStickerOverlay({
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    if (particlesRef.current.length === 0) {
-      particlesRef.current = createEffectParticles(16);
-    }
+    const budget = performanceManager.getEffectsBudget();
+    particlesRef.current = createEffectParticles(budget.particleCount);
 
     if (wantsThreeD && canvas3d && !threeRendererRef.current) {
       const r = new ThreeStickerRenderer(canvas3d);
@@ -745,19 +745,18 @@ export function LiveEffectStickerOverlay({
     }
 
     let rafId = 0;
+    let disposed = false;
     let lastTs = performance.now();
     let lastDrawTs = 0;
 
     const loop = (now: number) => {
-      if (document.hidden) {
-        lastTs = now;
-        if (!reduceMotion) {
-          rafId = window.requestAnimationFrame(loop);
-        }
+      if (disposed || document.hidden) {
+        rafId = 0;
         return;
       }
 
-      if (!reduceMotion && lastDrawTs > 0 && now - lastDrawTs < 34) {
+      const frameIntervalMs = performanceManager.getEffectsBudget().frameIntervalMs;
+      if (!reduceMotion && lastDrawTs > 0 && now - lastDrawTs < frameIntervalMs) {
         rafId = window.requestAnimationFrame(loop);
         return;
       }
@@ -814,13 +813,33 @@ export function LiveEffectStickerOverlay({
         skipThreeDRigs: threeRendered,
       });
 
-      if (!reduceMotion) {
+      if (!reduceMotion && !disposed && !document.hidden) {
         rafId = window.requestAnimationFrame(loop);
       }
     };
 
-    rafId = window.requestAnimationFrame(loop);
+    const startIfVisible = () => {
+      if (disposed || document.hidden || rafId) return;
+      lastTs = performance.now();
+      rafId = window.requestAnimationFrame(loop);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        startIfVisible();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    startIfVisible();
     return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (rafId) window.cancelAnimationFrame(rafId);
       if (resizeObserver) resizeObserver.disconnect();
     };

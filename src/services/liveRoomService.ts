@@ -36,6 +36,7 @@ import type {
   LiveSeatRequest,
   UserAccount,
 } from '../types/community';
+import { fetchJsonDeduplicated } from '../utils/networkClient';
 
 const YOUTUBE_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 export const YOUTUBE_SYNC_PREFIX = '[[YT_SYNC]]';
@@ -1495,33 +1496,37 @@ export async function requestLiveKitToken(
   }
   const token = await user.getIdToken();
 
-  const res = await fetch('/api/livekit/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ roomId, wantPublish }),
-  });
-
-  const body = (await res.json().catch(() => ({}))) as Partial<
-    LiveKitTokenResponse
-  > & {
-    error?: string;
-    missingEnv?: string[];
-  };
-
-  if (!res.ok || !body.token || !body.url) {
-    const missingNote =
-      Array.isArray(body.missingEnv) && body.missingEnv.length > 0
-        ? ` (Missing env: ${body.missingEnv.join(', ')})`
-        : '';
-    throw new Error(
-      (body.error || 'Unable to connect to LiveKit room server.') + missingNote
+  try {
+    const body = await fetchJsonDeduplicated<Partial<LiveKitTokenResponse>>(
+      '/api/livekit/token',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ roomId, wantPublish }),
+        timeoutMs: 10_000,
+        retries: 1,
+        retryDelayMs: 250,
+      }
     );
+    if (!body?.token || !body?.url) {
+      throw new Error('Unable to connect to LiveKit room server.');
+    }
+    return body as LiveKitTokenResponse;
+  } catch (err) {
+    const missingEnv = (err as { missingEnv?: string[] })?.missingEnv;
+    const missingNote =
+      Array.isArray(missingEnv) && missingEnv.length > 0
+        ? ` (Missing env: ${missingEnv.join(', ')})`
+        : '';
+    const baseMsg =
+      err instanceof Error
+        ? err.message
+        : 'Unable to connect to LiveKit room server.';
+    throw new Error(baseMsg + missingNote);
   }
-
-  return body as LiveKitTokenResponse;
 }
 
 export interface YouTubeSearchVideoItem {
@@ -1581,32 +1586,35 @@ export async function searchYouTubeVideos(
   }
 
   const token = await user.getIdToken();
-  const res = await fetch(
-    `/api/youtube/search?q=${encodeURIComponent(cleanQuery)}`,
-    {
-      method: 'GET',
-      signal,
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+  try {
+    const body = await fetchJsonDeduplicated<{ items?: YouTubeSearchVideoItem[] }>(
+      `/api/youtube/search?q=${encodeURIComponent(cleanQuery)}`,
+      {
+        method: 'GET',
+        signal,
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cacheTtlMs: 90_000,
+        dedupeKey: `yt-search:${cleanQuery.toLowerCase()}`,
+        timeoutMs: 10_000,
+        retries: 1,
+        retryDelayMs: 250,
+      }
+    );
+    return Array.isArray(body?.items) ? body.items : [];
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw err;
     }
-  );
-
-  const body = (await res.json().catch(() => ({}))) as {
-    items?: YouTubeSearchVideoItem[];
-    error?: string;
-    missingEnv?: string[];
-  };
-
-  if (!res.ok) {
+    const missingEnv = (err as { missingEnv?: string[] })?.missingEnv;
     const missingNote =
-      Array.isArray(body.missingEnv) && body.missingEnv.length > 0
-        ? ` (${body.missingEnv.join(', ')})`
+      Array.isArray(missingEnv) && missingEnv.length > 0
+        ? ` (${missingEnv.join(', ')})`
         : '';
-    throw new Error((body.error || 'YouTube search failed.') + missingNote);
+    const baseMsg = err instanceof Error ? err.message : 'YouTube search failed.';
+    throw new Error(baseMsg + missingNote);
   }
-
-  return Array.isArray(body.items) ? body.items : [];
 }
 
 export async function updateLiveRoomYouTubeVideo(

@@ -3,6 +3,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import {
   createLiveKitRoomToken,
   createSignedCloudinaryPayload,
@@ -22,9 +23,208 @@ import {
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+const COMPRESSIBLE_RE =
+  /^(?:application\/json|application\/javascript|text\/|image\/svg\+xml|application\/wasm)/i;
+const BINARY_MEDIA_EXT_RE = /\.(?:mp4|webm|mov|m4v|webp|png|jpe?g|gif|avif|ico|woff2?)$/i;
+
+function createGzipMiddleware() {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const acceptEncoding = String(req.headers['accept-encoding'] || '');
+    if (
+      !acceptEncoding.includes('gzip') ||
+      req.method === 'HEAD' ||
+      Boolean(req.headers.range) ||
+      req.path === '/api/paymongo/webhook' ||
+      BINARY_MEDIA_EXT_RE.test(req.path)
+    ) {
+      next();
+      return;
+    }
+
+    const origWriteHead = res.writeHead.bind(res);
+    const origWrite = res.write.bind(res);
+    const origEnd = res.end.bind(res);
+
+    let bypass = false;
+    let mode: 'pending' | 'passthrough' | 'buffering' = 'pending';
+    let bufferedBytes = 0;
+    const chunks: Buffer[] = [];
+    const MAX_BUFFER_BYTES = 2 * 1024 * 1024;
+    let pendingStatusCode: number | null = null;
+    let pendingStatusMessage: string | undefined;
+
+    const flushUncompressed = () => {
+      bypass = true;
+      mode = 'passthrough';
+      if (pendingStatusCode !== null && !res.headersSent) {
+        const code = pendingStatusCode;
+        const msg = pendingStatusMessage;
+        pendingStatusCode = null;
+        pendingStatusMessage = undefined;
+        if (msg !== undefined) {
+          origWriteHead(code, msg);
+        } else {
+          origWriteHead(code);
+        }
+      }
+      for (const c of chunks) {
+        origWrite(c);
+      }
+      chunks.length = 0;
+    };
+
+    const decideMode = (): boolean => {
+      if (bypass) return false;
+      if (mode !== 'pending') return mode === 'buffering';
+      if (res.headersSent) {
+        mode = 'passthrough';
+        bypass = true;
+        return false;
+      }
+      const existingEnc = res.getHeader('content-encoding');
+      if (existingEnc) {
+        mode = 'passthrough';
+        bypass = true;
+        return false;
+      }
+      const ctype = String(res.getHeader('content-type') ?? '');
+      if (ctype && COMPRESSIBLE_RE.test(ctype)) {
+        mode = 'buffering';
+        return true;
+      }
+      mode = 'passthrough';
+      bypass = true;
+      return false;
+    };
+
+    res.writeHead = ((
+      statusCode: number,
+      reasonOrHeaders?: string | http.OutgoingHttpHeaders,
+      maybeHeaders?: http.OutgoingHttpHeaders
+    ) => {
+      if (bypass) {
+        if (typeof reasonOrHeaders === 'string') {
+          return origWriteHead(statusCode, reasonOrHeaders, maybeHeaders);
+        }
+        return reasonOrHeaders !== undefined
+          ? origWriteHead(statusCode, reasonOrHeaders)
+          : origWriteHead(statusCode);
+      }
+      let hdrs: http.OutgoingHttpHeaders | undefined;
+      if (typeof reasonOrHeaders === 'string') {
+        pendingStatusMessage = reasonOrHeaders;
+        hdrs = maybeHeaders;
+      } else if (reasonOrHeaders && typeof reasonOrHeaders === 'object') {
+        hdrs = reasonOrHeaders;
+      }
+      pendingStatusCode = statusCode;
+      if (hdrs) {
+        for (const [k, v] of Object.entries(hdrs)) {
+          if (v !== undefined) res.setHeader(k, v);
+        }
+      }
+      if (!decideMode()) {
+        bypass = true;
+        const code = pendingStatusCode;
+        const msg = pendingStatusMessage;
+        pendingStatusCode = null;
+        pendingStatusMessage = undefined;
+        return msg !== undefined ? origWriteHead(code, msg) : origWriteHead(code);
+      }
+      return res;
+    }) as typeof res.writeHead;
+
+    res.write = ((
+      chunk: unknown,
+      encodingOrCb?: BufferEncoding | ((error: Error | null | undefined) => void),
+      cb?: (error: Error | null | undefined) => void
+    ) => {
+      if (bypass) {
+        return origWrite(chunk as never, encodingOrCb as never, cb as never);
+      }
+      const encoding = typeof encodingOrCb === 'string' ? encodingOrCb : undefined;
+      const callback = typeof encodingOrCb === 'function' ? encodingOrCb : cb;
+      if (decideMode()) {
+        const buf = Buffer.isBuffer(chunk)
+          ? chunk
+          : Buffer.from(String(chunk), encoding || 'utf8');
+        bufferedBytes += buf.length;
+        if (bufferedBytes > MAX_BUFFER_BYTES) {
+          flushUncompressed();
+          return origWrite(buf, callback as never);
+        }
+        chunks.push(buf);
+        callback?.(null);
+        return true;
+      }
+      flushUncompressed();
+      return origWrite(chunk as never, encodingOrCb as never, cb as never);
+    }) as typeof res.write;
+
+    res.end = ((
+      chunk?: unknown,
+      encodingOrCb?: BufferEncoding | (() => void),
+      cb?: () => void
+    ) => {
+      if (bypass) {
+        return origEnd(chunk as never, encodingOrCb as never, cb as never);
+      }
+      const encoding = typeof encodingOrCb === 'string' ? encodingOrCb : undefined;
+      const callback = typeof encodingOrCb === 'function' ? encodingOrCb : cb;
+
+      if (decideMode()) {
+        if (chunk !== undefined && chunk !== null && typeof chunk !== 'function') {
+          const buf = Buffer.isBuffer(chunk)
+            ? chunk
+            : Buffer.from(String(chunk), encoding || 'utf8');
+          bufferedBytes += buf.length;
+          chunks.push(buf);
+        }
+        const total = Buffer.concat(chunks);
+        chunks.length = 0;
+
+        if (total.length < 1024 || res.headersSent) {
+          flushUncompressed();
+          return origEnd(total, callback);
+        }
+
+        zlib.gzip(total, (gzErr, compressed) => {
+          bypass = true;
+          if (gzErr || res.writableEnded || res.headersSent) {
+            flushUncompressed();
+            if (!res.writableEnded) {
+              origEnd(total, callback);
+            }
+            return;
+          }
+          res.removeHeader('content-length');
+          res.setHeader('Content-Encoding', 'gzip');
+          res.setHeader('Vary', 'Accept-Encoding');
+          if (pendingStatusCode !== null) {
+            const code = pendingStatusCode;
+            const msg = pendingStatusMessage;
+            pendingStatusCode = null;
+            pendingStatusMessage = undefined;
+            if (msg !== undefined) origWriteHead(code, msg);
+            else origWriteHead(code);
+          }
+          origEnd(compressed, callback);
+        });
+        return res;
+      }
+
+      flushUncompressed();
+      return origEnd(chunk as never, encodingOrCb as never, cb as never);
+    }) as typeof res.end;
+
+    next();
+  };
+}
+
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
+  app.use(createGzipMiddleware());
   const httpServer = http.createServer(app);
 
   // Raw body parser MUST precede express.json for cryptographic PayMongo webhook HMAC verification
@@ -136,6 +336,10 @@ async function startServer() {
   });
 
   if (!IS_PROD) {
+    app.use('/assets', (_req: Request, res: Response, next: NextFunction) => {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      next();
+    });
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {

@@ -107,7 +107,7 @@ const MemberRowCard = memo(function MemberRowCard({
   return (
     <div
       id={cardDomId}
-      className={`tno-member-row-card hiraya-feed-card ${
+      className={`tno-member-row-card hiraya-feed-card hiraya-cv-auto ${
         isOwner ? 'tno-member-row-owner' : ''
       } px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-3 ${
         isHighlighted ? 'tno-target-flash' : ''
@@ -250,8 +250,7 @@ interface MembersSectionProps {
   onStartDirectMessage: (member: MemberDirectoryProfile) => Promise<void>;
 }
 
-const INITIAL_RENDER_BATCH = 18;
-const SECOND_RENDER_BATCH = 56;
+const ROSTER_RENDER_STEP = 36;
 const COMMUNITY_RENDER_STEP = 36;
 
 export const MembersSection = memo(function MembersSection({
@@ -293,12 +292,13 @@ export const MembersSection = memo(function MembersSection({
       );
   }, [communityMembers, roleFilter, deferredFilter]);
 
-  const [renderLimit, setRenderLimit] = useState(INITIAL_RENDER_BATCH);
+  const [renderLimit, setRenderLimit] = useState(ROSTER_RENDER_STEP);
   const [communityRenderLimit, setCommunityRenderLimit] = useState(
     COMMUNITY_RENDER_STEP
   );
 
   useEffect(() => {
+    setRenderLimit(ROSTER_RENDER_STEP);
     setCommunityRenderLimit(COMMUNITY_RENDER_STEP);
   }, [deferredFilter, roleFilter, directoryTab]);
 
@@ -308,22 +308,9 @@ export const MembersSection = memo(function MembersSection({
       (m) => `card-${m.id}` === highlightedId
     );
     if (idx >= renderLimit) {
-      setRenderLimit(filteredMembers.length);
+      setRenderLimit(idx + 12);
     }
   }, [highlightedId, filteredMembers, renderLimit]);
-
-  useEffect(() => {
-    if (renderLimit >= filteredMembers.length) return;
-    const raf = window.requestAnimationFrame(() => {
-      setRenderLimit((prev) => {
-        if (prev < SECOND_RENDER_BATCH) {
-          return Math.min(SECOND_RENDER_BATCH, filteredMembers.length);
-        }
-        return filteredMembers.length;
-      });
-    });
-    return () => window.cancelAnimationFrame(raf);
-  }, [renderLimit, filteredMembers.length]);
 
   const visibleMembers = useMemo(
     () =>
@@ -469,20 +456,33 @@ export const MembersSection = memo(function MembersSection({
         {directoryTab === 'roster' && (
           <>
             {filteredMembers.length > 0 ? (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 sm:gap-3">
-                {visibleMembers.map((member) => (
-                  <MemberRowCard
-                    key={member.id}
-                    member={member}
-                    isHighlighted={highlightedId === `card-${member.id}`}
-                    ownerBadgeLabel={t.membersPage.ownerBadge}
-                    adminBadgeLabel={t.membersPage.adminBadge}
-                    memberBadgeLabel={t.membersPage.memberBadge}
-                    combatPointsLabel={t.membersPage.combatPointsLabel}
-                    clickToEnlargeLabel={t.modals.clickToEnlarge}
-                    onEnlarge={onEnlargeImage}
-                  />
-                ))}
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 sm:gap-3">
+                  {visibleMembers.map((member) => (
+                    <MemberRowCard
+                      key={member.id}
+                      member={member}
+                      isHighlighted={highlightedId === `card-${member.id}`}
+                      ownerBadgeLabel={t.membersPage.ownerBadge}
+                      adminBadgeLabel={t.membersPage.adminBadge}
+                      memberBadgeLabel={t.membersPage.memberBadge}
+                      combatPointsLabel={t.membersPage.combatPointsLabel}
+                      clickToEnlargeLabel={t.modals.clickToEnlarge}
+                      onEnlarge={onEnlargeImage}
+                    />
+                  ))}
+                </div>
+                {filteredMembers.length > renderLimit && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setRenderLimit((prev) => prev + ROSTER_RENDER_STEP)}
+                      className="tno-btn-gold-outline px-5 py-2 rounded-full text-xs font-bold text-[#FCD34D] cursor-pointer"
+                    >
+                      Show More ({filteredMembers.length - renderLimit} remaining)
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="tno-card-role-frame p-8 text-center space-y-3">
@@ -541,7 +541,7 @@ export const MembersSection = memo(function MembersSection({
                     return (
                       <div
                         key={m.uid}
-                        className="tno-card-role-frame hiraya-feed-card p-4 flex flex-col justify-between gap-3"
+                        className="tno-card-role-frame hiraya-feed-card hiraya-cv-auto p-4 flex flex-col justify-between gap-3"
                       >
                         <NeonCorners
                           tone={m.familyRole === 'Owner' ? 'gold' : 'crimson'}

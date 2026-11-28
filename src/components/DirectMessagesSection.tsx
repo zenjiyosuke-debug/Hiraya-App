@@ -1,4 +1,6 @@
 import {
+  memo,
+  useCallback,
   useState,
   useEffect,
   useRef,
@@ -45,6 +47,7 @@ import {
 } from '../services/storageService';
 import { TnoVideoPlayer } from './TnoVideoPlayer';
 import type { LightboxImage } from '../utils/lightbox';
+import { useKeyboardInsetPx } from '../utils/viewportStabilizer';
 
 const DM_EMOJIS = ['❤️', '🔥', '👑', '😊', '😂', '👏', '🙌', '🙏', '✨', '🫡'];
 
@@ -63,7 +66,422 @@ interface DirectMessagesSectionProps {
   groupOnlineCount?: number;
 }
 
-export function DirectMessagesSection({
+type OtherParticipantProfile = {
+  uid: string;
+  username: string;
+  displayName: string;
+  profilePicture: string;
+  bigoId: string;
+  familyRole: UserAccount['familyRole'];
+};
+
+const DirectMessageRow = memo(function DirectMessageRow({
+  msg,
+  isFirstInGroup,
+  isLastInGroup,
+  isFirstMessage,
+  isMine,
+  myDisplayName,
+  otherParticipant,
+  activeConversationId,
+  onEnlargeImage,
+}: {
+  msg: DirectMessage;
+  isFirstInGroup: boolean;
+  isLastInGroup: boolean;
+  isFirstMessage: boolean;
+  isMine: boolean;
+  myDisplayName: string;
+  otherParticipant: OtherParticipantProfile;
+  activeConversationId: string | null;
+  onEnlargeImage: (img: LightboxImage) => void;
+}) {
+  const bubbleRadiusClass = isMine
+    ? `${isFirstInGroup ? 'rounded-tr-2xl' : 'rounded-tr-md'} ${
+        isLastInGroup ? 'rounded-br-2xl' : 'rounded-br-md'
+      } rounded-l-2xl`
+    : `${isFirstInGroup ? 'rounded-tl-2xl' : 'rounded-tl-md'} ${
+        isLastInGroup ? 'rounded-bl-2xl' : 'rounded-bl-md'
+      } rounded-r-2xl`;
+
+  return (
+    <div
+      className={`hiraya-cv-auto ${
+        isFirstInGroup && !isFirstMessage ? 'mt-2.5' : 'mt-0.5'
+      } flex items-end gap-2 ${isMine ? 'justify-end' : 'justify-start'}`}
+    >
+      {!isMine &&
+        (isLastInGroup ? (
+          <img
+            src={otherParticipant.profilePicture || '/hiraya-emblem.svg'}
+            alt={otherParticipant.displayName}
+            loading="lazy"
+            decoding="async"
+            className="w-7 h-7 rounded-full object-cover border border-[#F4D06F]/40 shrink-0 mb-0.5"
+          />
+        ) : (
+          <div className="w-7 shrink-0" aria-hidden="true" />
+        ))}
+
+      <div
+        className={`max-w-[78%] sm:max-w-[66%] flex flex-col ${
+          isMine ? 'items-end' : 'items-start'
+        }`}
+      >
+        <div
+          className={`px-3 py-1.5 ${bubbleRadiusClass} ${
+            isMine
+              ? 'bg-gradient-to-br from-[#8B5CF6] to-[#5B21B6] text-white'
+              : 'bg-[#180A34] border border-[#3B1768] text-[#F8F5FF]'
+          }`}
+        >
+          {msg.isDeleted ? (
+            <p className="text-xs italic opacity-70">Message unsent</p>
+          ) : (
+            <>
+              {msg.text && (
+                <p className="text-[13px] whitespace-pre-wrap break-words leading-snug">
+                  {msg.text}
+                </p>
+              )}
+              {msg.imageUrl && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onEnlargeImage({
+                      src: msg.imageUrl,
+                      title: isMine
+                        ? myDisplayName
+                        : otherParticipant.displayName,
+                      subtitle: 'Private Message Attachment',
+                    })
+                  }
+                  className="mt-1 block rounded-xl overflow-hidden cursor-zoom-in"
+                >
+                  <img
+                    src={msg.imageUrl}
+                    alt="DM attachment"
+                    className="max-h-52 w-auto object-cover"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </button>
+              )}
+              {msg.videoUrl && (
+                <TnoVideoPlayer
+                  src={msg.videoUrl}
+                  className="mt-1 max-h-60 max-w-full rounded-xl bg-black"
+                />
+              )}
+            </>
+          )}
+        </div>
+
+        {(isLastInGroup || (isMine && !msg.isDeleted)) && (
+          <div className="flex items-center gap-2 px-1 mt-0.5 text-[9px] text-[#8E7A73]">
+            {isLastInGroup && msg.createdAt && (
+              <span>
+                {msg.createdAt.toDate().toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+            )}
+            {isMine && !msg.isDeleted && activeConversationId && (
+              <button
+                type="button"
+                onClick={() =>
+                  softDeleteDirectMessage(activeConversationId, msg.id)
+                }
+                className="hover:text-[#F87171] cursor-pointer"
+                aria-label="Delete message"
+              >
+                <Trash2 size={9} />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
+const DirectMessageComposer = memo(function DirectMessageComposer({
+  myAccount,
+  otherParticipant,
+  blockedByMe,
+  blockedByAny,
+  externalError,
+  externalNotice,
+  onClearFeedback,
+}: {
+  myAccount: UserAccount;
+  otherParticipant: OtherParticipantProfile;
+  blockedByMe: boolean;
+  blockedByAny: boolean;
+  externalError: string | null;
+  externalNotice: string | null;
+  onClearFeedback: () => void;
+}) {
+  const [text, setText] = useState('');
+  const [showEmoji, setShowEmoji] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState('');
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoPreview, setVideoPreview] = useState('');
+  const [videoProgress, setVideoProgress] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
+
+  useEffect(() => {
+    return () => {
+      if (videoPreview) URL.revokeObjectURL(videoPreview);
+    };
+  }, [videoPreview]);
+
+  const clearImage = () => {
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    setImageFile(null);
+    setImagePreview('');
+    if (fileRef.current) fileRef.current.value = '';
+  };
+
+  const clearVideo = () => {
+    if (videoPreview) URL.revokeObjectURL(videoPreview);
+    setVideoFile(null);
+    setVideoPreview('');
+    setVideoProgress(null);
+    if (videoRef.current) videoRef.current.value = '';
+  };
+
+  const handleImagePick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    clearVideo();
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+    setLocalError(null);
+  };
+
+  const handleVideoPick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validationError = validateVideoFile(file);
+    if (validationError) {
+      setLocalError(validationError);
+      if (videoRef.current) videoRef.current.value = '';
+      return;
+    }
+    clearImage();
+    if (videoPreview) URL.revokeObjectURL(videoPreview);
+    setVideoFile(file);
+    setVideoPreview(URL.createObjectURL(file));
+    setLocalError(null);
+  };
+
+  const handleSend = async (e: FormEvent) => {
+    e.preventDefault();
+    if (blockedByAny) return;
+    if (!text.trim() && !imageFile && !videoFile) return;
+
+    setSending(true);
+    setLocalError(null);
+    onClearFeedback();
+    try {
+      let imageUrl = '';
+      let videoUrl = '';
+      if (imageFile) {
+        imageUrl = await uploadChatImage(myAccount.uid, imageFile);
+      } else if (videoFile) {
+        setVideoProgress(5);
+        videoUrl = await uploadChatVideo(myAccount.uid, videoFile, (pct) =>
+          setVideoProgress(pct)
+        );
+      }
+      await sendDirectMessage({
+        sender: myAccount,
+        recipient: otherParticipant,
+        text,
+        imageUrl,
+        videoUrl,
+      });
+      setText('');
+      clearImage();
+      clearVideo();
+      setShowEmoji(false);
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : 'Unable to send private message.'
+      );
+    } finally {
+      setSending(false);
+      setVideoProgress(null);
+    }
+  };
+
+  const activeError = localError || externalError;
+
+  return (
+    <div className="border-t border-[#2D1354] px-3 py-2 space-y-1.5 bg-[#0F0522] shrink-0">
+      {activeError && <p className="text-[11px] text-[#FCA5A5]">{activeError}</p>}
+      {externalNotice && (
+        <p className="text-[11px] text-[#A7F3D0]">{externalNotice}</p>
+      )}
+
+      {imagePreview && (
+        <div className="relative inline-block">
+          <img
+            src={imagePreview}
+            alt="Preview"
+            className="h-16 rounded-xl border border-[#F4D06F]/45 object-cover"
+          />
+          <button
+            type="button"
+            onClick={clearImage}
+            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center cursor-pointer"
+          >
+            <X size={10} />
+          </button>
+        </div>
+      )}
+
+      {videoPreview && (
+        <div className="relative inline-block">
+          <video
+            src={videoPreview}
+            muted
+            playsInline
+            controls
+            className="h-20 rounded-xl border border-[#F4D06F]/45 bg-black"
+          />
+          <button
+            type="button"
+            onClick={clearVideo}
+            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center cursor-pointer"
+          >
+            <X size={10} />
+          </button>
+        </div>
+      )}
+
+      {videoProgress !== null && (
+        <div className="space-y-1 px-1">
+          <p className="text-[11px] text-[#F4D06F] tabular-nums">
+            Uploading video
+            {videoFile ? ` (${formatVideoBytes(videoFile.size)})` : ''}...{' '}
+            {videoProgress}%
+          </p>
+          <div className="w-full h-1.5 rounded-full bg-[#1C0B3B] overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-[#7C3AED] to-[#F4D06F] transition-[width] duration-150"
+              style={{ width: `${videoProgress}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {showEmoji && (
+        <div className="flex flex-wrap gap-1 p-1.5 rounded-xl bg-[#16082E] border border-[#F4D06F]/30">
+          {DM_EMOJIS.map((em) => (
+            <button
+              key={em}
+              type="button"
+              onClick={() => setText((prev) => `${prev}${em}`)}
+              className="w-7 h-7 rounded-lg hover:bg-[#27104D] text-sm flex items-center justify-center cursor-pointer"
+            >
+              {em}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {blockedByAny ? (
+        <div className="rounded-xl bg-[#2A0A1E] border border-[#EF4444]/40 p-2 text-center text-xs text-[#FCA5A5]">
+          {blockedByMe
+            ? 'You blocked this conversation. Unblock to send messages.'
+            : 'You cannot reply to this conversation.'}
+        </div>
+      ) : (
+        <form onSubmit={handleSend} className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+            aria-label="Attach photo"
+          >
+            <ImagePlus size={17} />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            onChange={handleImagePick}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => videoRef.current?.click()}
+            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#C084FC] hover:text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+            aria-label="Attach video"
+          >
+            <Video size={17} />
+          </button>
+          <input
+            ref={videoRef}
+            type="file"
+            accept="video/*"
+            onChange={handleVideoPick}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => setShowEmoji((v) => !v)}
+            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+            aria-label="Emoji picker"
+          >
+            <Smile size={17} />
+          </button>
+
+          <input
+            type="text"
+            maxLength={2000}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Aa"
+            className="flex-1 min-w-0 px-3.5 py-1.5 text-xs sm:text-[13px] rounded-full bg-[#180A34] border border-[#3B1768] text-[#F8F5FF] placeholder-[#9483BD] focus:outline-none focus:border-[#F4D06F]"
+          />
+
+          <button
+            type="submit"
+            disabled={sending || (!text.trim() && !imageFile && !videoFile)}
+            aria-label="Send message"
+            className="tno-nav-active w-8 h-8 rounded-full text-white inline-flex items-center justify-center disabled:opacity-45 shrink-0 cursor-pointer"
+          >
+            {sending ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Send size={14} />
+            )}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+});
+
+export const DirectMessagesSection = memo(function DirectMessagesSection({
   myAccount,
   isAdmin,
   members,
@@ -79,20 +497,16 @@ export function DirectMessagesSection({
 }: DirectMessagesSectionProps) {
   const [threadMessages, setThreadMessages] = useState<DirectMessage[]>([]);
   const [memberSearch, setMemberSearch] = useState('');
-  const [text, setText] = useState('');
-  const [showEmoji, setShowEmoji] = useState(false);
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState('');
-  const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [videoPreview, setVideoPreview] = useState('');
-  const [videoProgress, setVideoProgress] = useState<number | null>(null);
-  const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
+  const kbInsetPx = useKeyboardInsetPx();
 
   const threadEndRef = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const videoRef = useRef<HTMLInputElement>(null);
+
+  const handleClearFeedback = useCallback(() => {
+    setErrorMsg(null);
+    setNoticeMsg(null);
+  }, []);
 
   const isApproved = Boolean(
     myAccount && (myAccount.accountStatus === 'approved' || isAdmin)
@@ -178,18 +592,6 @@ export function DirectMessagesSection({
     threadEndRef.current?.scrollIntoView({ behavior: 'auto' });
   }, [threadMessages.length]);
 
-  useEffect(() => {
-    return () => {
-      if (imagePreview) URL.revokeObjectURL(imagePreview);
-    };
-  }, [imagePreview]);
-
-  useEffect(() => {
-    return () => {
-      if (videoPreview) URL.revokeObjectURL(videoPreview);
-    };
-  }, [videoPreview]);
-
   if (!myAccount || !isApproved) {
     return (
       <section className="py-8">
@@ -227,87 +629,6 @@ export function DirectMessagesSection({
   const blockedByAny = Boolean(
     activeConversation && activeConversation.blockedBy.length > 0
   );
-
-  const clearImage = () => {
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImageFile(null);
-    setImagePreview('');
-    if (fileRef.current) fileRef.current.value = '';
-  };
-
-  const clearVideo = () => {
-    if (videoPreview) URL.revokeObjectURL(videoPreview);
-    setVideoFile(null);
-    setVideoPreview('');
-    setVideoProgress(null);
-    if (videoRef.current) videoRef.current.value = '';
-  };
-
-  const handleImagePick = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    clearVideo();
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
-    setErrorMsg(null);
-  };
-
-  const handleVideoPick = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const validationError = validateVideoFile(file);
-    if (validationError) {
-      setErrorMsg(validationError);
-      if (videoRef.current) videoRef.current.value = '';
-      return;
-    }
-    clearImage();
-    if (videoPreview) URL.revokeObjectURL(videoPreview);
-    setVideoFile(file);
-    setVideoPreview(URL.createObjectURL(file));
-    setErrorMsg(null);
-  };
-
-  const handleSend = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!otherParticipant || blockedByAny) return;
-    if (!text.trim() && !imageFile && !videoFile) return;
-
-    setSending(true);
-    setErrorMsg(null);
-    setNoticeMsg(null);
-    try {
-      let imageUrl = '';
-      let videoUrl = '';
-      if (imageFile) {
-        imageUrl = await uploadChatImage(myAccount.uid, imageFile);
-      } else if (videoFile) {
-        setVideoProgress(5);
-        videoUrl = await uploadChatVideo(myAccount.uid, videoFile, (pct) =>
-          setVideoProgress(pct)
-        );
-      }
-      await sendDirectMessage({
-        sender: myAccount,
-        recipient: otherParticipant,
-        text,
-        imageUrl,
-        videoUrl,
-      });
-      setText('');
-      clearImage();
-      clearVideo();
-      setShowEmoji(false);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Unable to send private message.'
-      );
-    } finally {
-      setSending(false);
-      setVideoProgress(null);
-    }
-  };
 
   const handleToggleBlock = async () => {
     if (!activeConversation) return;
@@ -350,8 +671,19 @@ export function DirectMessagesSection({
     >
       <div className="max-w-[1000px] mx-auto px-2 sm:px-4">
         <div
-          className={`rounded-2xl bg-[#0B041B] border border-[#3B1768] shadow-[0_18px_45px_rgba(0,0,0,0.85)] grid grid-cols-1 md:grid-cols-12 min-h-[380px] overflow-hidden ${
-            embedded
+          style={
+            kbInsetPx > 0
+              ? {
+                  height: `calc(var(--hiraya-stable-h, 100dvh) - ${
+                    embedded ? '9.2rem' : '6.2rem'
+                  } - ${kbInsetPx}px)`,
+                }
+              : undefined
+          }
+          className={`rounded-2xl bg-[#0B041B] border border-[#3B1768] shadow-[0_18px_45px_rgba(0,0,0,0.85)] grid grid-cols-1 md:grid-cols-12 min-h-[300px] overflow-hidden ${
+            kbInsetPx > 0
+              ? ''
+              : embedded
               ? 'h-[calc(100dvh-14.2rem)] sm:h-[calc(100dvh-14.8rem)]'
               : 'h-[calc(100dvh-11.2rem)] sm:h-[calc(100dvh-11.8rem)]'
           }`}
@@ -414,7 +746,7 @@ export function DirectMessagesSection({
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-1.5 space-y-0.5">
               {errorMsg && !activeConversationId && (
                 <div className="p-2 rounded-lg bg-[#2A0A1E] text-[11px] text-[#FECACA]">
                   {errorMsg}
@@ -470,7 +802,7 @@ export function DirectMessagesSection({
                           setErrorMsg(null);
                           onSelectConversation(conv.id);
                         }}
-                        className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
+                        className={`hiraya-cv-auto w-full px-2.5 py-2 rounded-xl text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
                           isActive
                             ? 'bg-[#220E47]'
                             : 'hover:bg-[#170933]'
@@ -653,7 +985,7 @@ export function DirectMessagesSection({
                 </div>
 
                 {/* Grouped Messenger Thread Bubbles */}
-                <div className="flex-1 overflow-y-auto px-3 sm:px-4 py-3">
+                <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 py-3">
                   <div className="text-center py-3 mb-2 space-y-1">
                     <img
                       src={otherParticipant.profilePicture || '/hiraya-emblem.svg'}
@@ -678,275 +1010,34 @@ export function DirectMessagesSection({
                     const isLastInGroup = next?.senderUid !== msg.senderUid;
                     const isMine = msg.senderUid === myAccount.uid;
 
-                    const bubbleRadiusClass = isMine
-                      ? `${isFirstInGroup ? 'rounded-tr-2xl' : 'rounded-tr-md'} ${
-                          isLastInGroup ? 'rounded-br-2xl' : 'rounded-br-md'
-                        } rounded-l-2xl`
-                      : `${isFirstInGroup ? 'rounded-tl-2xl' : 'rounded-tl-md'} ${
-                          isLastInGroup ? 'rounded-bl-2xl' : 'rounded-bl-md'
-                        } rounded-r-2xl`;
-
                     return (
-                      <div
+                      <DirectMessageRow
                         key={msg.id}
-                        className={`${
-                          isFirstInGroup && idx > 0 ? 'mt-2.5' : 'mt-0.5'
-                        } flex items-end gap-2 ${
-                          isMine ? 'justify-end' : 'justify-start'
-                        }`}
-                      >
-                        {!isMine &&
-                          (isLastInGroup ? (
-                            <img
-                              src={otherParticipant.profilePicture || '/hiraya-emblem.svg'}
-                              alt={otherParticipant.displayName}
-                              className="w-7 h-7 rounded-full object-cover border border-[#F4D06F]/40 shrink-0 mb-0.5"
-                            />
-                          ) : (
-                            <div className="w-7 shrink-0" aria-hidden="true" />
-                          ))}
-
-                        <div
-                          className={`max-w-[78%] sm:max-w-[66%] flex flex-col ${
-                            isMine ? 'items-end' : 'items-start'
-                          }`}
-                        >
-                          <div
-                            className={`px-3 py-1.5 ${bubbleRadiusClass} ${
-                              isMine
-                                ? 'bg-gradient-to-br from-[#8B5CF6] to-[#5B21B6] text-white'
-                                : 'bg-[#180A34] border border-[#3B1768] text-[#F8F5FF]'
-                            }`}
-                          >
-                            {msg.isDeleted ? (
-                              <p className="text-xs italic opacity-70">
-                                Message unsent
-                              </p>
-                            ) : (
-                              <>
-                                {msg.text && (
-                                  <p className="text-[13px] whitespace-pre-wrap break-words leading-snug">
-                                    {msg.text}
-                                  </p>
-                                )}
-                                {msg.imageUrl && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onEnlargeImage({
-                                        src: msg.imageUrl,
-                                        title: isMine
-                                          ? myAccount.displayName
-                                          : otherParticipant.displayName,
-                                        subtitle: 'Private Message Attachment',
-                                      })
-                                    }
-                                    className="mt-1 block rounded-xl overflow-hidden cursor-zoom-in"
-                                  >
-                                    <img
-                                      src={msg.imageUrl}
-                                      alt="DM attachment"
-                                      className="max-h-52 w-auto object-cover"
-                                      loading="lazy"
-                                    />
-                                  </button>
-                                )}
-                                {msg.videoUrl && (
-                                  <TnoVideoPlayer
-                                    src={msg.videoUrl}
-                                    className="mt-1 max-h-60 max-w-full rounded-xl bg-black"
-                                  />
-                                )}
-                              </>
-                            )}
-                          </div>
-
-                          {(isLastInGroup || (isMine && !msg.isDeleted)) && (
-                            <div className="flex items-center gap-2 px-1 mt-0.5 text-[9px] text-[#8E7A73]">
-                              {isLastInGroup && msg.createdAt && (
-                                <span>
-                                  {msg.createdAt.toDate().toLocaleTimeString([], {
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}
-                                </span>
-                              )}
-                              {isMine && !msg.isDeleted && activeConversation && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    softDeleteDirectMessage(
-                                      activeConversation.id,
-                                      msg.id
-                                    )
-                                  }
-                                  className="hover:text-[#F87171] cursor-pointer"
-                                  aria-label="Delete message"
-                                >
-                                  <Trash2 size={9} />
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
+                        msg={msg}
+                        isFirstInGroup={isFirstInGroup}
+                        isLastInGroup={isLastInGroup}
+                        isFirstMessage={idx === 0}
+                        isMine={isMine}
+                        myDisplayName={myAccount.displayName}
+                        otherParticipant={otherParticipant}
+                        activeConversationId={activeConversation?.id ?? null}
+                        onEnlargeImage={onEnlargeImage}
+                      />
                     );
                   })}
                   <div ref={threadEndRef} />
                 </div>
 
                 {/* Messenger Composer */}
-                <div className="border-t border-[#2D1354] px-3 py-2 space-y-1.5 bg-[#0F0522] shrink-0">
-                  {errorMsg && (
-                    <p className="text-[11px] text-[#FCA5A5]">{errorMsg}</p>
-                  )}
-                  {noticeMsg && (
-                    <p className="text-[11px] text-[#A7F3D0]">{noticeMsg}</p>
-                  )}
-
-                  {imagePreview && (
-                    <div className="relative inline-block">
-                      <img
-                        src={imagePreview}
-                        alt="Preview"
-                        className="h-16 rounded-xl border border-[#F4D06F]/45 object-cover"
-                      />
-                      <button
-                        type="button"
-                        onClick={clearImage}
-                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center cursor-pointer"
-                      >
-                        <X size={10} />
-                      </button>
-                    </div>
-                  )}
-
-                  {videoPreview && (
-                    <div className="relative inline-block">
-                      <video
-                        src={videoPreview}
-                        muted
-                        playsInline
-                        controls
-                        className="h-20 rounded-xl border border-[#F4D06F]/45 bg-black"
-                      />
-                      <button
-                        type="button"
-                        onClick={clearVideo}
-                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center cursor-pointer"
-                      >
-                        <X size={10} />
-                      </button>
-                    </div>
-                  )}
-
-                  {videoProgress !== null && (
-                    <div className="space-y-1 px-1">
-                      <p className="text-[11px] text-[#F4D06F] tabular-nums">
-                        Uploading video
-                        {videoFile ? ` (${formatVideoBytes(videoFile.size)})` : ''}...{' '}
-                        {videoProgress}%
-                      </p>
-                      <div className="w-full h-1.5 rounded-full bg-[#1C0B3B] overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-[#7C3AED] to-[#F4D06F] transition-all duration-150"
-                          style={{ width: `${videoProgress}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {showEmoji && (
-                    <div className="flex flex-wrap gap-1 p-1.5 rounded-xl bg-[#16082E] border border-[#F4D06F]/30">
-                      {DM_EMOJIS.map((em) => (
-                        <button
-                          key={em}
-                          type="button"
-                          onClick={() => setText((prev) => `${prev}${em}`)}
-                          className="w-7 h-7 rounded-lg hover:bg-[#27104D] text-sm flex items-center justify-center cursor-pointer"
-                        >
-                          {em}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {blockedByAny ? (
-                    <div className="rounded-xl bg-[#2A0A1E] border border-[#EF4444]/40 p-2 text-center text-xs text-[#FCA5A5]">
-                      {blockedByMe
-                        ? 'You blocked this conversation. Unblock to send messages.'
-                        : 'You cannot reply to this conversation.'}
-                    </div>
-                  ) : (
-                    <form
-                      onSubmit={handleSend}
-                      className="flex items-center gap-1.5"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => fileRef.current?.click()}
-                        className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
-                        aria-label="Attach photo"
-                      >
-                        <ImagePlus size={17} />
-                      </button>
-                      <input
-                        ref={fileRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleImagePick}
-                        className="hidden"
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => videoRef.current?.click()}
-                        className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#C084FC] hover:text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
-                        aria-label="Attach video"
-                      >
-                        <Video size={17} />
-                      </button>
-                      <input
-                        ref={videoRef}
-                        type="file"
-                        accept="video/*"
-                        onChange={handleVideoPick}
-                        className="hidden"
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => setShowEmoji((v) => !v)}
-                        className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
-                        aria-label="Emoji picker"
-                      >
-                        <Smile size={17} />
-                      </button>
-
-                      <input
-                        type="text"
-                        maxLength={2000}
-                        value={text}
-                        onChange={(e) => setText(e.target.value)}
-                        placeholder={`Aa`}
-                        className="flex-1 min-w-0 px-3.5 py-1.5 text-xs sm:text-[13px] rounded-full bg-[#180A34] border border-[#3B1768] text-[#F8F5FF] placeholder-[#9483BD] focus:outline-none focus:border-[#F4D06F]"
-                      />
-
-                      <button
-                        type="submit"
-                        disabled={sending || (!text.trim() && !imageFile && !videoFile)}
-                        aria-label="Send message"
-                        className="tno-nav-active w-8 h-8 rounded-full text-white inline-flex items-center justify-center disabled:opacity-45 shrink-0 cursor-pointer"
-                      >
-                        {sending ? (
-                          <Loader2 size={14} className="animate-spin" />
-                        ) : (
-                          <Send size={14} />
-                        )}
-                      </button>
-                    </form>
-                  )}
-                </div>
+                <DirectMessageComposer
+                  myAccount={myAccount}
+                  otherParticipant={otherParticipant}
+                  blockedByMe={blockedByMe}
+                  blockedByAny={blockedByAny}
+                  externalError={errorMsg}
+                  externalNotice={noticeMsg}
+                  onClearFeedback={handleClearFeedback}
+                />
               </>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-2 text-[#98827B]">
@@ -965,4 +1056,4 @@ export function DirectMessagesSection({
       </div>
     </section>
   );
-}
+});

@@ -230,6 +230,7 @@ import {
 } from './services/hirayaEconomyService';
 import { fetchIntegrationsStatus } from './services/storageService';
 import { type LightboxImage, memberToLightbox } from './utils/lightbox';
+import { performanceManager } from './utils/performanceManager';
 
 export type PageSection =
   | 'home'
@@ -485,10 +486,6 @@ export default function App() {
       return null;
     }
   });
-  const [hasActivatedLiveStage, setHasActivatedLiveStage] = useState(() => {
-    const initial = getSectionFromLocation();
-    return Boolean(initialRoomParam) || initial === 'live' || initial === 'voice' || initial === 'video';
-  });
   const [isLiveMinimized, setIsLiveMinimized] = useState(false);
   const [hasActiveLiveRoom, setHasActiveLiveRoom] = useState(false);
   const [pendingJoinRoomId, setPendingJoinRoomId] = useState<string | null>(
@@ -589,6 +586,14 @@ export default function App() {
     return () => {
       active = false;
       unsubscribe?.();
+    };
+  }, []);
+
+  // Global Adaptive Performance Manager
+  useEffect(() => {
+    performanceManager.start();
+    return () => {
+      performanceManager.dispose();
     };
   }, []);
 
@@ -693,15 +698,10 @@ export default function App() {
     };
   }, [authReady, authUser, myAccountUid]);
 
-  // Approved Community Subscriptions (prioritize Discovery Home listeners first, stagger heavy secondary listeners)
+  // Approved Community Subscriptions (core listeners independent of pagination limits)
   useEffect(() => {
     if (!isApprovedCommunityUser || !authUser) return;
     const unsubMembers = subscribeApprovedMembers(setCommunityMembers, () => {});
-    const unsubMedia = subscribeMediaPosts(
-      mediaPostsLimit,
-      setMediaPosts,
-      () => {}
-    );
     const unsubConvs = subscribeMyConversations(
       authUser.uid,
       setConversations,
@@ -714,7 +714,6 @@ export default function App() {
     let secondaryUnsubs: Array<() => void> = [];
     const deferredTimer = window.setTimeout(() => {
       secondaryUnsubs = [
-        subscribeGroupMessages(groupChatLimit, setGroupMessages, () => {}),
         subscribeLeadershipRoster(setLeadershipDocs, () => {}),
         subscribeAnnouncements(setAnnouncements, () => {}),
         subscribePkBattles(setPkBattles),
@@ -724,10 +723,14 @@ export default function App() {
       ];
     }, 220);
 
+    const preloadTimer = window.setTimeout(() => {
+      void import('./components/LiveRoomsSection');
+    }, 1200);
+
     return () => {
       window.clearTimeout(deferredTimer);
+      window.clearTimeout(preloadTimer);
       unsubMembers();
-      unsubMedia();
       unsubConvs();
       unsubRooms();
       unsubFollows();
@@ -736,11 +739,57 @@ export default function App() {
         unsub();
       }
     };
-  }, [isApprovedCommunityUser, authUser, isAdmin, groupChatLimit, mediaPostsLimit]);
+  }, [isApprovedCommunityUser, authUser, isAdmin]);
 
-  // Admin Subscriptions
+  const shouldSubscribeMediaFeed =
+    activeSection === 'community' ||
+    activeSection === 'media' ||
+    activeSection === 'profile' ||
+    Boolean(selectedCommunityMember);
+
+  const shouldSubscribeGroupChat =
+    activeSection === 'chat' ||
+    activeSection === 'messages' ||
+    activeSection === 'hub' ||
+    activeSection === 'admin' ||
+    (activeSection === 'community' && communityViewMode === 'hub');
+
+  const shouldSubscribeAdmin = isAdmin && activeSection === 'admin';
+
+  // Paginated Media Feed Subscription (isolated & active-view scoped so background churn doesn't re-render live rooms)
   useEffect(() => {
-    if (!authReady || !isAdmin) return;
+    if (!isApprovedCommunityUser || !authUser || !shouldSubscribeMediaFeed) return;
+    const unsubMedia = subscribeMediaPosts(
+      mediaPostsLimit,
+      setMediaPosts,
+      () => {}
+    );
+    return () => unsubMedia();
+  }, [isApprovedCommunityUser, authUser, mediaPostsLimit, shouldSubscribeMediaFeed]);
+
+  // Paginated Community Group Chat Subscription (isolated & active-view scoped)
+  useEffect(() => {
+    if (!isApprovedCommunityUser || !authUser || !shouldSubscribeGroupChat) return;
+    let cancelled = false;
+    let unsubGroup: (() => void) | null = null;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      unsubGroup = subscribeGroupMessages(
+        groupChatLimit,
+        setGroupMessages,
+        () => {}
+      );
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      unsubGroup?.();
+    };
+  }, [isApprovedCommunityUser, authUser, groupChatLimit, shouldSubscribeGroupChat]);
+
+  // Admin Subscriptions (active only when Admin Dashboard is open)
+  useEffect(() => {
+    if (!authReady || !shouldSubscribeAdmin) return;
     const unsubUsers = subscribeAllUsersForAdmin(setAdminAllUsers, () => {});
     const unsubReports = subscribeReportsForAdmin(setAdminReports, () => {});
     const unsubModQ = subscribeModerationQueue(setModerationQueue);
@@ -753,7 +802,7 @@ export default function App() {
       unsubAppeals();
       unsubAudit();
     };
-  }, [authReady, isAdmin]);
+  }, [authReady, shouldSubscribeAdmin]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -1076,7 +1125,7 @@ export default function App() {
           setIsLiveMinimized(true);
         }
       } else {
-        setHasActivatedLiveStage(true);
+        void import('./components/LiveRoomsSection');
         setIsLiveMinimized(false);
       }
       setActiveSection((prev) => (prev === section ? prev : section));
@@ -1093,7 +1142,6 @@ export default function App() {
   const handleOpenRoomFromAny = useCallback(
     (roomId: string, preferredMode: 'live' | 'voice' | 'video' = 'live') => {
       void import('./components/LiveRoomsSection');
-      setHasActivatedLiveStage(true);
       setPendingJoinRoomId(roomId);
       setIsLiveMinimized(false);
       switchSection(preferredMode);
@@ -1103,7 +1151,7 @@ export default function App() {
 
   const handleOpenGoLiveFromAny = useCallback(
     (preferredMode: LiveRoomType = 'standard_live') => {
-      setHasActivatedLiveStage(true);
+      void import('./components/LiveRoomsSection');
       setLiveSetupTrigger({ nonce: Date.now(), mode: preferredMode });
       const targetTab: PageSection =
         preferredMode === 'voice'
@@ -1406,7 +1454,7 @@ export default function App() {
         <div
           role="status"
           aria-label="HIRAYA"
-          className="w-20 h-20 rounded-2xl bg-[#160931] border border-[#F4D06F]/60 flex items-center justify-center shadow-[0_0_32px_rgba(124,58,237,0.45)] animate-pulse"
+          className="w-20 h-20 rounded-2xl bg-[#160931] border border-[#F4D06F]/60 flex items-center justify-center shadow-[0_0_32px_rgba(124,58,237,0.45)]"
         >
           <HirayaLogo size={46} showText={false} />
         </div>
@@ -1919,7 +1967,7 @@ export default function App() {
         )}
 
         <Suspense fallback={null}>
-        {(hasActivatedLiveStage || isLiveVisible) && (
+        {(isLiveVisible || hasActiveLiveRoom || Boolean(pendingJoinRoomId)) && (
           <LiveRoomsSection
             myAccount={myAccount}
             isAdmin={isAdmin}

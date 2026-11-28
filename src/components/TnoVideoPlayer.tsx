@@ -185,7 +185,7 @@ export function TnoVideoPlayer({
           {loadProgress > 0 && (
             <div className="w-full h-1.5 rounded-full bg-[#1D090E] overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-[#B91C1C] to-[#FCD34D] transition-all duration-150"
+                className="h-full bg-gradient-to-r from-[#B91C1C] to-[#FCD34D] transition-[width] duration-150"
                 style={{ width: `${loadProgress}%` }}
               />
             </div>

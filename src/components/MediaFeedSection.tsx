@@ -96,6 +96,79 @@ function readSmallImageAsBase64(file: File): Promise<string | undefined> {
   });
 }
 
+const MediaPostCommentComposer = memo(function MediaPostCommentComposer({
+  postId,
+  myAccount,
+  focusNonce,
+  onError,
+}: {
+  postId: string;
+  myAccount: UserAccount;
+  focusNonce: number;
+  onError: (msg: string | null) => void;
+}) {
+  const [commentText, setCommentText] = useState('');
+  const [sendingComment, setSendingComment] = useState(false);
+  const commentInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (focusNonce > 0) {
+      requestAnimationFrame(() => commentInputRef.current?.focus());
+    }
+  }, [focusNonce]);
+
+  const handleAddComment = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = commentText.trim();
+    if (!trimmed || sendingComment) return;
+    setSendingComment(true);
+    onError(null);
+    try {
+      await addMediaComment({
+        postId,
+        author: myAccount,
+        text: trimmed,
+      });
+      setCommentText('');
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Unable to post comment.');
+    } finally {
+      setSendingComment(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleAddComment} className="flex items-center gap-2">
+      <img
+        src={myAccount.profilePicture || '/hiraya-emblem.svg'}
+        alt={myAccount.displayName}
+        className="w-7 h-7 rounded-full object-cover border border-[#F4D06F]/40 shrink-0"
+      />
+      <input
+        ref={commentInputRef}
+        type="text"
+        maxLength={800}
+        value={commentText}
+        onChange={(e) => setCommentText(e.target.value)}
+        placeholder="Write a comment..."
+        className="flex-1 min-w-0 px-3.5 py-1.5 text-xs rounded-full bg-[#160931] border border-[#4C1D95] text-[#F7F2FF] placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
+      />
+      <button
+        type="submit"
+        disabled={sendingComment || !commentText.trim()}
+        aria-label="Post comment"
+        className="tno-nav-active w-8 h-8 rounded-full text-white inline-flex items-center justify-center disabled:opacity-45 cursor-pointer shrink-0"
+      >
+        {sendingComment ? (
+          <Loader2 size={13} className="animate-spin" />
+        ) : (
+          <Send size={13} />
+        )}
+      </button>
+    </form>
+  );
+});
+
 const MediaPostCard = memo(function MediaPostCard({
   post,
   myAccount,
@@ -112,16 +185,14 @@ const MediaPostCard = memo(function MediaPostCard({
   onMessageMemberByUid: (uid: string) => void;
 }) {
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentFocusNonce, setCommentFocusNonce] = useState(0);
   const [reactTrayOpen, setReactTrayOpen] = useState(false);
   const [comments, setComments] = useState<MediaComment[]>([]);
-  const [commentText, setCommentText] = useState('');
-  const [sendingComment, setSendingComment] = useState(false);
   const [editingCaption, setEditingCaption] = useState(false);
   const [captionDraft, setCaptionDraft] = useState(post.caption);
   const [savingCaption, setSavingCaption] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copiedShare, setCopiedShare] = useState(false);
-  const commentInputRef = useRef<HTMLInputElement>(null);
 
   const isAuthor = post.authorUid === myAccount.uid;
   const canDelete = isAuthor || isAdmin;
@@ -149,27 +220,6 @@ const MediaPostCard = memo(function MediaPostCard({
       setActionError(
         err instanceof Error ? err.message : 'Unable to update reaction.'
       );
-    }
-  };
-
-  const handleAddComment = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!commentText.trim() || sendingComment) return;
-    setSendingComment(true);
-    setActionError(null);
-    try {
-      await addMediaComment({
-        postId: post.id,
-        author: myAccount,
-        text: commentText,
-      });
-      setCommentText('');
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Unable to post comment.'
-      );
-    } finally {
-      setSendingComment(false);
     }
   };
 
@@ -452,9 +502,12 @@ const MediaPostCard = memo(function MediaPostCard({
         <button
           type="button"
           onClick={() => {
-            setCommentsOpen((prev) => !prev);
+            setCommentsOpen((prev) => {
+              const next = !prev;
+              if (next) setCommentFocusNonce((n) => n + 1);
+              return next;
+            });
             setReactTrayOpen(false);
-            requestAnimationFrame(() => commentInputRef.current?.focus());
           }}
           className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold active:scale-95 transition-transform duration-75 cursor-pointer ${
             commentsOpen
@@ -532,55 +585,25 @@ const MediaPostCard = memo(function MediaPostCard({
             )}
           </div>
 
-          <form onSubmit={handleAddComment} className="flex items-center gap-2">
-            <img
-              src={
-                myAccount.profilePicture ||
-                '/hiraya-emblem.svg'
-              }
-              alt={myAccount.displayName}
-              className="w-7 h-7 rounded-full object-cover border border-[#F4D06F]/40 shrink-0"
-            />
-            <input
-              ref={commentInputRef}
-              type="text"
-              maxLength={800}
-              value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
-              placeholder="Write a comment..."
-              className="flex-1 min-w-0 px-3.5 py-1.5 text-xs rounded-full bg-[#160931] border border-[#4C1D95] text-[#F7F2FF] placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
-            />
-            <button
-              type="submit"
-              disabled={sendingComment || !commentText.trim()}
-              aria-label="Post comment"
-              className="tno-nav-active w-8 h-8 rounded-full text-white inline-flex items-center justify-center disabled:opacity-45 cursor-pointer shrink-0"
-            >
-              {sendingComment ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <Send size={13} />
-              )}
-            </button>
-          </form>
+          <MediaPostCommentComposer
+            postId={post.id}
+            myAccount={myAccount}
+            focusNonce={commentFocusNonce}
+            onError={setActionError}
+          />
         </div>
       )}
     </article>
   );
 });
 
-export function MediaFeedSection({
+const MediaFeedPostComposer = memo(function MediaFeedPostComposer({
   myAccount,
   isAdmin,
-  posts,
-  follows = [],
-  currentLimit,
-  onLoadMore,
-  onEnlargeImage,
-  onSelectMemberByUid,
-  onMessageMemberByUid,
-}: MediaFeedSectionProps) {
-  const [filterTab, setFilterTab] = useState<FeedFilterTab>('for_you');
+}: {
+  myAccount: UserAccount;
+  isAdmin: boolean;
+}) {
   const [caption, setCaption] = useState('');
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState('');
@@ -593,29 +616,6 @@ export function MediaFeedSection({
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLInputElement>(null);
-
-  const followingSet = useMemo(() => {
-    const s = new Set<string>([myAccount.uid]);
-    for (const f of follows) {
-      if (f.followerUid === myAccount.uid) s.add(f.targetUid);
-    }
-    return s;
-  }, [follows, myAccount.uid]);
-
-  const displayedPosts = useMemo(() => {
-    if (filterTab === 'trending') {
-      return [...posts].sort((a, b) => {
-        const scoreA = Object.keys(a.reactions ?? {}).length + a.commentCount * 2;
-        const scoreB = Object.keys(b.reactions ?? {}).length + b.commentCount * 2;
-        if (scoreB !== scoreA) return scoreB - scoreA;
-        return (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0);
-      });
-    }
-    if (filterTab === 'following') {
-      return posts.filter((p) => followingSet.has(p.authorUid));
-    }
-    return posts;
-  }, [posts, filterTab, followingSet]);
 
   useEffect(() => {
     return () => {
@@ -683,7 +683,6 @@ export function MediaFeedSection({
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      // Run Gemini Safety Check (blocks only nudity/explicit content; ordinary trashtalk allowed)
       const imageBase64 = imageFile ? await readSmallImageAsBase64(imageFile) : undefined;
       const mod = await analyzeContentWithGemini({
         text: caption,
@@ -767,6 +766,194 @@ export function MediaFeedSection({
   };
 
   return (
+    <form
+      onSubmit={handleCreatePost}
+      className="rounded-2xl bg-[#100626] border border-[#3B1768] p-3.5 space-y-2.5 shadow-[0_8px_24px_rgba(7,3,18,0.55)]"
+    >
+      <div className="flex items-start gap-2.5">
+        <img
+          src={myAccount.profilePicture || '/hiraya-emblem.svg'}
+          alt={myAccount.displayName}
+          className="w-9 h-9 rounded-full object-cover border border-[#F4D06F]/50 shrink-0"
+        />
+        <textarea
+          rows={2}
+          maxLength={2000}
+          value={caption}
+          onChange={(e) => setCaption(e.target.value)}
+          placeholder={`Anong bago, ${myAccount.displayName}?`}
+          className="flex-1 min-w-0 px-3.5 py-2 text-xs sm:text-[13px] rounded-2xl bg-[#190B36] border border-[#4C1D95] text-[#F7F2FF] placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
+        />
+      </div>
+
+      {imagePreview && (
+        <div className="relative inline-block">
+          <img
+            src={imagePreview}
+            alt="Post preview"
+            className="max-h-48 rounded-xl border border-[#F4D06F]/45 object-contain bg-[#070312]"
+          />
+          <button
+            type="button"
+            onClick={clearImage}
+            className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#EF4444] text-white flex items-center justify-center shadow cursor-pointer"
+            aria-label="Remove image"
+          >
+            <X size={11} />
+          </button>
+        </div>
+      )}
+
+      {videoPreview && (
+        <div className="relative inline-block max-w-full">
+          <video
+            src={videoPreview}
+            controls
+            playsInline
+            muted
+            className="max-h-52 rounded-xl border border-[#F4D06F]/45 bg-black"
+          />
+          <button
+            type="button"
+            onClick={clearVideo}
+            className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#EF4444] text-white flex items-center justify-center shadow cursor-pointer"
+            aria-label="Remove video"
+          >
+            <X size={11} />
+          </button>
+        </div>
+      )}
+
+      {videoProgress !== null && (
+        <div className="space-y-1">
+          <p className="text-[11px] text-[#F4D06F] font-medium tabular-nums">
+            Uploading video
+            {videoFile ? ` (${formatVideoBytes(videoFile.size)})` : ''}...{' '}
+            {videoProgress}%
+          </p>
+          <div className="w-full h-1.5 rounded-full bg-[#1C0B3B] overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-[#7C3AED] to-[#F4D06F] transition-[width] duration-150"
+              style={{ width: `${videoProgress}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="rounded-xl bg-[#2A091E] border border-[#EF4444]/50 px-3 py-2 flex items-start gap-2 text-[11px] text-[#FECACA]">
+          <ShieldAlert size={14} className="text-[#EF4444] shrink-0 mt-0.5" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+      {successMsg && (
+        <p className="text-[11px] text-[#34D399] font-semibold">
+          {successMsg}
+        </p>
+      )}
+
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#2B1052]">
+        <div className="flex items-center gap-1 flex-wrap">
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#190B36] text-xs font-semibold text-[#F4D06F] cursor-pointer"
+          >
+            <ImagePlus size={15} />
+            <span>{imageFile ? 'Change Photo' : 'Photo'}</span>
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            onChange={handleImagePick}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => cameraRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#190B36] text-xs font-semibold text-[#E9D5FF] hover:text-[#F4D06F] cursor-pointer"
+          >
+            <Camera size={15} />
+            <span>Camera</span>
+          </button>
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleImagePick}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => videoRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#190B36] text-xs font-semibold text-[#C084FC] hover:text-[#F4D06F] cursor-pointer"
+          >
+            <Video size={15} />
+            <span>{videoFile ? 'Change Video' : 'Video'}</span>
+          </button>
+          <input
+            ref={videoRef}
+            type="file"
+            accept="video/*"
+            onChange={handleVideoPick}
+            className="hidden"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={posting || (!caption.trim() && !imageFile && !videoFile)}
+          className="hiraya-btn-gold inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold disabled:opacity-45 cursor-pointer"
+        >
+          {posting && <Loader2 size={12} className="animate-spin" />}
+          <span>{posting ? 'Checking & Posting...' : 'Post'}</span>
+        </button>
+      </div>
+    </form>
+  );
+});
+
+export const MediaFeedSection = memo(function MediaFeedSection({
+  myAccount,
+  isAdmin,
+  posts,
+  follows = [],
+  currentLimit,
+  onLoadMore,
+  onEnlargeImage,
+  onSelectMemberByUid,
+  onMessageMemberByUid,
+}: MediaFeedSectionProps) {
+  const [filterTab, setFilterTab] = useState<FeedFilterTab>('for_you');
+
+  const followingSet = useMemo(() => {
+    const s = new Set<string>([myAccount.uid]);
+    for (const f of follows) {
+      if (f.followerUid === myAccount.uid) s.add(f.targetUid);
+    }
+    return s;
+  }, [follows, myAccount.uid]);
+
+  const displayedPosts = useMemo(() => {
+    if (filterTab === 'trending') {
+      return [...posts].sort((a, b) => {
+        const scoreA = Object.keys(a.reactions ?? {}).length + a.commentCount * 2;
+        const scoreB = Object.keys(b.reactions ?? {}).length + b.commentCount * 2;
+        if (scoreB !== scoreA) return scoreB - scoreA;
+        return (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0);
+      });
+    }
+    if (filterTab === 'following') {
+      return posts.filter((p) => followingSet.has(p.authorUid));
+    }
+    return posts;
+  }, [posts, filterTab, followingSet]);
+
+  return (
     <section id="media-feed" className="py-4 sm:py-6">
       <div className="max-w-[600px] mx-auto px-2.5 sm:px-4 space-y-3.5">
         {/* Header & Feed Filter Tabs */}
@@ -814,157 +1001,7 @@ export function MediaFeedSection({
         </div>
 
         {/* Post Composer */}
-        <form
-          onSubmit={handleCreatePost}
-          className="rounded-2xl bg-[#100626] border border-[#3B1768] p-3.5 space-y-2.5 shadow-[0_8px_24px_rgba(7,3,18,0.55)]"
-        >
-          <div className="flex items-start gap-2.5">
-            <img
-              src={
-                myAccount.profilePicture ||
-                '/hiraya-emblem.svg'
-              }
-              alt={myAccount.displayName}
-              className="w-9 h-9 rounded-full object-cover border border-[#F4D06F]/50 shrink-0"
-            />
-            <textarea
-              rows={2}
-              maxLength={2000}
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              placeholder={`Anong bago, ${myAccount.displayName}?`}
-              className="flex-1 min-w-0 px-3.5 py-2 text-xs sm:text-[13px] rounded-2xl bg-[#190B36] border border-[#4C1D95] text-[#F7F2FF] placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
-            />
-          </div>
-
-          {imagePreview && (
-            <div className="relative inline-block">
-              <img
-                src={imagePreview}
-                alt="Post preview"
-                className="max-h-48 rounded-xl border border-[#F4D06F]/45 object-contain bg-[#070312]"
-              />
-              <button
-                type="button"
-                onClick={clearImage}
-                className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#EF4444] text-white flex items-center justify-center shadow cursor-pointer"
-                aria-label="Remove image"
-              >
-                <X size={11} />
-              </button>
-            </div>
-          )}
-
-          {videoPreview && (
-            <div className="relative inline-block max-w-full">
-              <video
-                src={videoPreview}
-                controls
-                playsInline
-                muted
-                className="max-h-52 rounded-xl border border-[#F4D06F]/45 bg-black"
-              />
-              <button
-                type="button"
-                onClick={clearVideo}
-                className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#EF4444] text-white flex items-center justify-center shadow cursor-pointer"
-                aria-label="Remove video"
-              >
-                <X size={11} />
-              </button>
-            </div>
-          )}
-
-          {videoProgress !== null && (
-            <div className="space-y-1">
-              <p className="text-[11px] text-[#F4D06F] font-medium tabular-nums">
-                Uploading video
-                {videoFile ? ` (${formatVideoBytes(videoFile.size)})` : ''}...{' '}
-                {videoProgress}%
-              </p>
-              <div className="w-full h-1.5 rounded-full bg-[#1C0B3B] overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-[#7C3AED] to-[#F4D06F] transition-[width] duration-150"
-                  style={{ width: `${videoProgress}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {errorMsg && (
-            <div className="rounded-xl bg-[#2A091E] border border-[#EF4444]/50 px-3 py-2 flex items-start gap-2 text-[11px] text-[#FECACA]">
-              <ShieldAlert size={14} className="text-[#EF4444] shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-          {successMsg && (
-            <p className="text-[11px] text-[#34D399] font-semibold">
-              {successMsg}
-            </p>
-          )}
-
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#2B1052]">
-            <div className="flex items-center gap-1 flex-wrap">
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#190B36] text-xs font-semibold text-[#F4D06F] cursor-pointer"
-              >
-                <ImagePlus size={15} />
-                <span>{imageFile ? 'Change Photo' : 'Photo'}</span>
-              </button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                onChange={handleImagePick}
-                className="hidden"
-              />
-
-              <button
-                type="button"
-                onClick={() => cameraRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#190B36] text-xs font-semibold text-[#E9D5FF] hover:text-[#F4D06F] cursor-pointer"
-              >
-                <Camera size={15} />
-                <span>Camera</span>
-              </button>
-              <input
-                ref={cameraRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={handleImagePick}
-                className="hidden"
-              />
-
-              <button
-                type="button"
-                onClick={() => videoRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-[#190B36] text-xs font-semibold text-[#C084FC] hover:text-[#F4D06F] cursor-pointer"
-              >
-                <Video size={15} />
-                <span>{videoFile ? 'Change Video' : 'Video'}</span>
-              </button>
-              <input
-                ref={videoRef}
-                type="file"
-                accept="video/*"
-                onChange={handleVideoPick}
-                className="hidden"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={posting || (!caption.trim() && !imageFile && !videoFile)}
-              className="hiraya-btn-gold inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold disabled:opacity-45 cursor-pointer"
-            >
-              {posting && <Loader2 size={12} className="animate-spin" />}
-              <span>{posting ? 'Checking & Posting...' : 'Post'}</span>
-            </button>
-          </div>
-        </form>
+        <MediaFeedPostComposer myAccount={myAccount} isAdmin={isAdmin} />
 
         {/* Feed Stream */}
         {displayedPosts.length > 0 ? (
@@ -1011,4 +1048,4 @@ export function MediaFeedSection({
       </div>
     </section>
   );
-}
+});

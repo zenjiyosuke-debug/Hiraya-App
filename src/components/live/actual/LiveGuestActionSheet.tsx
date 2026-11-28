@@ -580,7 +580,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                           <AnimatedStickerArt
                             stickerId={anim.id}
                             emoji={anim.emoji}
-                            animate={true}
+                            animate={false}
                             className="w-7 h-7"
                           />
                         </span>
@@ -662,7 +662,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                     <AnimatedStickerArt
                       stickerId={stk.id}
                       emoji={stk.emoji}
-                      animate={true}
+                      animate={false}
                       className="w-8 h-8"
                     />
                     <span className="text-[9.5px] font-bold text-[#3B2667] truncate w-full text-center">
