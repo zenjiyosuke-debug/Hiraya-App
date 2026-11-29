@@ -246,42 +246,44 @@ import { LiveStickersSheet } from './live/actual/LiveStickersSheet';
 import { StageStickerEffectsLayer } from './live/actual/StageStickerEffectsLayer';
 import type { GiftVideoEffectType } from './live/RoseBouquetOverlay';
 
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+
 const EMPTY_SPEAKING_LEVELS: Record<string, VoiceLevel> = {};
 
-const LiveSetupStudio = lazy(() =>
+const LiveSetupStudio = lazyWithRetry(() =>
   import('./live/LiveSetupStudio').then((m) => ({ default: m.LiveSetupStudio }))
 );
-const ViewerListAndProfileModal = lazy(() =>
+const ViewerListAndProfileModal = lazyWithRetry(() =>
   import('./live/actual/ViewerListAndProfileModal').then((m) => ({
     default: m.ViewerListAndProfileModal,
   }))
 );
-const YouTubeCleanPlayer = lazy(() =>
+const YouTubeCleanPlayer = lazyWithRetry(() =>
   import('./live/actual/YouTubeCleanPlayer').then((m) => ({
     default: m.YouTubeCleanPlayer,
   }))
 );
-const ThreeLineMenuSheet = lazy(() =>
+const ThreeLineMenuSheet = lazyWithRetry(() =>
   import('./live/actual/ThreeLineMenuSheet').then((m) => ({
     default: m.ThreeLineMenuSheet,
   }))
 );
-const LivePkBattleModal = lazy(() =>
+const LivePkBattleModal = lazyWithRetry(() =>
   import('./live/actual/LivePkBattleModal').then((m) => ({
     default: m.LivePkBattleModal,
   }))
 );
-const LiveRankingSheet = lazy(() =>
+const LiveRankingSheet = lazyWithRetry(() =>
   import('./live/actual/LiveRankingSheet').then((m) => ({
     default: m.LiveRankingSheet,
   }))
 );
-const LiveTasksShowdownSheet = lazy(() =>
+const LiveTasksShowdownSheet = lazyWithRetry(() =>
   import('./live/actual/LiveTasksShowdownSheet').then((m) => ({
     default: m.LiveTasksShowdownSheet,
   }))
 );
-const LiveGiftAnimationLayer = lazy(() =>
+const LiveGiftAnimationLayer = lazyWithRetry(() =>
   import('./live/RoseBouquetOverlay').then((m) => ({
     default: m.LiveGiftAnimationLayer,
   }))

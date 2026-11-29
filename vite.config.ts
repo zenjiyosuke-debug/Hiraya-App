@@ -245,6 +245,22 @@ export default defineConfig(() => {
         '@': path.resolve(import.meta.dirname, '.'),
       },
     },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'lucide-react',
+        'livekit-client',
+        'three',
+        '@mediapipe/tasks-vision',
+        'firebase/app',
+        'firebase/auth',
+        'firebase/firestore',
+        'firebase/database',
+        'firebase/storage',
+      ],
+    },
     server: {
       host: '0.0.0.0',
       port: 3000,

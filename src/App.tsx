@@ -92,100 +92,102 @@ import {
   PWAUpdateBanner,
 } from './components/PWAControls';
 
-const MemberModal = lazy(() =>
+import { lazyWithRetry, preloadModule } from './utils/lazyWithRetry';
+
+const MemberModal = lazyWithRetry(() =>
   import('./components/MemberModal').then((m) => ({ default: m.MemberModal }))
 );
-const DeveloperModal = lazy(() =>
+const DeveloperModal = lazyWithRetry(() =>
   import('./components/DeveloperModal').then((m) => ({
     default: m.DeveloperModal,
   }))
 );
-const ImageLightbox = lazy(() =>
+const ImageLightbox = lazyWithRetry(() =>
   import('./components/ImageLightbox').then((m) => ({
     default: m.ImageLightbox,
   }))
 );
-const RosterSection = lazy(() =>
+const RosterSection = lazyWithRetry(() =>
   import('./components/RosterSection').then((m) => ({
     default: m.RosterSection,
   }))
 );
-const MembersSection = lazy(() =>
+const MembersSection = lazyWithRetry(() =>
   import('./components/MembersSection').then((m) => ({
     default: m.MembersSection,
   }))
 );
-const AttendanceSection = lazy(() =>
+const AttendanceSection = lazyWithRetry(() =>
   import('./components/PolicySections').then((m) => ({
     default: m.AttendanceSection,
   }))
 );
-const QuotaSection = lazy(() =>
+const QuotaSection = lazyWithRetry(() =>
   import('./components/PolicySections').then((m) => ({
     default: m.QuotaSection,
   }))
 );
-const RulesSection = lazy(() =>
+const RulesSection = lazyWithRetry(() =>
   import('./components/PolicySections').then((m) => ({
     default: m.RulesSection,
   }))
 );
-const ViolationsSection = lazy(() =>
+const ViolationsSection = lazyWithRetry(() =>
   import('./components/PolicySections').then((m) => ({
     default: m.ViolationsSection,
   }))
 );
-const CommunityHubSection = lazy(() =>
+const CommunityHubSection = lazyWithRetry(() =>
   import('./components/CommunityHubSection').then((m) => ({
     default: m.CommunityHubSection,
   }))
 );
-const UnifiedChatsSection = lazy(() =>
+const UnifiedChatsSection = lazyWithRetry(() =>
   import('./components/UnifiedChatsSection').then((m) => ({
     default: m.UnifiedChatsSection,
   }))
 );
-const MemberProfileModal = lazy(() =>
+const MemberProfileModal = lazyWithRetry(() =>
   import('./components/ProfilePages').then((m) => ({
     default: m.MemberProfileModal,
   }))
 );
-const MyProfileSection = lazy(() =>
+const MyProfileSection = lazyWithRetry(() =>
   import('./components/ProfilePages').then((m) => ({
     default: m.MyProfileSection,
   }))
 );
-const AccountSettingsSection = lazy(() =>
+const AccountSettingsSection = lazyWithRetry(() =>
   import('./components/AccountSettingsSection').then((m) => ({
     default: m.AccountSettingsSection,
   }))
 );
-const AdminDashboardSection = lazy(() =>
+const AdminDashboardSection = lazyWithRetry(() =>
   import('./components/AdminDashboardSection').then((m) => ({
     default: m.AdminDashboardSection,
   }))
 );
-const MediaFeedSection = lazy(() =>
+const MediaFeedSection = lazyWithRetry(() =>
   import('./components/MediaFeedSection').then((m) => ({
     default: m.MediaFeedSection,
   }))
 );
-const LiveRoomsSection = lazy(() =>
+const LiveRoomsSection = lazyWithRetry(() =>
   import('./components/LiveRoomsSection').then((m) => ({
     default: m.LiveRoomsSection,
   }))
 );
-const WalletSection = lazy(() =>
+const WalletSection = lazyWithRetry(() =>
   import('./components/WalletSection').then((m) => ({
     default: m.WalletSection,
   }))
 );
-const EventsMissionsSection = lazy(() =>
+const EventsMissionsSection = lazyWithRetry(() =>
   import('./components/EventsMissionsSection').then((m) => ({
     default: m.EventsMissionsSection,
   }))
 );
-const PartyRoomsSection = lazy(() =>
+const PartyRoomsSection = lazyWithRetry(() =>
   import('./components/PartyRoomsSection').then((m) => ({
     default: m.PartyRoomsSection,
   }))
@@ -727,7 +729,7 @@ export default function App() {
     }, 220);
 
     const preloadTimer = window.setTimeout(() => {
-      void import('./components/LiveRoomsSection');
+      preloadModule(() => import('./components/LiveRoomsSection'));
     }, 1200);
 
     return () => {
@@ -1154,7 +1156,7 @@ export default function App() {
           setIsLiveMinimized(true);
         }
       } else {
-        void import('./components/LiveRoomsSection');
+        preloadModule(() => import('./components/LiveRoomsSection'));
         setIsLiveMinimized(false);
       }
       setActiveSection((prev) => (prev === section ? prev : section));
@@ -1170,7 +1172,7 @@ export default function App() {
 
   const handleOpenRoomFromAny = useCallback(
     (roomId: string, preferredMode: 'live' | 'voice' | 'video' = 'live') => {
-      void import('./components/LiveRoomsSection');
+      preloadModule(() => import('./components/LiveRoomsSection'));
       setPendingJoinRoomId(roomId);
       setIsLiveMinimized(false);
       switchSection(preferredMode);
@@ -1180,7 +1182,7 @@ export default function App() {
 
   const handleOpenGoLiveFromAny = useCallback(
     (preferredMode: LiveRoomType = 'standard_live') => {
-      void import('./components/LiveRoomsSection');
+      preloadModule(() => import('./components/LiveRoomsSection'));
       setLiveSetupTrigger({ nonce: Date.now(), mode: preferredMode });
       const targetTab: PageSection =
         preferredMode === 'voice'

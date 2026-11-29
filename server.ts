@@ -238,7 +238,9 @@ function createGzipMiddleware() {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(createGzipMiddleware());
+  if (IS_PROD) {
+    app.use(createGzipMiddleware());
+  }
   const httpServer = http.createServer(app);
 
   // Raw body parser MUST precede express.json for cryptographic PayMongo webhook HMAC verification
@@ -965,9 +967,6 @@ async function startServer() {
       server: {
         middlewareMode: true,
         hmr: false,
-        ws: {
-          server: httpServer,
-        },
       },
       appType: 'spa',
     });
