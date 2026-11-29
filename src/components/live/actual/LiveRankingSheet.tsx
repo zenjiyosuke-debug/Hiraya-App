@@ -222,7 +222,7 @@ const RankWingedAvatarFrame = memo(function RankWingedAvatarFrame({
         alt={alt}
         loading="lazy"
         referrerPolicy="no-referrer"
-        className={`relative z-10 ${sizeClass} ${shapeClass} ${borderRingClass} object-cover bg-white`}
+        className={`relative z-10 ${sizeClass} ${shapeClass} ${borderRingClass} object-cover bg-[#191627]`}
       />
 
       {/* Overlapping Turquoise LIVE / In Room Pill */}
@@ -326,10 +326,10 @@ const VirtualRankList = memo(function VirtualRankList({
                 onClick={() => onSelectEntry(item)}
                 className={`w-full h-full px-4 flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors ${
                   climbedRecently ? 'hiraya-rank-row-flash' : ''
-                } ${isMe ? 'bg-[#F7F5FF]' : 'bg-white hover:bg-slate-50/80'}`}
+                } ${isMe ? 'bg-[#7C3AED]/20' : 'bg-[#221E32] hover:bg-white/5'}`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <span className="w-6 text-center text-[13px] font-medium text-[#4B5563] tabular-nums shrink-0">
+                  <span className="w-6 text-center text-[13px] font-medium text-[#B8B2CC] tabular-nums shrink-0">
                     {item.rank}
                   </span>
 
@@ -343,7 +343,7 @@ const VirtualRankList = memo(function VirtualRankList({
                       alt={item.roomName || item.displayName}
                       loading="lazy"
                       referrerPolicy="no-referrer"
-                      className={`w-11 h-11 object-cover border border-slate-100 bg-slate-100 ${
+                      className={`w-11 h-11 object-cover border border-white/10 bg-[#191627] ${
                         isRoomEntry ? 'rounded-xl' : 'rounded-full'
                       }`}
                     />
@@ -366,15 +366,15 @@ const VirtualRankList = memo(function VirtualRankList({
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="text-[13.5px] font-medium text-[#111827] truncate">
+                    <p className="text-[13.5px] font-medium text-white truncate">
                       {isRoomEntry
                         ? item.roomName || item.displayName
                         : item.displayName}
                     </p>
                     {isRoomEntry ? (
-                      <div className="flex items-center gap-1 text-[11px] text-[#6B7280] truncate">
-                        <Shield size={11} className="text-[#8B5CF6] fill-[#DDD6FE] shrink-0" />
-                        <span className="font-medium text-[#4B5563]">
+                      <div className="flex items-center gap-1 text-[11px] text-[#9B95B0] truncate">
+                        <Shield size={11} className="text-[#C084FC] fill-[#7C3AED]/30 shrink-0" />
+                        <span className="font-medium text-[#E2DFF0]">
                           Lv.{item.userLevel}
                         </span>
                         {(item.activeViewers ?? 0) > 0 && (
@@ -386,7 +386,7 @@ const VirtualRankList = memo(function VirtualRankList({
                         {(item.pkWins ?? 0) > 0 && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-[#D97706] font-semibold">{item.pkWins} PK W</span>
+                            <span className="text-amber-400 font-semibold">{item.pkWins} PK W</span>
                           </>
                         )}
                         {item.regionLabel && (
@@ -397,7 +397,7 @@ const VirtualRankList = memo(function VirtualRankList({
                         )}
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1.5 text-[10.5px] text-[#6B7280] truncate">
+                      <div className="flex items-center gap-1.5 text-[10.5px] text-[#9B95B0] truncate">
                         <DiamondLevelPill level={item.userLevel} vipLevel={item.vipLevel} />
                       </div>
                     )}
@@ -410,7 +410,7 @@ const VirtualRankList = memo(function VirtualRankList({
                   ) : (
                     <Gem size={12} className="text-[#F59E0B] fill-[#FDE68A]" />
                   )}
-                  <span className="text-[13px] font-semibold text-[#EAB308]">
+                  <span className="text-[13px] font-semibold text-[#FACC15]">
                     {isRoomEntry || category === 'popularity'
                       ? formatBeanCount(item.score)
                       : formatCompactScore(item.score)}
@@ -470,7 +470,7 @@ const AuthoritativeCountdownTimer = memo(function AuthoritativeCountdownTimer({
 
   if (isAllTime) {
     return (
-      <span className="text-[12px] font-medium text-[#6B7280] whitespace-nowrap">
+      <span className="text-[12px] font-medium text-[#9B95B0] whitespace-nowrap">
         All-Time Hall of Fame · Lifetime Diamonds Spent
       </span>
     );
@@ -479,7 +479,7 @@ const AuthoritativeCountdownTimer = memo(function AuthoritativeCountdownTimer({
   const cd = formatAuthoritativeCountdown(endsAtMs, tickNow);
 
   return (
-    <span className="text-[12px] font-normal text-[#6B7280] tabular-nums whitespace-nowrap">
+    <span className="text-[12px] font-normal text-[#9B95B0] tabular-nums whitespace-nowrap">
       Count Down: {String(cd.days).padStart(2, '0')} d {String(cd.hours).padStart(2, '0')} h{' '}
       {String(cd.mins).padStart(2, '0')} m
     </span>
@@ -909,21 +909,21 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[540px] rounded-t-[20px] sm:rounded-[22px] bg-white text-[#111827] flex flex-col max-h-[82vh] sm:max-h-[86vh] overflow-hidden hiraya-sheet-in shadow-[0_-10px_40px_rgba(0,0,0,0.22)]"
+        className="w-full max-w-[540px] rounded-t-[20px] sm:rounded-[22px] bg-[#221E32] border border-white/10 text-[#F8FAFC] flex flex-col max-h-[82vh] sm:max-h-[86vh] overflow-hidden hiraya-sheet-in shadow-[0_-10px_40px_rgba(0,0,0,0.45)]"
       >
-        {/* Top Category Tab Strip + Close X (1:1 Screenshot Match) */}
-        <div className="px-4 pt-3 pb-1 flex items-center justify-between gap-2 shrink-0 bg-white">
+        {/* Top Category Tab Strip + Close X */}
+        <div className="px-4 pt-3 pb-1 flex items-center justify-between gap-2 shrink-0 bg-[#221E32]">
           {viewMode === 'history' ? (
             <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={handleToggleHistory}
                 aria-label="Back to live leaderboard"
-                className="w-8 h-8 -ml-1 rounded-full hover:bg-slate-100 text-[#111827] flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 -ml-1 rounded-full hover:bg-white/10 text-white flex items-center justify-center cursor-pointer"
               >
                 <ArrowLeft size={18} />
               </button>
-              <span className="text-[15.5px] font-bold text-[#111827] truncate">
+              <span className="text-[15.5px] font-bold text-white truncate">
                 Historical Ranking · {getCategoryDisplayTitle(category)}
               </span>
             </div>
@@ -950,13 +950,13 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                     onClick={() => handleSelectCategory(tab.id)}
                     className={`relative py-1.5 text-[15px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                       active
-                        ? 'font-bold text-[#111827]'
-                        : 'font-medium text-[#6B7280] hover:text-[#111827]'
+                        ? 'font-bold text-white'
+                        : 'font-medium text-[#9B95B0] hover:text-white'
                     }`}
                   >
                     {tab.label}
                     {active && (
-                      <span className="block w-3.5 h-[3px] rounded-full bg-[#111827] mx-auto mt-1" />
+                      <span className="block w-3.5 h-[3px] rounded-full bg-[#C084FC] mx-auto mt-1" />
                     )}
                   </button>
                 );
@@ -968,14 +968,14 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
             type="button"
             onClick={onClose}
             aria-label="Close ranking panel"
-            className="w-9 h-9 -mr-1 rounded-full hover:bg-slate-100 text-[#4B5563] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            className="w-9 h-9 -mr-1 rounded-full hover:bg-white/10 text-[#B8B2CC] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
           >
             <X size={20} strokeWidth={1.9} />
           </button>
         </div>
 
         {/* Category-Aware Period Selector Pills */}
-        <div className="px-4 py-2 flex items-center justify-between gap-2 shrink-0 bg-white">
+        <div className="px-4 py-2 flex items-center justify-between gap-2 shrink-0 bg-[#221E32]">
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
             {(
               category === 'region_room'
@@ -993,8 +993,8 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                   onClick={() => handleSelectPeriod(p)}
                   className={`h-[30px] px-4 rounded-full text-[12px] capitalize whitespace-nowrap shrink-0 cursor-pointer transition-all ${
                     active
-                      ? 'bg-[#F2F3F5] text-[#111827] font-semibold'
-                      : 'bg-white border border-[#ECEEF2] text-[#6B7280] font-medium hover:text-[#111827]'
+                      ? 'bg-[#7C3AED] text-white font-semibold'
+                      : 'bg-[#191627] border border-white/10 text-[#B8B2CC] font-medium hover:text-white'
                   }`}
                 >
                   {label}
@@ -1010,8 +1010,8 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
             title="View scoring rules"
             className={`w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
               showRules
-                ? 'bg-[#111827] border-[#111827] text-white'
-                : 'bg-white border-[#D1D5DB] text-[#6B7280] hover:text-[#111827]'
+                ? 'bg-[#7C3AED] border-[#C084FC] text-white'
+                : 'bg-[#191627] border-white/15 text-[#B8B2CC] hover:text-white'
             }`}
           >
             <HelpCircle size={14} strokeWidth={1.9} />
@@ -1020,8 +1020,8 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
 
         {/* Region Filter Strip (for Region Room Rank: Room, Philippines, NCR, Luzon, Visayas, Mindanao) */}
         {isRegionRoomCategory && (
-          <div className="px-4 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 bg-white">
-            <MapPin size={12} className="text-[#6B7280] shrink-0" />
+          <div className="px-4 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 bg-[#221E32]">
+            <MapPin size={12} className="text-[#9B95B0] shrink-0" />
             {regions.map((reg) => {
               const active = regionId === reg.id;
               return (
@@ -1032,8 +1032,8 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                   title={reg.description}
                   className={`h-[26px] px-2.5 rounded-full text-[11px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     active
-                      ? 'bg-[#111827] text-white font-semibold'
-                      : 'bg-[#F5F6F8] text-[#6B7280] font-medium hover:text-[#111827]'
+                      ? 'bg-[#7C3AED] text-white font-semibold'
+                      : 'bg-[#191627] border border-white/10 text-[#B8B2CC] font-medium hover:text-white'
                   }`}
                 >
                   {reg.id === 'ph_all' && <Globe size={10} className="inline mr-1" />}
@@ -1045,7 +1045,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
         )}
 
         {/* Authoritative Count Down Line */}
-        <div className="px-4 py-1 flex items-center justify-between gap-2 shrink-0 bg-white">
+        <div className="px-4 py-1 flex items-center justify-between gap-2 shrink-0 bg-[#221E32]">
           <AuthoritativeCountdownTimer
             period={period}
             endsAtMs={leaderboard.window.endsAtMs}
@@ -1057,7 +1057,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
               <button
                 type="button"
                 onClick={handleToggleHistory}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#B8B2CC] hover:text-white cursor-pointer"
               >
                 <History size={11} />
                 <span>History</span>
@@ -1068,7 +1068,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                 type="button"
                 onClick={() => setRefreshNonce((n) => n + 1)}
                 title="Refresh rankings"
-                className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#14B8A6] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#2CE5D0] hover:underline cursor-pointer"
               >
                 <RefreshCw size={10} />
                 Sync
@@ -1079,15 +1079,15 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
 
         {/* Transparent Scoring Rules Drawer */}
         {showRules && (
-          <div className="mx-4 mt-1.5 mb-1 rounded-xl bg-[#F7F8FA] border border-slate-200/80 p-3 text-[11.5px] text-slate-700 space-y-1.5 shrink-0 hiraya-rank-tab-content-in">
+          <div className="mx-4 mt-1.5 mb-1 rounded-xl bg-[#191627] border border-white/10 p-3 text-[11.5px] text-[#E2DFF0] space-y-1.5 shrink-0 hiraya-rank-tab-content-in">
             <div className="flex items-center justify-between">
-              <strong className="text-[#111827]">
+              <strong className="text-white">
                 {getCategoryDisplayTitle(category)} Scoring Rules ({rules.timezone})
               </strong>
               <button
                 type="button"
                 onClick={() => setShowRules(false)}
-                className="text-slate-500 hover:text-slate-900 font-semibold cursor-pointer"
+                className="text-[#9B95B0] hover:text-white font-semibold cursor-pointer"
               >
                 Hide
               </button>
@@ -1098,19 +1098,19 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                 {regionId === 'room'
                   ? 'this view'
                   : `the ${regions.find((r) => r.id === regionId)?.label || regionId} region`}{' '}
-                strictly by <strong>verified Beans earned</strong> from virtual gifts.
+                strictly by <strong className="text-white">verified Beans earned</strong> from virtual gifts.
               </p>
             )}
             {category === 'popularity' && (
               <p>
                 Ranks broadcasters (Daily &amp; Weekly) strictly by total{' '}
-                <strong>verified Beans earned</strong> from virtual gifts received.
+                <strong className="text-white">verified Beans earned</strong> from virtual gifts received.
               </p>
             )}
             {category === 'rich' && (
               <p>
                 Ranks supporters (Daily, Weekly &amp; All-Time) by total{' '}
-                <strong>diamonds spent</strong> on verified gifts. Top 1-3 supporters appear on
+                <strong className="text-white">diamonds spent</strong> on verified gifts. Top 1-3 supporters appear on
                 room seats inside live streams.
               </p>
             )}
@@ -1119,12 +1119,12 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
 
         {/* Transient Sync Fallback Notice */}
         {fetchError && viewMode === 'live' && (
-          <div className="mx-4 mt-1 px-3 py-1 rounded-lg bg-amber-50 text-[11px] text-amber-900 flex items-center justify-between gap-2 shrink-0">
+          <div className="mx-4 mt-1 px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-[11px] text-amber-300 flex items-center justify-between gap-2 shrink-0">
             <span className="truncate">Syncing local verified cache · {fetchError}</span>
             <button
               type="button"
               onClick={() => setRefreshNonce((n) => n + 1)}
-              className="font-semibold text-[#14B8A6] shrink-0 cursor-pointer"
+              className="font-semibold text-[#2CE5D0] shrink-0 cursor-pointer"
             >
               Retry
             </button>
@@ -1141,18 +1141,18 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
           }`}
         >
           {viewMode === 'history' ? (
-            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-2.5 space-y-2.5 bg-white pb-7">
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-2.5 space-y-2.5 bg-[#221E32] pb-7">
               {loadingHistory ? (
-                <div className="py-12 text-center text-xs text-slate-500">
+                <div className="py-12 text-center text-xs text-[#9B95B0]">
                   Loading historical ranking snapshots...
                 </div>
               ) : historySnapshots.length === 0 ? (
-                <div className="py-10 text-center space-y-1.5 rounded-2xl bg-[#F7F8FA] px-4">
+                <div className="py-10 text-center space-y-1.5 rounded-2xl bg-[#191627] border border-white/10 px-4">
                   <Trophy size={24} className="text-[#F59E0B] mx-auto" />
-                  <p className="text-xs font-bold text-[#111827]">
+                  <p className="text-xs font-bold text-white">
                     No completed {period} snapshots yet
                   </p>
-                  <p className="text-[11px] text-[#6B7280]">
+                  <p className="text-[11px] text-[#9B95B0]">
                     When the current {period} countdown ends, the Top 3 winners will appear
                     here automatically.
                   </p>
@@ -1161,13 +1161,13 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                 historySnapshots.map((snap) => (
                   <div
                     key={snap.id}
-                    className="rounded-2xl bg-[#F7F8FA] p-3 space-y-2"
+                    className="rounded-2xl bg-[#191627] border border-white/10 p-3 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="font-semibold text-[#111827]">
+                      <span className="font-semibold text-white">
                         {snap.periodLabel}
                       </span>
-                      <span className="text-[#6B7280] tabular-nums">
+                      <span className="text-[#9B95B0] tabular-nums">
                         {snap.totalParticipants} ranked ·{' '}
                         {formatCompactScore(snap.totalScore)} total
                       </span>
@@ -1190,7 +1190,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                                 );
                               }
                             }}
-                            className="rounded-xl bg-white p-2.5 flex items-center gap-2 text-left cursor-pointer hover:bg-slate-50"
+                            className="rounded-xl bg-[#221E32] border border-white/10 p-2.5 flex items-center gap-2 text-left cursor-pointer hover:bg-white/10"
                           >
                             <div className="relative shrink-0">
                               <img
@@ -1202,7 +1202,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                                 alt={w.roomName || w.displayName}
                                 loading="lazy"
                                 referrerPolicy="no-referrer"
-                                className={`w-10 h-10 object-cover border border-slate-100 bg-white ${
+                                className={`w-10 h-10 object-cover border border-white/15 bg-[#161423] ${
                                   isRoomWinner ? 'rounded-xl' : 'rounded-full'
                                 }`}
                               />
@@ -1219,12 +1219,12 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                               </span>
                             </div>
                             <div className="min-w-0 flex-1">
-                              <p className="text-[11.5px] font-semibold text-[#111827] truncate">
+                              <p className="text-[11.5px] font-semibold text-white truncate">
                                 {isRoomWinner
                                   ? w.roomName || w.displayName
                                   : w.displayName}
                               </p>
-                              <p className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#EAB308] tabular-nums">
+                              <p className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#FACC15] tabular-nums">
                                 <BeanIcon size={10} />
                                 <span>
                                   {isRoomWinner
@@ -1248,12 +1248,12 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
               onTouchStart={handleBodyTouchStart}
               onTouchMove={handleBodyTouchMove}
               onTouchEnd={handleBodyTouchEnd}
-              className="flex-1 min-h-0 overflow-y-auto bg-white"
+              className="flex-1 min-h-0 overflow-y-auto bg-[#221E32]"
             >
               {pullDistance > 8 && (
                 <div
                   style={{ height: `${Math.round(pullDistance * 0.55)}px` }}
-                  className="flex items-center justify-center text-[10.5px] font-semibold text-[#14B8A6]"
+                  className="flex items-center justify-center text-[10.5px] font-semibold text-[#2CE5D0]"
                 >
                   {pullDistance >= 36 ? 'Release to refresh rankings' : 'Pull to refresh'}
                 </div>
@@ -1264,9 +1264,9 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
               <button
                 type="button"
                 onClick={handleToggleHistory}
-                className="w-[calc(100%-2rem)] mx-4 mt-1 mb-2.5 px-3.5 py-2.5 rounded-xl bg-[#F7F8FA] hover:bg-[#F1F3F6] flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+                className="w-[calc(100%-2rem)] mx-4 mt-1 mb-2.5 px-3.5 py-2.5 rounded-xl bg-[#191627] border border-white/10 hover:bg-white/5 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
               >
-                <span className="text-[13.5px] font-medium text-[#111827]">
+                <span className="text-[13.5px] font-medium text-white">
                   Historical Ranking
                 </span>
 
@@ -1290,12 +1290,12 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                             alt={w.roomName || w.displayName}
                             loading="lazy"
                             referrerPolicy="no-referrer"
-                            className={`w-10 h-10 object-cover border border-white bg-slate-200 ${
+                            className={`w-10 h-10 object-cover border border-white/25 bg-[#161423] ${
                               isRegionRoomCategory ? 'rounded-xl' : 'rounded-full'
                             }`}
                           />
                           <span
-                            className={`absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full text-white text-[9px] font-black flex items-center justify-center border border-white ${medalTone}`}
+                            className={`absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full text-white text-[9px] font-black flex items-center justify-center border border-[#191627] ${medalTone}`}
                           >
                             {w.rank}
                           </span>
@@ -1308,7 +1308,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                       );
                     })
                   ) : (
-                    <span className="text-[11px] font-medium text-[#6B7280]">
+                    <span className="text-[11px] font-medium text-[#9B95B0]">
                       View Archive →
                     </span>
                   )}
@@ -1330,12 +1330,12 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                             style={{
                               background:
                                 rank === 1
-                                  ? 'linear-gradient(180deg, #FDF5DC 0%, rgba(255,255,255,0) 100%)'
+                                  ? 'linear-gradient(180deg, rgba(245,158,11,0.16) 0%, rgba(34,30,50,0) 100%)'
                                   : rank === 2
-                                    ? 'linear-gradient(180deg, #EEF4FF 0%, rgba(255,255,255,0) 100%)'
-                                    : 'linear-gradient(180deg, #FBF0EE 0%, rgba(255,255,255,0) 100%)',
+                                    ? 'linear-gradient(180deg, rgba(96,165,250,0.16) 0%, rgba(34,30,50,0) 100%)'
+                                    : 'linear-gradient(180deg, rgba(249,115,22,0.14) 0%, rgba(34,30,50,0) 100%)',
                             }}
-                            className={`rounded-t-2xl flex flex-col items-center justify-center text-[10.5px] text-[#9CA3AF] ${
+                            className={`rounded-t-2xl flex flex-col items-center justify-center text-[10.5px] text-[#9B95B0] ${
                               rank === 1 ? 'h-[164px]' : 'h-[146px]'
                             }`}
                           >
@@ -1360,10 +1360,10 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                             : 'hiraya-podium-top3-in';
 
                       const fadeGradientBg = isFirst
-                        ? 'linear-gradient(180deg, #FCF3D7 0%, #FEF9EB 56%, rgba(255,255,255,0) 100%)'
+                        ? 'linear-gradient(180deg, rgba(245,158,11,0.24) 0%, rgba(245,158,11,0.08) 56%, rgba(34,30,50,0) 100%)'
                         : isSecond
-                          ? 'linear-gradient(180deg, #EDF3FF 0%, #F7FAFF 56%, rgba(255,255,255,0) 100%)'
-                          : 'linear-gradient(180deg, #FBEFEE 0%, #FEF7F7 56%, rgba(255,255,255,0) 100%)';
+                          ? 'linear-gradient(180deg, rgba(59,130,246,0.22) 0%, rgba(59,130,246,0.07) 56%, rgba(34,30,50,0) 100%)'
+                          : 'linear-gradient(180deg, rgba(224,122,95,0.22) 0%, rgba(224,122,95,0.07) 56%, rgba(34,30,50,0) 100%)';
 
                       const isInCurrentRoom =
                         !isRoomEntry && !item.isLive && item.roomId === activeRoom.id;
@@ -1385,7 +1385,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                             <ArrowUp
                               size={11}
                               strokeWidth={2.5}
-                              className="absolute top-2 right-2 text-[#14B8A6]"
+                              className="absolute top-2 right-2 text-[#2CE5D0]"
                             />
                           )}
                           {item.movement === 'down' && (
@@ -1411,7 +1411,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                           />
 
                           {/* Room or User Title */}
-                          <p className="mt-1 text-[13px] font-medium text-[#111827] truncate w-full px-1">
+                          <p className="mt-1 text-[13px] font-medium text-white truncate w-full px-1">
                             {isRoomEntry
                               ? item.roomName || item.displayName
                               : item.displayName}
@@ -1419,7 +1419,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
 
                           {/* Diamond / Level Pill (Popularity & Rich) OR Region/Host Subtle Line (Region Room) */}
                           {isRoomEntry ? (
-                            <p className="text-[10px] text-[#6B7280] truncate w-full">
+                            <p className="text-[10px] text-[#9B95B0] truncate w-full">
                               {item.hostName || 'Host'}
                             </p>
                           ) : (
@@ -1438,7 +1438,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                             ) : (
                               <Gem size={11} className="text-[#F59E0B] fill-[#FDE68A]" />
                             )}
-                            <span className="text-[12.5px] font-semibold text-[#EAB308]">
+                            <span className="text-[12.5px] font-semibold text-[#FACC15]">
                               {isRoomEntry || category === 'popularity'
                                 ? formatBeanCount(item.score)
                                 : formatCompactScore(item.score)}
@@ -1452,20 +1452,20 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                   {/* Soft Bottom Gradient Fade Under Top 3 Cards */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-4 bottom-0 h-5 bg-gradient-to-b from-transparent to-white"
+                    className="pointer-events-none absolute inset-x-4 bottom-0 h-5 bg-gradient-to-b from-transparent to-[#221E32]"
                   />
                 </div>
               ) : loadingLive ? (
-                <div className="py-12 text-center text-xs text-[#6B7280]">
+                <div className="py-12 text-center text-xs text-[#9B95B0]">
                   Loading {getCategoryDisplayTitle(category)} leaderboard...
                 </div>
               ) : (
-                <div className="mx-4 my-4 py-10 text-center space-y-1.5 rounded-2xl bg-[#F7F8FA] px-4">
+                <div className="mx-4 my-4 py-10 text-center space-y-1.5 rounded-2xl bg-[#191627] border border-white/10 px-4">
                   <Trophy size={24} className="text-[#F59E0B] mx-auto" />
-                  <p className="text-xs font-bold text-[#111827]">
+                  <p className="text-xs font-bold text-white">
                     No qualifying {period} contributions yet
                   </p>
-                  <p className="text-[11px] text-[#6B7280]">
+                  <p className="text-[11px] text-[#9B95B0]">
                     {category === 'rich'
                       ? 'Verified gifts sent during this period appear here automatically.'
                       : category === 'popularity'
@@ -1490,36 +1490,36 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
             </div>
           )}
 
-          {/* Soft Bottom Fade Above Sticky User Footer (matches cropped row fade in screenshots) */}
+          {/* Soft Bottom Fade Above Sticky User Footer */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-b from-transparent to-white"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-b from-transparent to-[#221E32]"
           />
         </div>
 
         {/* Optional Get Ranked Info Modal */}
         {showGetRankedModal && (
-          <div className="mx-4 mb-2 rounded-2xl bg-[#F7F8FA] border border-slate-200 p-3 space-y-2 shrink-0 hiraya-rank-tab-content-in">
+          <div className="mx-4 mb-2 rounded-2xl bg-[#191627] border border-white/10 p-3 space-y-2 shrink-0 hiraya-rank-tab-content-in">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111827]">
-                <Info size={13} className="text-[#14B8A6]" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
+                <Info size={13} className="text-[#2CE5D0]" />
                 How to Qualify for {getCategoryDisplayTitle(category)}
               </span>
               <button
                 type="button"
                 onClick={() => setShowGetRankedModal(false)}
-                className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
+                className="text-[11px] font-semibold text-[#9B95B0] hover:text-white cursor-pointer"
               >
                 Close
               </button>
             </div>
-            <p className="text-[11px] text-slate-600 leading-relaxed">
+            <p className="text-[11px] text-[#B8B2CC] leading-relaxed">
               Your current {period} score is{' '}
-              <strong className="text-slate-900 tabular-nums">
+              <strong className="text-white tabular-nums">
                 {currentUser.score.toLocaleString()} {scoreUnitLabel}
               </strong>
               . Reach at least{' '}
-              <strong className="text-slate-900 tabular-nums">
+              <strong className="text-white tabular-nums">
                 {currentUser.minQualifyingScore}
               </strong>{' '}
               {scoreUnitLabel.toLowerCase()} via verified activity to appear on this
@@ -1542,14 +1542,14 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
           </div>
         )}
 
-        {/* Sticky Bottom Current User / Room Bar (1:1 Match to Screenshots 1, 2, 3) */}
-        <div className="px-4 pt-2 border-t border-slate-100 bg-white shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {/* Sticky Bottom Current User / Room Bar */}
+        <div className="px-4 pt-2 border-t border-white/10 bg-[#191627] shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {isRegionRoomCategory ? (
             <div className="space-y-2.5">
               {/* Top Row: Rank + Room Square Thumbnail + Room Title & Lv + Score */}
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <span className="w-9 text-center text-[13px] font-medium text-[#4B5563] tabular-nums shrink-0">
+                  <span className="w-9 text-center text-[13px] font-medium text-[#B8B2CC] tabular-nums shrink-0">
                     {formatRankLabel(currentUser.rank)}
                   </span>
                   <img
@@ -1561,13 +1561,13 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                     }
                     alt={activeRoom.title}
                     referrerPolicy="no-referrer"
-                    className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-100"
+                    className="w-10 h-10 rounded-xl object-cover border border-white/15 shrink-0 bg-[#161423]"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-[13.5px] font-medium text-[#111827] truncate">
+                    <p className="text-[13.5px] font-medium text-white truncate">
                       {currentUser.entry?.roomName || activeRoom.title}
                     </p>
-                    <div className="flex items-center gap-1 text-[11px] text-[#6B7280]">
+                    <div className="flex items-center gap-1 text-[11px] text-[#9B95B0]">
                       <Shield size={11} className="text-[#F59E0B] fill-[#FDE68A] shrink-0" />
                       <span>Lv.{currentUser.entry?.userLevel ?? myAccount.userLevel ?? 1}</span>
                       {regionId !== 'room' && (
@@ -1582,13 +1582,13 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
 
                 <div className="flex items-center gap-1 shrink-0 tabular-nums">
                   <BeanIcon size={12} />
-                  <span className="text-[13px] font-semibold text-[#EAB308]">
+                  <span className="text-[13px] font-semibold text-[#FACC15]">
                     {formatBeanCount(currentUser.score)}
                   </span>
                 </div>
               </div>
 
-              {/* Bottom Twin Turquoise CTA Pills (Screenshot 2) */}
+              {/* Bottom Twin Turquoise CTA Pills */}
               {currentUser.rank === 1 && currentUser.score > 0 ? (
                 <button
                   type="button"
@@ -1656,17 +1656,17 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
             /* Single Row Sticky Footer (Popularity Rank & Rich Rank) */
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <span className="w-8 text-center text-[13px] font-medium text-[#4B5563] tabular-nums shrink-0">
+                <span className="w-8 text-center text-[13px] font-medium text-[#B8B2CC] tabular-nums shrink-0">
                   {formatRankLabel(currentUser.rank)}
                 </span>
                 <img
                   src={myAccount.profilePicture || '/hiraya-emblem.svg'}
                   alt={myAccount.displayName}
                   referrerPolicy="no-referrer"
-                  className="w-10 h-10 rounded-full object-cover border border-[#FCD34D] shrink-0 bg-slate-100"
+                  className="w-10 h-10 rounded-full object-cover border border-[#FCD34D] shrink-0 bg-[#161423]"
                 />
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className="text-[13.5px] font-medium text-[#111827] truncate">
+                  <p className="text-[13.5px] font-medium text-white truncate">
                     {myAccount.displayName}
                   </p>
                   <div className="flex items-center gap-2 tabular-nums">
@@ -1674,7 +1674,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                       level={myAccount.userLevel ?? 1}
                       vipLevel={myAccount.vipLevel}
                     />
-                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#EAB308]">
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#FACC15]">
                       {category === 'rich' ? (
                         <Gem size={11} className="text-[#F59E0B] fill-[#FDE68A]" />
                       ) : (

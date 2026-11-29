@@ -6,6 +6,7 @@ interface MobileBottomNavProps {
   lastChatTab: 'messages' | 'chat';
   hasActiveLiveRoom: boolean;
   unreadDmCount: number;
+  isFeaturedView?: boolean;
   onSelectSection: (section: PageSection) => void;
 }
 
@@ -14,6 +15,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
   lastChatTab,
   hasActiveLiveRoom,
   unreadDmCount,
+  isFeaturedView = false,
   onSelectSection,
 }: MobileBottomNavProps) {
   const isLiveActive =
@@ -36,7 +38,13 @@ export const MobileBottomNav = memo(function MobileBottomNav({
     activeSection === 'admin';
 
   return (
-    <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#14111F]/96 backdrop-blur-md border-t border-white/10 shadow-[0_-6px_24px_rgba(0,0,0,0.45)] pb-[env(safe-area-inset-bottom)] [contain:layout_paint]">
+    <div
+      className={`lg:hidden fixed bottom-0 inset-x-0 z-40 backdrop-blur-md border-t pb-[env(safe-area-inset-bottom)] [contain:layout_paint] ${
+        isFeaturedView
+          ? 'bg-[#0C0B12]/92 border-white/8 shadow-[0_-6px_24px_rgba(0,0,0,0.65)]'
+          : 'bg-[#14111F]/96 border-white/10 shadow-[0_-6px_24px_rgba(0,0,0,0.45)]'
+      }`}
+    >
       <nav
         aria-label="HIRAYA Bottom Navigation"
         className="max-w-md mx-auto px-2 py-1"
@@ -58,9 +66,36 @@ export const MobileBottomNav = memo(function MobileBottomNav({
             >
               <defs>
                 <linearGradient id="navLiveHouseGrad" x1="3" y1="3" x2="25" y2="25" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor={isLiveActive ? '#C084FC' : '#9B95B0'} />
-                  <stop offset="55%" stopColor={isLiveActive ? '#A855F7' : '#7E7894'} />
-                  <stop offset="100%" stopColor={isLiveActive ? '#EC4899' : '#65607A'} />
+                  <stop
+                    offset="0%"
+                    stopColor={
+                      isLiveActive
+                        ? isFeaturedView
+                          ? '#FFFFFF'
+                          : '#FEF08A'
+                        : '#9B95B0'
+                    }
+                  />
+                  <stop
+                    offset="55%"
+                    stopColor={
+                      isLiveActive
+                        ? isFeaturedView
+                          ? '#E2E8F0'
+                          : '#FBBF24'
+                        : '#7E7894'
+                    }
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={
+                      isLiveActive
+                        ? isFeaturedView
+                          ? '#CBD5E1'
+                          : '#D97706'
+                        : '#65607A'
+                    }
+                  />
                 </linearGradient>
               </defs>
               <path
@@ -73,12 +108,16 @@ export const MobileBottomNav = memo(function MobileBottomNav({
                 width="6"
                 height="9.5"
                 rx="2.5"
-                fill={isLiveActive ? '#FBCFE8' : '#14111F'}
+                fill={isLiveActive ? (isFeaturedView ? '#0C0B12' : '#78350F') : '#14111F'}
               />
             </svg>
             <span
               className={`text-[10.5px] font-bold leading-none whitespace-nowrap ${
-                isLiveActive ? 'text-white' : 'text-[#9B95B0]'
+                isLiveActive
+                  ? isFeaturedView
+                    ? 'text-white'
+                    : 'text-[#FBBF24]'
+                  : 'text-[#9B95B0]'
               }`}
             >
               Live
@@ -140,7 +179,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
             </span>
           </button>
 
-          {/* 3. Center Gold-Ringed Emblem -> Media Feed */}
+          {/* 3. Center Emblem -> Media Feed (cyan stage ring on Featured, gold emblem on Popular/Explore) */}
           <button
             type="button"
             onClick={() => onSelectSection('media')}
@@ -148,36 +187,59 @@ export const MobileBottomNav = memo(function MobileBottomNav({
             aria-current={isMediaActive ? 'page' : undefined}
             className="relative flex items-center justify-center min-h-[48px] -mt-1.5 cursor-pointer active:scale-95 transition-transform duration-75"
           >
-            <span
-              className={`w-[46px] h-[46px] rounded-full p-[2.5px] bg-gradient-to-b from-[#FEF08A] via-[#F59E0B] to-[#92400E] shadow-[0_0_18px_rgba(245,158,11,0.45)] flex items-center justify-center ${
-                isMediaActive ? 'scale-105' : ''
-              }`}
-            >
-              <span className="w-full h-full rounded-full bg-gradient-to-b from-[#3B2667] via-[#27184A] to-[#170D30] flex items-center justify-center">
-                <svg
-                  width="22"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <linearGradient id="navCenterGift" x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="#F5D0FE" />
-                      <stop offset="55%" stopColor="#C084FC" />
-                      <stop offset="100%" stopColor="#7C3AED" />
-                    </linearGradient>
-                  </defs>
-                  <rect x="4" y="10" width="16" height="10" rx="2" fill="url(#navCenterGift)" />
-                  <rect x="3" y="7" width="18" height="3.5" rx="1.2" fill="#E879F9" />
-                  <rect x="10.8" y="7" width="2.4" height="13" fill="#FDE047" />
-                  <path
-                    d="M12 7C10 4.5 7 5 8.2 7H12ZM12 7C14 4.5 17 5 15.8 7H12Z"
-                    fill="#FDE047"
-                  />
-                </svg>
+            {isFeaturedView ? (
+              <span
+                className={`w-[44px] h-[44px] rounded-full p-[3px] bg-gradient-to-b from-[#38BDF8] via-[#06B6D4] to-[#0284C7] shadow-[0_0_16px_rgba(56,189,248,0.45)] flex items-center justify-center ${
+                  isMediaActive ? 'scale-105' : ''
+                }`}
+              >
+                <span className="w-full h-full rounded-full bg-white flex items-center justify-center">
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M8 6.5C8 5.6 9 5.1 9.8 5.6L18.2 11.1C18.9 11.5 18.9 12.5 18.2 12.9L9.8 18.4C9 18.9 8 18.4 8 17.5V6.5Z"
+                      fill="#0EA5E9"
+                    />
+                  </svg>
+                </span>
               </span>
-            </span>
+            ) : (
+              <span
+                className={`w-[46px] h-[46px] rounded-full p-[2.5px] bg-gradient-to-b from-[#FEF08A] via-[#F59E0B] to-[#92400E] shadow-[0_0_18px_rgba(245,158,11,0.45)] flex items-center justify-center ${
+                  isMediaActive ? 'scale-105' : ''
+                }`}
+              >
+                <span className="w-full h-full rounded-full bg-gradient-to-b from-[#3B2667] via-[#27184A] to-[#170D30] flex items-center justify-center">
+                  <svg
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <linearGradient id="navCenterGift" x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stopColor="#F5D0FE" />
+                        <stop offset="55%" stopColor="#C084FC" />
+                        <stop offset="100%" stopColor="#7C3AED" />
+                      </linearGradient>
+                    </defs>
+                    <rect x="4" y="10" width="16" height="10" rx="2" fill="url(#navCenterGift)" />
+                    <rect x="3" y="7" width="18" height="3.5" rx="1.2" fill="#E879F9" />
+                    <rect x="10.8" y="7" width="2.4" height="13" fill="#FDE047" />
+                    <path
+                      d="M12 7C10 4.5 7 5 8.2 7H12ZM12 7C14 4.5 17 5 15.8 7H12Z"
+                      fill="#FDE047"
+                    />
+                  </svg>
+                </span>
+              </span>
+            )}
           </button>
 
           {/* 4. Chats */}

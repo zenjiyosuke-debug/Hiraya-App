@@ -48,6 +48,7 @@ import type {
   AdminAuditLog,
   Announcement,
   Conversation,
+  DiscoveryTab,
   FollowRelation,
   GiftTransaction,
   GroupMessage,
@@ -78,7 +79,11 @@ import {
   CompleteProfileGateScreen,
 } from './components/AuthGateScreen';
 import { NotificationCenter } from './components/NotificationCenter';
-import { DiscoveryHomeSection } from './components/DiscoveryHomeSection';
+import {
+  DISCOVERY_TABS,
+  DiscoveryHomeSection,
+} from './components/DiscoveryHomeSection';
+import { requestBrowserGeolocation } from './utils/geolocation';
 import { HirayaLogo } from './components/HirayaLogo';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import {
@@ -406,6 +411,7 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<PageSection>(
     getSectionFromLocation
   );
+  const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>('popular');
   const [communityViewMode, setCommunityViewMode] = useState<'feed' | 'hub'>('feed');
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
@@ -1483,7 +1489,7 @@ export default function App() {
   // Gate 1: Wait briefly while Firebase Auth resolves existing local session
   if (!authReady || (authUser && !myAccountLoaded)) {
     return (
-      <div className="min-h-screen bg-[#EAE7F0] text-[#1E1038] flex flex-col items-center justify-center p-6">
+      <div className="min-h-screen bg-[#161423] text-white flex flex-col items-center justify-center p-6">
         <PWAUpdateBanner
           visible={needRefresh || isUpdating}
           isUpdating={isUpdating}
@@ -1493,9 +1499,9 @@ export default function App() {
         <div
           role="status"
           aria-label="HIRAYA"
-          className="px-6 py-4 rounded-2xl bg-[#F1EEF6] flex items-center justify-center shadow-[0_12px_32px_rgba(30,16,56,0.12)]"
+          className="px-6 py-4 rounded-2xl bg-[#221E32] border border-white/10 flex items-center justify-center shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
         >
-          <HirayaLogo size={36} showCrown={false} showTagline={false} variant="light" />
+          <HirayaLogo size={36} showCrown={false} showTagline={false} variant="vibrant" />
         </div>
       </div>
     );
@@ -1574,17 +1580,11 @@ export default function App() {
       : 'all';
 
   const isLiveDiscoveryTheme = activeSection === 'home';
+  const isFeaturedDiscoveryMode =
+    isLiveDiscoveryTheme && discoveryTab === 'featured';
 
   return (
-    <div
-      className={`min-h-screen flex flex-col relative overflow-x-clip ${
-        isLiveDiscoveryTheme
-          ? 'bg-[#161423] text-white'
-          : activeSection === 'media' || activeSection === 'community'
-            ? 'bg-[#160F26] text-[#F3EEFD]'
-            : 'bg-[#EAE7F0] text-[#1E1038]'
-      }`}
-    >
+    <div className="min-h-screen flex flex-col relative overflow-x-clip bg-[#161423] text-white">
       <OfflineIndicator isOnline={isOnline} />
 
       {/* Top Bar */}
@@ -1592,23 +1592,21 @@ export default function App() {
       <header
         ref={headerSearchRef}
         className={`fixed top-0 inset-x-0 z-40 border-0 transition-shadow duration-150 ${
-          isLiveDiscoveryTheme
-            ? 'bg-[#221D35] overflow-visible'
-            : 'bg-[#F1EEF6]/95 backdrop-blur-md'
+          isFeaturedDiscoveryMode
+            ? 'bg-gradient-to-b from-black/75 via-black/35 to-transparent lg:bg-[#221D35] overflow-visible'
+            : 'bg-[#161423] lg:bg-[#221D35] border-b border-white/8 overflow-visible'
         } ${
-          isHeaderScrolled
-            ? isLiveDiscoveryTheme
-              ? 'shadow-[0_6px_24px_rgba(0,0,0,0.4)]'
-              : 'shadow-[0_4px_20px_rgba(30,16,56,0.08)]'
+          isHeaderScrolled && !isFeaturedDiscoveryMode
+            ? 'shadow-[0_6px_24px_rgba(0,0,0,0.45)]'
             : ''
         }`}
       >
-        {isLiveDiscoveryTheme && (
+        {!isFeaturedDiscoveryMode && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden"
+            className="hidden lg:block pointer-events-none absolute inset-0 overflow-hidden"
           >
-            <div className="absolute inset-0 bg-gradient-to-br from-[#6B6680]/65 via-[#433A5C]/80 to-[#1E1932]" />
+            <div className="absolute inset-0 bg-gradient-to-br from-[#6B6680]/55 via-[#433A5C]/75 to-[#1E1932]" />
             <svg
               viewBox="0 0 420 64"
               preserveAspectRatio="none"
@@ -1616,9 +1614,9 @@ export default function App() {
             >
               <defs>
                 <linearGradient id="headerSilkWave" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.45" />
-                  <stop offset="48%" stopColor="#E9D5FF" stopOpacity="0.22" />
-                  <stop offset="100%" stopColor="#A855F7" stopOpacity="0.16" />
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.4" />
+                  <stop offset="48%" stopColor="#E9D5FF" stopOpacity="0.2" />
+                  <stop offset="100%" stopColor="#A855F7" stopOpacity="0.14" />
                 </linearGradient>
               </defs>
               <path
@@ -1634,17 +1632,63 @@ export default function App() {
           </div>
         )}
         <div className="relative z-10 max-w-[1320px] mx-auto px-3 sm:px-5 h-11 sm:h-13 flex items-center justify-between gap-2">
+          {/* Mobile Discovery Single-Row Tabs (matches video 00:00, 00:05, 00:54, 01:01) */}
+          {isLiveDiscoveryTheme && (
+            <div
+              role="tablist"
+              aria-label="Mobile Discovery Feed Tabs"
+              className="flex lg:hidden items-center gap-4 flex-1 min-w-0 overflow-x-auto no-scrollbar pr-1"
+            >
+              {DISCOVERY_TABS.map(({ id, label }) => {
+                const active = discoveryTab === id;
+                return (
+                  <button
+                    key={id}
+                    role="tab"
+                    aria-selected={active}
+                    type="button"
+                    onClick={() => {
+                      setDiscoveryTab(id);
+                      if (id === 'nearby' || id === 'explore') {
+                        void requestBrowserGeolocation();
+                      }
+                    }}
+                    className={`relative inline-flex items-center gap-0.5 py-1.5 min-h-[38px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      active
+                        ? id === 'featured'
+                          ? 'text-white text-[16px] font-bold'
+                          : 'text-[#FBBF24] text-[16px] font-bold'
+                        : 'text-white/70 hover:text-white text-[15px] font-medium'
+                    }`}
+                  >
+                    <span>{label}</span>
+                    {active && id === 'featured' && (
+                      <ChevronDown
+                        size={13}
+                        className="rotate-180 opacity-90"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Brand Logo (always shown on Desktop, and on Mobile non-home sections) */}
           <button
             type="button"
             onClick={() => switchSection('home')}
-            className="inline-flex items-center whitespace-nowrap shrink-0 hover:opacity-90 active:scale-95 transition-transform duration-75 cursor-pointer min-h-[40px]"
+            className={`${
+              isLiveDiscoveryTheme ? 'hidden lg:inline-flex' : 'inline-flex'
+            } items-center whitespace-nowrap shrink-0 hover:opacity-90 active:scale-95 transition-transform duration-75 cursor-pointer min-h-[40px]`}
           >
             <HirayaLogo
               size={26}
               showCrown={false}
               compact
               showTagline={false}
-              variant={isLiveDiscoveryTheme ? 'vibrant' : 'light'}
+              variant="vibrant"
             />
           </button>
 
@@ -1667,9 +1711,7 @@ export default function App() {
                   className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold rounded-full active:scale-95 transition-colors duration-75 whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
                       ? 'tno-nav-active text-white'
-                      : isLiveDiscoveryTheme
-                        ? 'text-white/80 hover:text-white hover:bg-white/12'
-                        : 'text-[#5B4B7A] hover:text-[#4C1D95] hover:bg-[#F5F3FF]'
+                      : 'text-white/80 hover:text-white hover:bg-white/12'
                   }`}
                 >
                   {renderTabIcon(tabId, 13)}
@@ -1691,9 +1733,7 @@ export default function App() {
                 className={`inline-flex items-center gap-1 px-3 py-1.5 text-[11.5px] font-semibold rounded-full whitespace-nowrap shrink-0 cursor-pointer ${
                   FAMILY_MORE_TABS.includes(activeSection)
                     ? 'tno-nav-active text-white'
-                    : isLiveDiscoveryTheme
-                      ? 'text-white/80 hover:text-white hover:bg-white/12'
-                      : 'text-[#5B4B7A] hover:text-[#4C1D95] hover:bg-[#F5F3FF]'
+                    : 'text-white/80 hover:text-white hover:bg-white/12'
                 }`}
               >
                 <Users size={13} />
@@ -1704,7 +1744,7 @@ export default function App() {
                 />
               </button>
               {isMoreMenuOpen && (
-                <div className="absolute right-0 mt-2 w-48 rounded-xl bg-white border border-[#E9D5FF] shadow-[0_16px_36px_rgba(30,16,60,0.16)] p-1.5 z-50 space-y-0.5">
+                <div className="absolute right-0 mt-2 w-48 rounded-xl bg-[#221E32] border border-white/12 shadow-[0_16px_36px_rgba(0,0,0,0.55)] p-1.5 z-50 space-y-0.5">
                   {FAMILY_MORE_TABS.map((sec) => (
                     <button
                       key={sec}
@@ -1712,8 +1752,8 @@ export default function App() {
                       onClick={() => switchSection(sec)}
                       className={`w-full px-3 py-2 rounded-lg text-left text-xs font-semibold flex items-center gap-2 cursor-pointer ${
                         activeSection === sec
-                          ? 'bg-[#F3E8FF] text-[#6D28D9]'
-                          : 'text-[#1E1038] hover:bg-[#FAF8FF]'
+                          ? 'bg-[#7C3AED]/30 text-[#FDE047]'
+                          : 'text-[#E2DFF0] hover:bg-white/8'
                       }`}
                     >
                       {renderTabIcon(sec, 13)}
@@ -1731,13 +1771,9 @@ export default function App() {
               type="button"
               onClick={toggleHeaderSearch}
               className={`inline-flex items-center justify-center w-8 h-8 text-xs font-medium active:scale-95 transition-opacity duration-75 cursor-pointer shrink-0 ${
-                isLiveDiscoveryTheme
-                  ? isHeaderSearchOpen
-                    ? 'text-[#EC4899]'
-                    : 'text-white hover:opacity-80'
-                  : isHeaderSearchOpen
-                    ? 'text-[#7C3AED]'
-                    : 'text-[#4C1D95] hover:opacity-75'
+                isHeaderSearchOpen
+                  ? 'text-[#EC4899]'
+                  : 'text-white hover:opacity-80'
               }`}
               aria-expanded={isHeaderSearchOpen}
               aria-label="Search username or User ID"
@@ -1751,7 +1787,7 @@ export default function App() {
                 notifications={notifications}
                 members={communityMembers}
                 onNavigate={handleNotificationNavigate}
-                variant={isLiveDiscoveryTheme ? 'glass' : 'light'}
+                variant="glass"
               />
             )}
           </div>
@@ -1759,11 +1795,11 @@ export default function App() {
 
         {/* Expandable Search Overlay (Username & User ID + Live Rooms + Pages) */}
         {isHeaderSearchOpen && (
-          <div className="bg-[#F1EEF6] px-3 sm:px-5 py-3 shadow-[0_18px_40px_rgba(30,16,60,0.12)]">
+          <div className="bg-[#1B1829] border-b border-white/10 px-3 sm:px-5 py-3 shadow-[0_18px_40px_rgba(0,0,0,0.55)]">
             <div className="max-w-[1140px] mx-auto relative">
               <Search
                 size={15}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7C3AED]"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#C4B5FD]"
                 aria-hidden="true"
               />
               <input
@@ -1777,7 +1813,7 @@ export default function App() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search username, User ID, or live rooms..."
                 aria-label="Search username or User ID"
-                className="w-full pl-10 pr-10 py-2.5 text-xs sm:text-sm bg-[#E4E0ED] rounded-xl text-[#1E1038] placeholder-[#7C6F99] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/40"
+                className="w-full pl-10 pr-10 py-2.5 text-xs sm:text-sm bg-[#282438] border border-white/10 rounded-xl text-white placeholder-[#9B95B0] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]/60"
               />
               <button
                 type="button"
@@ -1785,40 +1821,40 @@ export default function App() {
                   if (searchQuery) setSearchQuery('');
                   else setIsHeaderSearchOpen(false);
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#7C6F99] hover:text-[#1E1038] cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#9B95B0] hover:text-white cursor-pointer"
                 aria-label={t.search.clearLabel}
               >
                 <X size={14} />
               </button>
 
-              <div className="mt-2 bg-[#F1EEF6] rounded-xl overflow-hidden shadow-[0_14px_32px_rgba(30,16,60,0.1)]">
+              <div className="mt-2 bg-[#221E32] border border-white/10 rounded-xl overflow-hidden shadow-[0_14px_32px_rgba(0,0,0,0.45)]">
                 {quickJumpMatches.length > 0 ? (
-                  <ul className="divide-y divide-[#F3E8FF] max-h-72 overflow-y-auto">
+                  <ul className="divide-y divide-white/8 max-h-72 overflow-y-auto">
                     {quickJumpMatches.map((item) => (
                       <li key={item.id}>
                         <button
                           type="button"
                           onClick={() => jumpToMatch(item)}
-                          className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-[#FAF8FF] transition-colors cursor-pointer group/jump"
+                          className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-white/6 transition-colors cursor-pointer group/jump"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             {item.memberProfile && (
                               <img
                                 src={item.memberProfile.profilePicture || '/hiraya-emblem.svg'}
                                 alt={item.memberProfile.displayName}
-                                className="w-8 h-8 rounded-full object-cover border border-[#DDD6FE] shrink-0"
+                                className="w-8 h-8 rounded-full object-cover border border-white/15 shrink-0"
                               />
                             )}
                             <div className="min-w-0">
-                              <p className="text-xs sm:text-sm font-bold text-[#1E1038] group-hover/jump:text-[#6D28D9] truncate">
+                              <p className="text-xs sm:text-sm font-bold text-white group-hover/jump:text-[#FBBF24] truncate">
                                 {item.label}
                               </p>
-                              <p className="text-[11px] text-[#5B4B7A] truncate">
+                              <p className="text-[11px] text-[#B8B2CC] truncate">
                                 {item.sublabel}
                               </p>
                             </div>
                           </div>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#7C3AED] whitespace-nowrap shrink-0">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FBBF24] whitespace-nowrap shrink-0">
                             {item.openRoom
                               ? 'Watch'
                               : item.memberProfile
@@ -1831,7 +1867,7 @@ export default function App() {
                     ))}
                   </ul>
                 ) : (
-                  <div className="px-4 py-4 text-xs text-[#5B4B7A] text-center">
+                  <div className="px-4 py-4 text-xs text-[#9B95B0] text-center">
                     {t.search.noMatches}
                   </div>
                 )}
@@ -1853,12 +1889,12 @@ export default function App() {
 
           {verificationFeedback && (
             <div className="max-w-[1140px] mx-auto w-full px-4 pt-3">
-              <div className="rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#065F46]">
+              <div className="rounded-xl bg-[#0F2920] border border-[#34D399]/40 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#A7F3D0]">
                 <span>{verificationFeedback}</span>
                 <button
                   type="button"
                   onClick={() => setVerificationFeedback(null)}
-                  className="text-[#065F46] hover:text-[#064E3B] cursor-pointer"
+                  className="text-[#A7F3D0] hover:text-white cursor-pointer"
                 >
                   <X size={14} />
                 </button>
@@ -1872,10 +1908,18 @@ export default function App() {
         className={`flex-1 relative ${
           isChromeHidden
             ? 'p-0'
-            : `${isLiveDiscoveryTheme ? 'pb-14 lg:pb-4' : 'pb-20 lg:pb-6'} ${
+            : `${
+                isFeaturedDiscoveryMode
+                  ? 'pb-[58px] lg:pb-0'
+                  : isLiveDiscoveryTheme
+                    ? 'pb-14 lg:pb-4'
+                    : 'pb-20 lg:pb-6'
+              } ${
                 platformSettings?.broadcastBannerText || verificationFeedback
                   ? 'pt-0'
-                  : 'pt-11 sm:pt-13'
+                  : isFeaturedDiscoveryMode
+                    ? 'pt-0 lg:pt-13'
+                    : 'pt-11 sm:pt-13'
               }`
         }`}
       >
@@ -1885,6 +1929,8 @@ export default function App() {
             liveRooms={liveRooms}
             members={communityMembers}
             follows={follows}
+            activeTab={discoveryTab}
+            onChangeTab={setDiscoveryTab}
             liveBannerEnabled={platformSettings?.liveBannerEnabled !== false}
             liveBannerUrls={platformSettings?.liveBannerUrls ?? []}
             onNavigate={switchSection}
@@ -2231,6 +2277,7 @@ export default function App() {
           lastChatTab={lastChatTab}
           hasActiveLiveRoom={hasActiveLiveRoom}
           unreadDmCount={unreadDmCount}
+          isFeaturedView={isFeaturedDiscoveryMode}
           onSelectSection={switchSection}
         />
       )}

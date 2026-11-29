@@ -473,29 +473,38 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
       }
     });
 
-    // Evict previous live (non-permanent) badges for this bucket before assigning current Top 3
+    // Evict previous live badges for this bucket before assigning current Top 3
     const prevLiveEntries = liveBadgeKeysByBucket.get(bucket.periodDocId);
     if (prevLiveEntries) {
       for (const prev of prevLiveEntries) {
         const badgeMap = userBadgesByUid.get(prev.uid);
         if (!badgeMap) continue;
-        const existingBadge = badgeMap.get(prev.badgeId);
-        if (existingBadge && !existingBadge.isPermanent) {
-          badgeMap.delete(prev.badgeId);
-          if (badgeMap.size === 0) {
-            userBadgesByUid.delete(prev.uid);
-          }
+        badgeMap.delete(prev.badgeId);
+        if (badgeMap.size === 0) {
+          userBadgesByUid.delete(prev.uid);
         }
       }
       liveBadgeKeysByBucket.delete(bucket.periodDocId);
     }
 
-    // Update live Top 3 badges only for active competitive scopes (never isolated single-room scopes)
-    if (bucket.status === 'active' && !bucket.scopeId.startsWith('room_')) {
+    // Update live Top 3 badges ONLY for current active competitive scopes (never isolated single-room scopes)
+    const refNow = nowMs();
+    const currentWin = getAuthoritativeManilaWindow(bucket.period, refNow);
+    const minQualifying = rulesConfig.minQualifyingScore[bucket.category] ?? 1;
+    if (
+      bucket.status === 'active' &&
+      bucket.periodKey === currentWin.periodKey &&
+      !bucket.scopeId.startsWith('room_')
+    ) {
       const nextLiveEntries: Array<{ uid: string; badgeId: string }> = [];
       for (const entry of sorted.slice(0, 3)) {
+        if (entry.score < minQualifying) continue;
         const badgeOwnerUid =
-          entry.entryType === 'room' ? entry.hostUid || entry.uid : entry.uid;
+          entry.entryType === 'room'
+            ? roomById.get(entry.roomId || entry.uid)?.hostUid ||
+              entry.hostUid ||
+              entry.uid
+            : entry.uid;
         if (!badgeOwnerUid) continue;
         const badges = buildBadgesForRankEntry({
           rank: entry.rank,
@@ -516,11 +525,8 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
           }
           for (const badge of badges) {
             const id = `${bucket.category}_${bucket.period}_${bucket.scopeId}_${bucket.periodKey}_${badge.badgeKey}`;
-            const existing = map.get(id);
-            if (!existing || !existing.isPermanent) {
-              map.set(id, badge);
-              nextLiveEntries.push({ uid: badgeOwnerUid, badgeId: id });
-            }
+            map.set(id, badge);
+            nextLiveEntries.push({ uid: badgeOwnerUid, badgeId: id });
           }
         }
       }
@@ -585,29 +591,37 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
     const vipLevel = profile?.vipLevel ?? acc.vipLevel ?? 0;
 
     const badgeTargetUid = isRoom ? hostUid || acc.uid : acc.uid;
-    const badges = getActiveBadgesForUidInternal(badgeTargetUid, referenceNowMs).filter(
-      (b) =>
-        b.category === bucket.category &&
-        b.period === bucket.period &&
-        b.periodKey === bucket.periodKey
-    );
+    const minQualifying = rulesConfig.minQualifyingScore[bucket.category] ?? 1;
+    const isQualifiedTop =
+      !bucket.scopeId.startsWith('room_') &&
+      acc.rank >= 1 &&
+      acc.rank <= 3 &&
+      acc.score >= minQualifying;
 
-    const periodBadges =
-      badges.length > 0
+    const badges = isQualifiedTop
+      ? getActiveBadgesForUidInternal(badgeTargetUid, referenceNowMs).filter(
+          (b) =>
+            b.category === bucket.category &&
+            b.period === bucket.period &&
+            b.periodKey === bucket.periodKey
+        )
+      : [];
+
+    const periodBadges = !isQualifiedTop
+      ? []
+      : badges.length > 0
         ? badges
-        : bucket.scopeId.startsWith('room_')
-          ? []
-          : buildBadgesForRankEntry({
-              rank: acc.rank,
-              score: acc.score,
-              category: bucket.category,
-              period: bucket.period,
-              periodKey: bucket.periodKey,
-              scopeId: bucket.scopeId,
-              endsAtMs: bucket.endsAtMs,
-              awardedAtIso: acc.updatedAtIso,
-              isPermanent: false,
-            });
+        : buildBadgesForRankEntry({
+            rank: acc.rank,
+            score: acc.score,
+            category: bucket.category,
+            period: bucket.period,
+            periodKey: bucket.periodKey,
+            scopeId: bucket.scopeId,
+            endsAtMs: bucket.endsAtMs,
+            awardedAtIso: acc.updatedAtIso,
+            isPermanent: false,
+          });
 
     const effectiveRegionId = isRoom
       ? resolveRoomRegion(roomMeta, profile) || acc.regionId
@@ -677,18 +691,52 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
     referenceNowMs: number
   ): RankingBadgeSummary[] {
     const map = userBadgesByUid.get(uid);
-    if (!map) return [];
+    if (!map || map.size === 0) return [];
     const active: RankingBadgeSummary[] = [];
-    for (const [key, badge] of map.entries()) {
+    for (const [key, badge] of Array.from(map.entries())) {
+      const currentWin = getAuthoritativeManilaWindow(badge.period, referenceNowMs);
       if (
-        !badge.isPermanent &&
-        badge.expiresAtMs > 0 &&
-        referenceNowMs > badge.expiresAtMs
+        badge.periodKey !== currentWin.periodKey ||
+        (badge.expiresAtMs > 0 && referenceNowMs > badge.expiresAtMs)
       ) {
         map.delete(key);
         continue;
       }
-      active.push(badge);
+
+      const bucket = activeBuckets.get(
+        makeBucketKey(badge.category, badge.period, badge.scopeId)
+      );
+      const minQualifying = rulesConfig.minQualifyingScore[badge.category] ?? 1;
+      if (
+        !bucket ||
+        bucket.status !== 'active' ||
+        bucket.periodKey !== currentWin.periodKey ||
+        bucket.scopeId.startsWith('room_')
+      ) {
+        map.delete(key);
+        continue;
+      }
+
+      const topThree = sortBucketEntries(bucket).slice(0, 3);
+      const stillInTop = topThree.some((entry) => {
+        if (entry.score < minQualifying || entry.rank !== badge.rank) return false;
+        const ownerUid =
+          entry.entryType === 'room'
+            ? roomById.get(entry.roomId || entry.uid)?.hostUid ||
+              entry.hostUid ||
+              entry.uid
+            : entry.uid;
+        return ownerUid === uid;
+      });
+      if (!stillInTop) {
+        map.delete(key);
+        continue;
+      }
+
+      active.push({ ...badge, isPermanent: false });
+    }
+    if (map.size === 0) {
+      userBadgesByUid.delete(uid);
     }
     return active.sort((a, b) => {
       if (a.rank !== b.rank) return a.rank - b.rank;
@@ -720,53 +768,9 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
       const userLevel = profile?.userLevel ?? item.userLevel ?? 1;
       const vipLevel = profile?.vipLevel ?? item.vipLevel ?? 0;
 
-      if (
-        awardBadges &&
-        !bucket.scopeId.startsWith('room_') &&
-        item.rank <= 3 &&
-        item.score > 0 &&
-        hostUid
-      ) {
-        const histBadges = buildBadgesForRankEntry({
-          rank: item.rank,
-          score: item.score,
-          category: bucket.category,
-          period: bucket.period,
-          periodKey: bucket.periodKey,
-          scopeId: bucket.scopeId,
-          endsAtMs: bucket.endsAtMs + 30 * 86_400_000,
-          awardedAtIso: finalizedIso,
-          isPermanent: item.rank === 1,
-        });
-        let badgeMap = userBadgesByUid.get(hostUid);
-        if (!badgeMap) {
-          badgeMap = new Map<string, RankingBadgeSummary>();
-          userBadgesByUid.set(hostUid, badgeMap);
-        }
-        for (const b of histBadges) {
-          const badgeDocId = sanitizeScopeSegment(
-            `hist_${bucket.category}_${bucket.period}_${bucket.periodKey}_${hostUid}_${b.badgeKey}`,
-            'badge'
-          );
-          badgeMap.set(badgeDocId, b);
-          void deps
-            .upsertDoc(`rankingBadges/${badgeDocId}`, {
-              id: badgeDocId,
-              uid: hostUid,
-              badgeKey: b.badgeKey,
-              label: b.label,
-              category: b.category,
-              period: b.period,
-              periodKey: b.periodKey,
-              scopeId: b.scopeId,
-              rank: b.rank,
-              isPermanent: b.isPermanent,
-              expiresAtMs: b.expiresAtMs,
-              awardedAtIso: b.awardedAtIso,
-            })
-            .catch(() => {});
-        }
-      }
+      // Rank badges are strictly live Top 3 only: do not award permanent or multi-day historical badges
+      // into userBadgesByUid once a period ends. Winners remain recorded in rankingSnapshots below.
+      void awardBadges;
 
       const fallbackRoom = isRoomBucket
         ? roomMeta
@@ -979,6 +983,17 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
 
     for (const [activeKey, bucket] of Array.from(activeBuckets.entries())) {
       if (referenceNowMs >= bucket.endsAtMs) {
+        const prevLive = liveBadgeKeysByBucket.get(bucket.periodDocId);
+        if (prevLive) {
+          for (const prev of prevLive) {
+            const bMap = userBadgesByUid.get(prev.uid);
+            if (!bMap) continue;
+            bMap.delete(prev.badgeId);
+            if (bMap.size === 0) userBadgesByUid.delete(prev.uid);
+          }
+          liveBadgeKeysByBucket.delete(bucket.periodDocId);
+        }
+
         const snap = await finalizeBucketIfNeeded(bucket, referenceNowMs);
         if (snap) finalizedCount += 1;
 
@@ -1491,7 +1506,6 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
       persistedHourlyEntryDocs,
       savedRulesDoc,
       auditLogDocs,
-      savedBadgeDocs,
     ] = await Promise.all([
       deps
         .queryCollection('memberDirectory', token, {
@@ -1534,13 +1548,6 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
           orderByField: 'createdAtIso',
           direction: 'DESCENDING',
           limit: 200,
-        })
-        .catch(() => []),
-      deps
-        .queryCollection('rankingBadges', token, {
-          orderByField: 'awardedAtIso',
-          direction: 'DESCENDING',
-          limit: 300,
         })
         .catch(() => []),
     ]);
@@ -1620,36 +1627,7 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
     }
     auditLogs.sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
 
-    // Hydrate non-expired persisted historical badges (filtering out legacy single-room room_* badges)
-    for (const row of savedBadgeDocs) {
-      const d = row.data;
-      const uid = String(d.uid || '').trim();
-      const scopeId = String(d.scopeId || '').trim();
-      const badgeId = String(d.id || row.id);
-      if (!uid || !scopeId || scopeId.startsWith('room_')) continue;
-      const isPermanent = Boolean(d.isPermanent);
-      const expiresAtMs = Number(d.expiresAtMs ?? 0);
-      if (!isPermanent && expiresAtMs > 0 && currentNow > expiresAtMs) continue;
-      let badgeMap = userBadgesByUid.get(uid);
-      if (!badgeMap) {
-        badgeMap = new Map<string, RankingBadgeSummary>();
-        userBadgesByUid.set(uid, badgeMap);
-      }
-      if (!badgeMap.has(badgeId)) {
-        badgeMap.set(badgeId, {
-          badgeKey: String(d.badgeKey || ''),
-          label: String(d.label || ''),
-          category: parseCategory(d.category),
-          period: parsePeriod(d.period),
-          periodKey: String(d.periodKey || ''),
-          scopeId,
-          rank: Math.max(1, Number(d.rank ?? 1) || 1),
-          isPermanent,
-          expiresAtMs,
-          awardedAtIso: String(d.awardedAtIso || ''),
-        });
-      }
-    }
+    // Live rank badges are derived strictly from active Top 3 standings (never legacy/permanent persisted badges)
 
     for (const row of memberDocs) {
       const d = row.data;
@@ -3067,29 +3045,7 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
           }
         }
       }
-      if (Array.isArray(parsed.userBadgesByUid)) {
-        for (const pair of parsed.userBadgesByUid) {
-          if (Array.isArray(pair) && typeof pair[0] === 'string' && Array.isArray(pair[1])) {
-            const inner = new Map<string, RankingBadgeSummary>();
-            for (const item of pair[1] as Array<[string, RankingBadgeSummary]>) {
-              if (Array.isArray(item) && typeof item[0] === 'string' && item[1]) {
-                inner.set(item[0], item[1]);
-              }
-            }
-            userBadgesByUid.set(pair[0], inner);
-          }
-        }
-      }
-      if (Array.isArray(parsed.liveBadgeKeysByBucket)) {
-        for (const pair of parsed.liveBadgeKeysByBucket) {
-          if (Array.isArray(pair) && typeof pair[0] === 'string' && Array.isArray(pair[1])) {
-            liveBadgeKeysByBucket.set(
-              pair[0],
-              pair[1] as Array<{ uid: string; badgeId: string }>
-            );
-          }
-        }
-      }
+      // Live rank badges are rebuilt below by restoreBucketList -> recomputeRanksAndMovement
       if (Array.isArray(parsed.roomSupportersByRoomId)) {
         for (const pair of parsed.roomSupportersByRoomId) {
           if (Array.isArray(pair) && typeof pair[0] === 'string' && Array.isArray(pair[1])) {

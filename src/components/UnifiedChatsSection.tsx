@@ -59,19 +59,19 @@ export const UnifiedChatsSection = memo(function UnifiedChatsSection({
   );
 
   return (
-    <div id="tno-messenger" className="bg-[#EAE7F0] py-2.5 sm:py-4 space-y-2.5">
+    <div id="tno-messenger" className="bg-[#161423] text-white py-2.5 sm:py-4 space-y-2.5">
       {/* Unified Messenger Top Bar: Group Chat + Direct Messages inside ONE Messages hub */}
       <div className="max-w-[1000px] mx-auto px-2 sm:px-4">
-        <div className="rounded-2xl bg-white border border-[#EDE9FE] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-[0_6px_20px_rgba(109,40,217,0.06)]">
+        <div className="rounded-2xl bg-[#221E32] border border-white/10 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#7C3AED] via-[#DB2777] to-[#F59E0B] text-white flex items-center justify-center shrink-0 shadow-sm">
               <MessagesSquare size={15} />
             </span>
             <div className="min-w-0">
-              <p className="text-xs sm:text-sm font-extrabold hiraya-brand-gradient-text leading-tight truncate">
+              <p className="text-xs sm:text-sm font-extrabold bg-gradient-to-r from-[#FFF7D6] via-[#FDE047] to-[#EC4899] bg-clip-text text-transparent leading-tight truncate">
                 HIRAYA Messages
               </p>
-              <p className="text-[10px] text-[#059669] font-semibold flex items-center gap-1">
+              <p className="text-[10px] text-[#34D399] font-semibold flex items-center gap-1">
                 <Users size={10} />
                 <span>{onlineCount} online now</span>
               </p>
@@ -81,7 +81,7 @@ export const UnifiedChatsSection = memo(function UnifiedChatsSection({
           <div
             role="tablist"
             aria-label="Messenger Views"
-            className="inline-flex items-center p-1 rounded-full bg-[#F5F3FF] border border-[#EDE9FE] gap-1"
+            className="inline-flex items-center p-1 rounded-full bg-[#161423] border border-white/10 gap-1"
           >
             <button
               type="button"
@@ -91,7 +91,7 @@ export const UnifiedChatsSection = memo(function UnifiedChatsSection({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold active:scale-95 transition-transform duration-75 cursor-pointer ${
                 activeTab === 'chat'
                   ? 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white shadow-sm'
-                  : 'text-[#5B4B7A] hover:text-[#4C1D95]'
+                  : 'text-[#B8B2CC] hover:text-white'
               }`}
             >
               <MessagesSquare size={12} />
@@ -106,7 +106,7 @@ export const UnifiedChatsSection = memo(function UnifiedChatsSection({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold active:scale-95 transition-transform duration-75 cursor-pointer ${
                 activeTab === 'messages'
                   ? 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white shadow-sm'
-                  : 'text-[#5B4B7A] hover:text-[#4C1D95]'
+                  : 'text-[#B8B2CC] hover:text-white'
               }`}
             >
               <Send size={12} />

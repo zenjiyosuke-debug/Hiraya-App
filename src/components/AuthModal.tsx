@@ -238,9 +238,9 @@ export function AuthFormContent({
   };
 
   const activePillStyle =
-    'bg-gradient-to-r from-[#A855F7] via-[#8B5CF6] to-[#6D28D9] border border-[#F5D0FE]/80 text-white shadow-[0_0_20px_rgba(168,85,247,0.62),inset_0_1px_0_rgba(255,255,255,0.42)]';
+    'bg-gradient-to-r from-[#A855F7] via-[#8B5CF6] to-[#6D28D9] border border-[#F5D0FE]/80 text-white shadow-[0_0_20px_rgba(168,85,247,0.5),inset_0_1px_0_rgba(255,255,255,0.4)]';
   const outlineGoldPillStyle =
-    'bg-[#100426]/85 border border-[#F4D06F]/80 hover:border-[#FFF7D6] hover:bg-[#1B093B]/90 text-[#FFF7D6] shadow-[0_0_14px_rgba(244,208,111,0.18)]';
+    'bg-[#191627] border border-[#F4D06F]/70 hover:border-[#FFF7D6] hover:bg-[#2A2440] text-[#FFF7D6] shadow-[0_0_14px_rgba(244,208,111,0.14)]';
 
   return (
     <div className="space-y-3">
@@ -409,7 +409,7 @@ export function AuthFormContent({
               onChange={(e) => setLoginEmail(e.target.value)}
               placeholder="Email Address"
               aria-label="Email Address"
-              className="w-full pl-10 pr-3.5 py-2.5 min-h-[44px] text-xs sm:text-sm rounded-2xl bg-[#0D0322]/85 border border-[#A855F7]/55 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
+              className="w-full pl-10 pr-3.5 py-2.5 min-h-[44px] text-xs sm:text-sm rounded-2xl bg-[#161423] border border-white/15 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
             />
           </div>
 
@@ -426,7 +426,7 @@ export function AuthFormContent({
               onChange={(e) => setLoginPassword(e.target.value)}
               placeholder="Password"
               aria-label="Password"
-              className="w-full pl-10 pr-10 py-2.5 min-h-[44px] text-xs sm:text-sm rounded-2xl bg-[#0D0322]/85 border border-[#A855F7]/55 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
+              className="w-full pl-10 pr-10 py-2.5 min-h-[44px] text-xs sm:text-sm rounded-2xl bg-[#161423] border border-white/15 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
             />
             <button
               type="button"
@@ -528,7 +528,7 @@ export function AuthFormContent({
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Display Name *"
               aria-label="Display Name"
-              className="w-full pl-9 pr-3 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#0D0322]/85 border border-[#A855F7]/50 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
+              className="w-full pl-9 pr-3 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#161423] border border-white/15 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
             />
           </div>
 
@@ -542,7 +542,7 @@ export function AuthFormContent({
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Username * (e.g. queen_miyu)"
               aria-label="Custom Username"
-              className="w-full px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#0D0322]/85 border border-[#A855F7]/50 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
+              className="w-full px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#161423] border border-white/15 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
             />
             {usernameStatus === 'checking' && (
               <p className="text-[10.5px] text-[#C4B5FD] px-1">Checking...</p>
@@ -576,7 +576,7 @@ export function AuthFormContent({
               onChange={(e) => setRegEmail(e.target.value)}
               placeholder="Email Address *"
               aria-label="Email Address"
-              className="w-full pl-9 pr-3 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#0D0322]/85 border border-[#A855F7]/50 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
+              className="w-full pl-9 pr-3 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#161423] border border-white/15 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
             />
           </div>
 
@@ -589,7 +589,7 @@ export function AuthFormContent({
               onChange={(e) => setRegPassword(e.target.value)}
               placeholder="Password (min 6) *"
               aria-label="Password"
-              className="w-full px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#0D0322]/85 border border-[#A855F7]/50 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
+              className="w-full px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#161423] border border-white/15 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
             />
             <input
               type={showPassword ? 'text' : 'password'}
@@ -599,7 +599,7 @@ export function AuthFormContent({
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Confirm Password *"
               aria-label="Confirm Password"
-              className="w-full px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#0D0322]/85 border border-[#A855F7]/50 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
+              className="w-full px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#161423] border border-white/15 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
             />
           </div>
 
@@ -644,7 +644,7 @@ export function AuthFormContent({
               onChange={(e) => setResetEmail(e.target.value)}
               placeholder="Email Address"
               aria-label="Recovery Email Address"
-              className="w-full pl-9 pr-3 py-2.5 min-h-[44px] text-xs sm:text-sm rounded-2xl bg-[#0D0322]/85 border border-[#A855F7]/55 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
+              className="w-full pl-9 pr-3 py-2.5 min-h-[44px] text-xs sm:text-sm rounded-2xl bg-[#161423] border border-white/15 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
             />
           </div>
 
@@ -695,7 +695,7 @@ export function AuthModal({
       aria-label="HIRAYA Member Authentication"
       className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
     >
-      <div className="w-full max-w-[400px] rounded-[24px] p-4 sm:p-5 bg-[#12042B]/95 border-[1.5px] border-[#E879F9]/85 shadow-[0_0_32px_rgba(192,38,211,0.45),inset_0_0_22px_rgba(109,40,217,0.3)] my-auto max-h-[92vh] overflow-y-auto">
+      <div className="w-full max-w-[400px] rounded-[24px] p-4 sm:p-5 bg-[#221E32] border-[1.5px] border-[#A855F7]/65 shadow-[0_16px_40px_rgba(0,0,0,0.55)] my-auto max-h-[92vh] overflow-y-auto">
         <AuthFormContent
           initialTab={initialTab}
           language={language}

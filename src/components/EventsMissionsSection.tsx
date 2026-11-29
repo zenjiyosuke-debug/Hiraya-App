@@ -414,7 +414,7 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
             return (
               <div
                 key={evt.id}
-                className="rounded-2xl bg-white border border-[#EDE9FE] shadow-[0_6px_22px_rgba(124,58,237,0.08)] p-5 space-y-2.5 overflow-hidden"
+                className="rounded-2xl bg-[#221E32] border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.35)] p-5 space-y-2.5 overflow-hidden"
               >
                 {heroBanner && (
                   <div className="relative -mx-5 -mt-5 mb-2 h-28 sm:h-32 overflow-hidden">
@@ -423,20 +423,20 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                       alt={evt.title}
                       className="w-full h-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#221E32] via-black/30 to-transparent" />
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-bold uppercase tracking-wider text-[#D97706]">
+                  <span className="font-bold uppercase tracking-wider text-[#FBBF24]">
                     {evt.badge}
                   </span>
-                  <span className="text-[#6B5A8E]">Ends in {evt.endsAtLabel}</span>
+                  <span className="text-[#9B95B0]">Ends in {evt.endsAtLabel}</span>
                 </div>
                 <h1 className="text-xl sm:text-2xl font-extrabold hiraya-brand-gradient-text">
                   {evt.title}
                 </h1>
-                <p className="text-xs text-[#5B4B7A]">{evt.subtitle}</p>
-                <p className="text-xs font-semibold text-[#7C3AED]">
+                <p className="text-xs text-[#B8B2CC]">{evt.subtitle}</p>
+                <p className="text-xs font-semibold text-[#C4B5FD]">
                   Reward: {evt.rewardHighlight}
                 </p>
               </div>
@@ -458,10 +458,10 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-2 px-4 py-2 min-h-[44px] rounded-full text-xs font-semibold cursor-pointer ${
+                className={`inline-flex items-center gap-2 px-4 py-2 min-h-[44px] rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${
                   active
                     ? 'tno-nav-active text-white'
-                    : 'bg-white border border-[#DDD6FE] text-[#5B4B7A] hover:border-[#7C3AED] hover:text-[#6D28D9]'
+                    : 'bg-[#221E32] border border-white/10 text-[#B8B2CC] hover:border-[#A78BFA] hover:text-white'
                 }`}
               >
                 <Icon size={14} aria-hidden="true" />
@@ -472,14 +472,14 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
         </div>
 
         {errorMsg && (
-          <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] p-3 flex items-start gap-2 text-xs text-[#B91C1C]">
+          <div className="rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 p-3 flex items-start gap-2 text-xs text-[#FCA5A5]">
             <ShieldAlert size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {statusMsg && (
-          <div className="rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] p-3 flex items-start gap-2 text-xs text-[#047857]">
+          <div className="rounded-xl bg-[#10B981]/15 border border-[#10B981]/35 p-3 flex items-start gap-2 text-xs text-[#6EE7B7]">
             <CheckCircle2 size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
             <span>{statusMsg}</span>
           </div>
@@ -507,24 +507,24 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
               return (
                 <div
                   key={m.id}
-                  className="rounded-2xl bg-white border border-[#EDE9FE] shadow-sm p-4 flex items-center justify-between gap-3"
+                  className="rounded-2xl bg-[#221E32] border border-white/10 shadow-sm p-4 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#7C3AED]">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#C4B5FD]">
                       {m.category} mission · +{m.rewardXp} XP
                     </p>
-                    <h3 className="text-sm sm:text-base font-bold text-[#1E1038]">
+                    <h3 className="text-sm sm:text-base font-bold text-white">
                       {m.title}
                     </h3>
-                    <p className="text-xs text-[#5B4B7A]">{m.description}</p>
+                    <p className="text-xs text-[#B8B2CC]">{m.description}</p>
                     <div className="space-y-1 pt-0.5">
                       <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
-                        <span className="text-[#D97706]">
+                        <span className="text-[#FBBF24]">
                           Reward: +{m.rewardDiamonds} 💎
                         </span>
                         <span
                           className={
-                            isCompleted ? 'text-[#059669]' : 'text-[#6D28D9]'
+                            isCompleted ? 'text-[#34D399]' : 'text-[#C4B5FD]'
                           }
                         >
                           {cappedProgress}
@@ -532,7 +532,7 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                           {unit}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-[#EDE9FE] overflow-hidden">
+                      <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-[width] duration-300 ${
                             claimed || isCompleted
@@ -551,10 +551,10 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                     onClick={() => handleClaimMission(m)}
                     className={`px-4 py-2 min-h-[44px] rounded-full text-xs font-bold shrink-0 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed ${
                       claimed
-                        ? 'bg-[#ECFDF5] border border-[#A7F3D0] text-[#059669]'
+                        ? 'bg-[#10B981]/20 border border-[#10B981]/40 text-[#34D399]'
                         : !myAccount || isCompleted
                           ? 'hiraya-btn-gold'
-                          : 'bg-[#FAF8FF] border border-[#DDD6FE] text-[#6B5A8E] opacity-80'
+                          : 'bg-[#191627] border border-white/15 text-[#9B95B0] opacity-80'
                     }`}
                   >
                     {busy ? (
@@ -578,17 +578,17 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
         {/* VIP & LEVELS TAB */}
         {tab === 'vip' && (
           <div className="space-y-4">
-            <div className="rounded-2xl bg-gradient-to-r from-[#FAF8FF] via-white to-[#FFF7ED] border border-[#DDD6FE] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="rounded-2xl bg-gradient-to-r from-[#221E32] via-[#1C182B] to-[#281F36] border border-white/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-[#6D28D9]">
+                <h2 className="text-base font-bold text-[#C4B5FD]">
                   Your HIRAYA Standing
                 </h2>
-                <p className="text-xs text-[#1E1038] font-medium tabular-nums">
+                <p className="text-xs text-white font-medium tabular-nums">
                   User Level {effectiveUserLevel} · VIP {myAccount?.vipLevel ?? 0} ·{' '}
                   {effectiveXp.toLocaleString()} XP
                 </p>
               </div>
-              <span className="text-xs text-[#5B4B7A]">
+              <span className="text-xs text-[#B8B2CC]">
                 Earn XP by hosting Live/Voice/Video rooms, gifting creators, and completing missions.
               </span>
             </div>
@@ -613,14 +613,14 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
               ].map((vip) => (
                 <div
                   key={vip.tier}
-                  className="rounded-2xl bg-white border border-[#EDE9FE] shadow-sm p-4 space-y-2"
+                  className="rounded-2xl bg-[#221E32] border border-white/10 shadow-sm p-4 space-y-2"
                 >
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#D97706]">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#FBBF24]">
                     <Star size={14} aria-hidden="true" />
                     <span>{vip.tier}</span>
                   </div>
-                  <h3 className="text-sm font-bold text-[#1E1038]">{vip.title}</h3>
-                  <p className="text-xs text-[#5B4B7A] leading-relaxed">{vip.perks}</p>
+                  <h3 className="text-sm font-bold text-white">{vip.title}</h3>
+                  <p className="text-xs text-[#B8B2CC] leading-relaxed">{vip.perks}</p>
                 </div>
               ))}
             </div>
@@ -642,10 +642,10 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                     key={k.id}
                     type="button"
                     onClick={() => setLbKind(k.id)}
-                    className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer ${
+                    className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${
                       lbKind === k.id
                         ? 'bg-[#7C3AED] text-white'
-                        : 'bg-white border border-[#DDD6FE] text-[#5B4B7A] hover:border-[#7C3AED]'
+                        : 'bg-[#221E32] border border-white/10 text-[#B8B2CC] hover:border-[#A78BFA] hover:text-white'
                     }`}
                   >
                     {k.label}
@@ -662,7 +662,7 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                     className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-bold capitalize cursor-pointer ${
                       lbPeriod === p
                         ? 'bg-[#F59E0B] text-white'
-                        : 'bg-white border border-[#DDD6FE] text-[#5B4B7A]'
+                        : 'bg-[#221E32] border border-white/10 text-[#B8B2CC] hover:text-white'
                     }`}
                   >
                     {p}
@@ -671,17 +671,17 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-[11px] text-[#6B5A8E] px-1">
+            <div className="flex items-center justify-between text-[11px] text-[#9B95B0] px-1">
               <span>Window: {activeLbWindow.periodLabel}</span>
               {serverLbLoading && (
-                <span className="inline-flex items-center gap-1 text-[#6D28D9]">
+                <span className="inline-flex items-center gap-1 text-[#C4B5FD]">
                   <Loader2 size={11} className="animate-spin" />
                   Syncing
                 </span>
               )}
             </div>
 
-            <div className="rounded-2xl bg-white border border-[#EDE9FE] shadow-sm p-4 space-y-2.5">
+            <div className="rounded-2xl bg-[#221E32] border border-white/10 shadow-sm p-4 space-y-2.5">
               {lbKind === 'creators' &&
                 (topCreators.length > 0 ? (
                   topCreators.map(({ member: m, earnedBeans }, idx) => (
@@ -689,34 +689,34 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                       key={m.uid}
                       type="button"
                       onClick={() => onOpenMemberProfile(m)}
-                      className="w-full p-2.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] hover:border-[#7C3AED] flex items-center justify-between gap-3 text-left cursor-pointer"
+                      className="w-full p-2.5 rounded-xl bg-[#191627] border border-white/10 hover:border-[#8B5CF6] flex items-center justify-between gap-3 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-7 text-center text-xs font-extrabold text-[#D97706] tabular-nums">
+                        <span className="w-7 text-center text-xs font-extrabold text-[#FBBF24] tabular-nums">
                           #{idx + 1}
                         </span>
                         <img
                           src={m.profilePicture || '/hiraya-emblem.svg'}
                           alt={m.displayName}
                           referrerPolicy="no-referrer"
-                          className="w-9 h-9 rounded-full object-cover border border-[#DDD6FE] shrink-0"
+                          className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0"
                         />
                         <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-bold text-[#1E1038] truncate">
+                          <p className="text-xs sm:text-sm font-bold text-white truncate">
                             {m.displayName}
                           </p>
-                          <p className="text-[11px] text-[#6B5A8E] truncate">
+                          <p className="text-[11px] text-[#9B95B0] truncate">
                             @{m.username} · Lv.{m.userLevel ?? 1} · VIP {m.vipLevel ?? 0}
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs font-bold text-[#059669] tabular-nums shrink-0 text-right">
+                      <span className="text-xs font-bold text-[#34D399] tabular-nums shrink-0 text-right">
                         +{earnedBeans.toLocaleString()} Beans
                       </span>
                     </button>
                   ))
                 ) : (
-                  <p className="text-xs text-[#6B5A8E] py-6 text-center">
+                  <p className="text-xs text-[#9B95B0] py-6 text-center">
                     No qualifying creator Beans recorded in this {lbPeriod} window yet.
                   </p>
                 ))}
@@ -728,29 +728,29 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                       key={item.uid}
                       type="button"
                       onClick={() => item.member && onOpenMemberProfile(item.member)}
-                      className="w-full p-2.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] hover:border-[#7C3AED] flex items-center justify-between gap-3 text-left cursor-pointer"
+                      className="w-full p-2.5 rounded-xl bg-[#191627] border border-white/10 hover:border-[#8B5CF6] flex items-center justify-between gap-3 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-7 text-center text-xs font-extrabold text-[#D97706] tabular-nums">
+                        <span className="w-7 text-center text-xs font-extrabold text-[#FBBF24] tabular-nums">
                           #{idx + 1}
                         </span>
                         <img
                           src={item.avatar}
                           alt={item.name}
                           referrerPolicy="no-referrer"
-                          className="w-9 h-9 rounded-full object-cover border border-[#DDD6FE] shrink-0"
+                          className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0"
                         />
-                        <span className="text-xs sm:text-sm font-bold text-[#1E1038] truncate">
+                        <span className="text-xs sm:text-sm font-bold text-white truncate">
                           {item.name}
                         </span>
                       </div>
-                      <span className="text-xs font-bold text-[#D97706] tabular-nums shrink-0">
+                      <span className="text-xs font-bold text-[#FBBF24] tabular-nums shrink-0">
                         {item.total.toLocaleString()} 💎 gifted
                       </span>
                     </button>
                   ))
                 ) : (
-                  <p className="text-xs text-[#6B5A8E] py-6 text-center">
+                  <p className="text-xs text-[#9B95B0] py-6 text-center">
                     Gift sender rankings update in real time once verified gifts are sent.
                   </p>
                 ))}
@@ -762,29 +762,29 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                       key={item.uid}
                       type="button"
                       onClick={() => item.member && onOpenMemberProfile(item.member)}
-                      className="w-full p-2.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] hover:border-[#7C3AED] flex items-center justify-between gap-3 text-left cursor-pointer"
+                      className="w-full p-2.5 rounded-xl bg-[#191627] border border-white/10 hover:border-[#8B5CF6] flex items-center justify-between gap-3 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-7 text-center text-xs font-extrabold text-[#D97706] tabular-nums">
+                        <span className="w-7 text-center text-xs font-extrabold text-[#FBBF24] tabular-nums">
                           #{idx + 1}
                         </span>
                         <img
                           src={item.avatar}
                           alt={item.name}
                           referrerPolicy="no-referrer"
-                          className="w-9 h-9 rounded-full object-cover border border-[#DDD6FE] shrink-0"
+                          className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0"
                         />
-                        <span className="text-xs sm:text-sm font-bold text-[#1E1038] truncate">
+                        <span className="text-xs sm:text-sm font-bold text-white truncate">
                           {item.name}
                         </span>
                       </div>
-                      <span className="text-xs font-bold text-[#059669] tabular-nums shrink-0">
+                      <span className="text-xs font-bold text-[#34D399] tabular-nums shrink-0">
                         +{item.total.toLocaleString()} Beans
                       </span>
                     </button>
                   ))
                 ) : (
-                  <p className="text-xs text-[#6B5A8E] py-6 text-center">
+                  <p className="text-xs text-[#9B95B0] py-6 text-center">
                     Gift receiver rankings update in real time once creators receive gifts.
                   </p>
                 ))}
@@ -796,33 +796,33 @@ export const EventsMissionsSection = memo(function EventsMissionsSection({
                       key={item.roomId}
                       type="button"
                       onClick={() => onOpenRoom(item.roomId)}
-                      className="w-full p-2.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] hover:border-[#7C3AED] flex items-center justify-between gap-3 text-left cursor-pointer"
+                      className="w-full p-2.5 rounded-xl bg-[#191627] border border-white/10 hover:border-[#8B5CF6] flex items-center justify-between gap-3 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-7 text-center text-xs font-extrabold text-[#D97706] tabular-nums">
+                        <span className="w-7 text-center text-xs font-extrabold text-[#FBBF24] tabular-nums">
                           #{idx + 1}
                         </span>
                         <Radio
                           size={15}
-                          className={item.isLive ? 'text-[#EC4899] shrink-0' : 'text-[#6B7280] shrink-0'}
+                          className={item.isLive ? 'text-[#EC4899] shrink-0' : 'text-[#9B95B0] shrink-0'}
                           aria-hidden="true"
                         />
                         <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-bold text-[#1E1038] truncate">
+                          <p className="text-xs sm:text-sm font-bold text-white truncate">
                             {item.title}
                           </p>
-                          <p className="text-[11px] text-[#6B5A8E] truncate">
+                          <p className="text-[11px] text-[#9B95B0] truncate">
                             Host: {item.hostName} · {item.isLive ? 'LIVE' : item.roomType}
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs font-bold text-[#059669] tabular-nums shrink-0">
+                      <span className="text-xs font-bold text-[#34D399] tabular-nums shrink-0">
                         +{item.score.toLocaleString()} Beans
                       </span>
                     </button>
                   ))
                 ) : (
-                  <p className="text-xs text-[#6B5A8E] py-6 text-center">
+                  <p className="text-xs text-[#9B95B0] py-6 text-center">
                     No qualifying room Beans recorded in this {lbPeriod} window yet.
                   </p>
                 ))}

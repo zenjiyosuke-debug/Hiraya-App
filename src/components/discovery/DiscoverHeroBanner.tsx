@@ -248,7 +248,8 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
 
   return (
     <div
-      className="relative -mx-2 sm:mx-0 w-[calc(100%+1rem)] sm:w-full overflow-hidden rounded-none sm:rounded-xl select-none touch-pan-y [contain:layout_paint] shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
+      data-no-tab-swipe="true"
+      className="relative w-full overflow-hidden rounded-xl select-none touch-pan-y [contain:layout_paint] shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={(e) => {

@@ -10,8 +10,14 @@ import {
 } from './authAndConfig.ts';
 import { rankingEngine } from './rankingService.ts';
 import {
+  computeDistanceKm,
+  computeLocationProximityScore,
+  doesHostMatchNearbyCity,
   getRegionDisplayLabel,
+  inferCountryFromLocation,
   inferRegionFromLocation,
+  isSoloLiveRoomType,
+  normalizeCityKey,
 } from '../src/utils/rankingBadges.ts';
 import type {
   DiscoveryBadgeType,
@@ -57,6 +63,8 @@ interface ServerLiveRoomRecord {
   regionId: string;
   city: string;
   country: string;
+  lat?: number;
+  lng?: number;
   updatedAtMs: number;
 }
 
@@ -76,6 +84,8 @@ interface MemberLite {
   vipLevel: number;
   city: string;
   country: string;
+  lat?: number;
+  lng?: number;
 }
 
 interface PkBattleRecord extends PkBattle {
@@ -93,6 +103,25 @@ function parseTimestampMs(raw: unknown, fallbackMs: number): number {
   return fallbackMs;
 }
 
+function parseValidCoords(
+  rawLat: unknown,
+  rawLng: unknown
+): { lat: number; lng: number } | null {
+  const lat = typeof rawLat === 'number' ? rawLat : Number(rawLat);
+  const lng = typeof rawLng === 'number' ? rawLng : Number(rawLng);
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    return null;
+  }
+  return { lat, lng };
+}
+
 function normalizeRoomType(raw: unknown): LiveRoomType {
   if (
     raw === 'standard_live' ||
@@ -105,7 +134,7 @@ function normalizeRoomType(raw: unknown): LiveRoomType {
     return raw;
   }
   if (raw === 'video_room') return 'video';
-  return 'camera';
+  return 'standard_live';
 }
 
 function normalizeDiscoveryTab(raw: unknown): DiscoveryTab {
@@ -130,20 +159,20 @@ function normalizeDiscoveryCategory(raw: unknown): DiscoveryCategory {
   return 'All';
 }
 
-function formatRoomTypeLabel(roomType: LiveRoomType, isInPk: boolean): string {
-  if (isInPk) return 'Room PK';
+function formatRoomTypeLabel(roomType: LiveRoomType): string {
   switch (roomType) {
     case 'voice':
       return 'Voice Room';
     case 'game_live':
-      return 'Game Live';
+      return 'Game LIVE';
+    case 'camera':
     case 'multi_guest':
       return 'Multi-Guest';
     case 'video':
-    case 'camera':
+      return 'Video Room';
     case 'standard_live':
     default:
-      return 'Video Room';
+      return 'LIVE';
   }
 }
 
@@ -627,18 +656,30 @@ export function createDiscoveryAndPkEngine() {
     const userDoc = await fetchFirestoreDocument(`users/${identity.uid}`, identity.rawToken).catch(
       () => null
     );
-    const city = String(userDoc?.city || memberCache.get(identity.uid)?.city || '');
+    const cachedMember = memberCache.get(identity.uid);
+    const bodyCoords = parseValidCoords(body.lat, body.lng);
+    const city = String(
+      (typeof body.city === 'string' && body.city.trim()) ||
+        userDoc?.city ||
+        cachedMember?.city ||
+        ''
+    ).trim();
     const country = String(
-      userDoc?.country || memberCache.get(identity.uid)?.country || 'Philippines'
-    );
+      (typeof body.country === 'string' && body.country.trim()) ||
+        userDoc?.country ||
+        cachedMember?.country ||
+        'Philippines'
+    ).trim();
     const hostAvatar = String(
       body.hostAvatar ||
         userDoc?.profilePicture ||
-        memberCache.get(identity.uid)?.avatarUrl ||
+        cachedMember?.avatarUrl ||
         '/hiraya-emblem.svg'
     );
     const coverUrl = String(body.coverUrl || hostAvatar || '/hiraya-emblem.svg');
     const regionId = inferRegionFromLocation(city, country, category);
+    const lat = bodyCoords?.lat ?? cachedMember?.lat;
+    const lng = bodyCoords?.lng ?? cachedMember?.lng;
 
     memberCache.set(identity.uid, {
       uid: identity.uid,
@@ -649,6 +690,8 @@ export function createDiscoveryAndPkEngine() {
       vipLevel: Math.max(0, Number(userDoc?.vipLevel ?? 0) || 0),
       city,
       country,
+      lat,
+      lng,
     });
 
     // Mark stale prior rooms hosted by this member inactive so host only has one live entry
@@ -688,6 +731,8 @@ export function createDiscoveryAndPkEngine() {
       regionId,
       city,
       country,
+      lat,
+      lng,
       updatedAtMs: now,
     };
     endedAtByRoomId.delete(requestedId);
@@ -1029,7 +1074,9 @@ export function createDiscoveryAndPkEngine() {
     nowMs: number,
     followingSet: Set<string>,
     hourTopRoomId: string | null,
-    trendingIds?: Set<string>
+    trendingIds?: Set<string>,
+    rankPosition?: number,
+    viewerCoords?: { lat?: number; lng?: number }
   ): DiscoveryRoomCardItem {
     const metrics = computeRoomHeatMetrics(room, nowMs);
     const badges: DiscoveryBadgeType[] = [];
@@ -1050,12 +1097,23 @@ export function createDiscoveryAndPkEngine() {
     }
 
     const activePk = getActivePkForRoom(room.id);
+    const countryInfo = inferCountryFromLocation(
+      room.city,
+      room.country,
+      room.category
+    );
+    const distanceKm = computeDistanceKm(
+      viewerCoords?.lat,
+      viewerCoords?.lng,
+      room.lat,
+      room.lng
+    );
 
     return {
       id: room.id,
       title: room.title,
       roomType: room.roomType,
-      roomTypeLabel: formatRoomTypeLabel(room.roomType, metrics.isInPk),
+      roomTypeLabel: formatRoomTypeLabel(room.roomType),
       hostUid: room.hostUid,
       hostName: room.hostName,
       hostAvatar: room.hostAvatar,
@@ -1063,6 +1121,13 @@ export function createDiscoveryAndPkEngine() {
       category: room.category,
       regionId: room.regionId,
       regionLabel: getRegionDisplayLabel(room.regionId),
+      hostCity: room.city || '',
+      hostCountry: countryInfo.label,
+      countryCode: countryInfo.code,
+      hostLat: room.lat,
+      hostLng: room.lng,
+      distanceKm,
+      rank: rankPosition,
       activeViewers: metrics.activeViewers,
       peakViewers: Math.max(room.peakViewers, metrics.activeViewers),
       recentGiftDiamonds: room.recentGiftDiamonds,
@@ -1083,6 +1148,49 @@ export function createDiscoveryAndPkEngine() {
     };
   }
 
+  function updateMemberLocation(
+    uid: string,
+    location: { city?: string; country?: string; lat?: number; lng?: number }
+  ): void {
+    const coords = parseValidCoords(location.lat, location.lng);
+    const cleanCity = typeof location.city === 'string' ? location.city.trim().slice(0, 80) : '';
+    const cleanCountry = typeof location.country === 'string' ? location.country.trim().slice(0, 80) : '';
+    const prev = memberCache.get(uid);
+    if (prev) {
+      if (cleanCity) prev.city = cleanCity;
+      if (cleanCountry) prev.country = cleanCountry;
+      if (coords) {
+        prev.lat = coords.lat;
+        prev.lng = coords.lng;
+      }
+    } else if (cleanCity || cleanCountry || coords) {
+      memberCache.set(uid, {
+        uid,
+        username: 'member',
+        displayName: 'HIRAYA Member',
+        avatarUrl: '/hiraya-emblem.svg',
+        userLevel: 1,
+        vipLevel: 0,
+        city: cleanCity,
+        country: cleanCountry || 'Philippines',
+        lat: coords?.lat,
+        lng: coords?.lng,
+      });
+    }
+
+    for (const room of roomsById.values()) {
+      if (room.hostUid === uid && room.isActive) {
+        if (cleanCity) room.city = cleanCity;
+        if (cleanCountry) room.country = cleanCountry;
+        if (coords) {
+          room.lat = coords.lat;
+          room.lng = coords.lng;
+        }
+        room.regionId = inferRegionFromLocation(room.city, room.country, room.category);
+      }
+    }
+  }
+
   async function getDiscoveryFeed(
     identity: VerifiedMemberIdentity,
     params: {
@@ -1090,6 +1198,9 @@ export function createDiscoveryAndPkEngine() {
       category?: unknown;
       q?: unknown;
       city?: unknown;
+      country?: unknown;
+      lat?: unknown;
+      lng?: unknown;
     }
   ): Promise<DiscoveryFeedResponse> {
     await verifyApprovedMemberProfile(identity);
@@ -1101,25 +1212,66 @@ export function createDiscoveryAndPkEngine() {
     const tab = normalizeDiscoveryTab(params.tab);
     const category = normalizeDiscoveryCategory(params.category);
     const searchQuery = String(params.q || '').trim().toLowerCase();
+    const callerCoords = parseValidCoords(params.lat, params.lng);
     const callerProfile = memberCache.get(identity.uid);
-    const callerRegion = inferRegionFromLocation(
-      String(params.city || callerProfile?.city || ''),
-      callerProfile?.country || 'Philippines',
-      ''
-    );
+    const callerCity = String(params.city || callerProfile?.city || '').trim();
+    const callerCountry = String(
+      params.country || callerProfile?.country || 'Philippines'
+    ).trim();
+
+    const isBrowsingOwnCity =
+      !callerCity ||
+      !callerProfile?.city ||
+      normalizeCityKey(callerCity) === normalizeCityKey(callerProfile.city);
+    const viewerLat = isBrowsingOwnCity
+      ? (callerCoords?.lat ?? callerProfile?.lat)
+      : undefined;
+    const viewerLng = isBrowsingOwnCity
+      ? (callerCoords?.lng ?? callerProfile?.lng)
+      : undefined;
+    const callerRegion = inferRegionFromLocation(callerCity, callerCountry, '');
+    const callerCountryInfo = inferCountryFromLocation(callerCity, callerCountry, '');
 
     const followingSet = followsByFollower.get(identity.uid) ?? new Set<string>();
     const hourTopRoomId = rankingEngine.getHourTopRoomId();
 
     const activeRooms = Array.from(roomsById.values()).filter((r) => r.isActive);
 
-    // Pre-rank all active rooms by heatScore to mark top 3 trending rooms accurately
+    // Pre-rank active rooms strictly by heat/diamond rank score; only rooms with verified gifts/diamonds qualify for Top 1-3 rank badges
     const preHeatRanked = activeRooms
-      .map((r) => ({ id: r.id, heat: computeRoomHeatMetrics(r, now).heatScore }))
-      .sort((a, b) => b.heat - a.heat);
-    const trendingIds = new Set(preHeatRanked.slice(0, 3).map((x) => x.id));
+      .map((r) => ({
+        id: r.id,
+        heat: computeRoomHeatMetrics(r, now).heatScore,
+        diamonds: Math.max(r.diamondScore, r.recentGiftDiamonds),
+        viewers: getEffectiveActiveViewers(r.id, now),
+        startedAtMs: r.startedAtMs,
+      }))
+      .sort((a, b) => {
+        if (b.heat !== a.heat) return b.heat - a.heat;
+        if (b.diamonds !== a.diamonds) return b.diamonds - a.diamonds;
+        if (b.viewers !== a.viewers) return b.viewers - a.viewers;
+        return b.startedAtMs - a.startedAtMs;
+      });
+    const rankByRoomId = new Map<string, number>();
+    let qualifiedRank = 0;
+    for (const item of preHeatRanked) {
+      if (item.diamonds > 0) {
+        qualifiedRank += 1;
+        rankByRoomId.set(item.id, qualifiedRank);
+      }
+    }
+    const trendingIds = new Set(
+      preHeatRanked
+        .filter((x) => x.diamonds > 0)
+        .slice(0, 3)
+        .map((x) => x.id)
+    );
 
     let filtered = activeRooms.filter((r) => {
+      // Featured and Explore must ONLY show solo live streams (exclude Multi-Guest, Video Room, Voice Room, camera)
+      if ((tab === 'featured' || tab === 'explore') && !isSoloLiveRoomType(r.roomType)) {
+        return false;
+      }
       const isInPk = Boolean(getActivePkForRoom(r.id));
       if (!matchesDiscoveryCategory(r, isInPk, category)) return false;
       if (searchQuery) {
@@ -1127,7 +1279,18 @@ export function createDiscoveryAndPkEngine() {
         if (!hay.includes(searchQuery)) return false;
       }
       if (tab === 'follow') {
-        return followingSet.has(r.hostUid) || r.hostUid === identity.uid;
+        return followingSet.has(r.hostUid);
+      }
+      if (tab === 'nearby') {
+        const dist = isBrowsingOwnCity
+          ? computeDistanceKm(viewerLat, viewerLng, r.lat, r.lng)
+          : undefined;
+        return doesHostMatchNearbyCity({
+          selectedCity: callerCity,
+          hostCity: r.city,
+          distanceKm: dist,
+          allowRadiusMatch: isBrowsingOwnCity,
+        });
       }
       return true;
     });
@@ -1148,30 +1311,67 @@ export function createDiscoveryAndPkEngine() {
       }
     }
 
-    let cards = filtered.map((r) =>
-      toDiscoveryCard(r, now, followingSet, hourTopRoomId, trendingIds)
+    const cards = filtered.map((r) =>
+      toDiscoveryCard(
+        r,
+        now,
+        followingSet,
+        hourTopRoomId,
+        trendingIds,
+        rankByRoomId.get(r.id),
+        { lat: viewerLat, lng: viewerLng }
+      )
     );
 
     if (tab === 'popular' || tab === 'featured' || tab === 'follow') {
       cards.sort((a, b) => {
         if (b.heatScore !== a.heatScore) return b.heatScore - a.heatScore;
+        if (b.diamondScore !== a.diamondScore) return b.diamondScore - a.diamondScore;
         if (b.activeViewers !== a.activeViewers) return b.activeViewers - a.activeViewers;
         return b.startedAtMs - a.startedAtMs;
       });
-    } else if (tab === 'explore') {
-      // Interleave newer cold-start rooms and different room types for discovery diversity
+    } else if (tab === 'explore' || tab === 'nearby') {
       cards.sort((a, b) => {
-        if (a.isNew !== b.isNew) return a.isNew ? -1 : 1;
-        if (b.startedAtMs !== a.startedAtMs) return b.startedAtMs - a.startedAtMs;
-        return b.heatScore - a.heatScore;
-      });
-    } else if (tab === 'nearby') {
-      cards.sort((a, b) => {
-        const aMatch = a.regionId === callerRegion ? 1 : 0;
-        const bMatch = b.regionId === callerRegion ? 1 : 0;
-        if (bMatch !== aMatch) return bMatch - aMatch;
+        const aProx = computeLocationProximityScore(
+          {
+            city: callerCity,
+            regionId: callerRegion,
+            countryCode: callerCountryInfo.code,
+            lat: viewerLat,
+            lng: viewerLng,
+          },
+          {
+            city: a.hostCity,
+            regionId: a.regionId,
+            countryCode: a.countryCode,
+            lat: a.hostLat,
+            lng: a.hostLng,
+          }
+        );
+        const bProx = computeLocationProximityScore(
+          {
+            city: callerCity,
+            regionId: callerRegion,
+            countryCode: callerCountryInfo.code,
+            lat: viewerLat,
+            lng: viewerLng,
+          },
+          {
+            city: b.hostCity,
+            regionId: b.regionId,
+            countryCode: b.countryCode,
+            lat: b.hostLat,
+            lng: b.hostLng,
+          }
+        );
+        if (bProx !== aProx) return bProx - aProx;
+        if (a.distanceKm !== undefined && b.distanceKm !== undefined && a.distanceKm !== b.distanceKm) {
+          return a.distanceKm - b.distanceKm;
+        }
         if (b.heatScore !== a.heatScore) return b.heatScore - a.heatScore;
-        return b.activeViewers - a.activeViewers;
+        return tab === 'nearby'
+          ? b.activeViewers - a.activeViewers
+          : b.startedAtMs - a.startedAtMs;
       });
     }
 
@@ -1184,6 +1384,11 @@ export function createDiscoveryAndPkEngine() {
       pkEventCount: pkRooms.length,
       activePkRoomId: pkRooms[0]?.id,
       totalActiveRooms: activeRooms.length,
+      viewerCity: callerCity || undefined,
+      viewerCountry: callerCountryInfo.label,
+      viewerCountryCode: callerCountryInfo.code,
+      viewerLat,
+      viewerLng,
       serverNowMs: now,
     };
   }
@@ -1526,6 +1731,7 @@ export function createDiscoveryAndPkEngine() {
     recordEngagementEvent,
     recordGiftEvent,
     recordFollowAction,
+    updateMemberLocation,
     getDiscoveryFeed,
     requestRandomPkMatch,
     createPkInvite,

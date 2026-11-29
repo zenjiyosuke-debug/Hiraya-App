@@ -216,10 +216,10 @@ export const WalletSection = memo(function WalletSection({
     <section id="wallet-section" className="py-4 sm:py-6">
       <div className="max-w-[1100px] mx-auto px-3 sm:px-5 space-y-5">
         {/* Wallet Balance Header */}
-        <div className="rounded-2xl bg-gradient-to-br from-[#FAF8FF] via-white to-[#FFF7ED] border border-[#DDD6FE] shadow-[0_8px_24px_rgba(124,58,237,0.08)] p-5 sm:p-6">
+        <div className="rounded-2xl bg-gradient-to-br from-[#221E32] via-[#1C182B] to-[#281F36] border border-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.38)] p-5 sm:p-6">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1.5">
-              <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#6D28D9]">
+              <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">
                 <Wallet size={14} aria-hidden="true" />
                 <span>HIRAYA Diamond Wallet</span>
               </p>
@@ -227,14 +227,14 @@ export const WalletSection = memo(function WalletSection({
                 <span className="font-display text-3xl sm:text-5xl font-extrabold hiraya-brand-gradient-text tabular-nums">
                   {wallet.diamondBalance.toLocaleString()}
                 </span>
-                <span className="text-sm sm:text-base font-bold text-[#7C3AED]">
+                <span className="text-sm sm:text-base font-bold text-[#A78BFA]">
                   Diamonds
                 </span>
               </div>
-              <p className="text-xs text-[#5B4B7A] tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <p className="text-xs text-[#B8B2CC] tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 <span className="inline-flex items-center gap-1">
                   Creator Earnings (Beans):{' '}
-                  <strong className="inline-flex items-center gap-1 text-[#D97706]">
+                  <strong className="inline-flex items-center gap-1 text-[#FBBF24]">
                     <BeanIcon size={13} />
                     {wallet.earningsDiamonds.toLocaleString()} Beans
                   </strong>
@@ -250,10 +250,10 @@ export const WalletSection = memo(function WalletSection({
               <button
                 type="button"
                 onClick={() => setTab('recharge')}
-                className={`px-4 py-2 min-h-[44px] rounded-full text-xs font-semibold cursor-pointer ${
+                className={`px-4 py-2 min-h-[44px] rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${
                   tab === 'recharge'
                     ? 'hiraya-btn-gold'
-                    : 'bg-white border border-[#F59E0B]/60 text-[#B45309] hover:bg-[#FFFBEB]'
+                    : 'bg-[#191627] border border-[#F59E0B]/40 text-[#FCD34D] hover:bg-[#F59E0B]/15'
                 }`}
               >
                 Recharge via GCash
@@ -261,10 +261,10 @@ export const WalletSection = memo(function WalletSection({
               <button
                 type="button"
                 onClick={() => setTab('history')}
-                className={`px-4 py-2 min-h-[44px] rounded-full text-xs font-semibold cursor-pointer ${
+                className={`px-4 py-2 min-h-[44px] rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${
                   tab === 'history'
                     ? 'tno-nav-active text-white'
-                    : 'bg-white border border-[#DDD6FE] text-[#5B4B7A] hover:border-[#7C3AED]'
+                    : 'bg-[#191627] border border-white/15 text-[#B8B2CC] hover:border-[#A78BFA] hover:text-white'
                 }`}
               >
                 Transactions
@@ -272,10 +272,10 @@ export const WalletSection = memo(function WalletSection({
               <button
                 type="button"
                 onClick={() => setTab('cashout')}
-                className={`px-4 py-2 min-h-[44px] rounded-full text-xs font-semibold cursor-pointer ${
+                className={`px-4 py-2 min-h-[44px] rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${
                   tab === 'cashout'
                     ? 'tno-nav-active text-white'
-                    : 'bg-white border border-[#DDD6FE] text-[#5B4B7A] hover:border-[#7C3AED]'
+                    : 'bg-[#191627] border border-white/15 text-[#B8B2CC] hover:border-[#A78BFA] hover:text-white'
                 }`}
               >
                 Creator Cashout
@@ -285,8 +285,8 @@ export const WalletSection = memo(function WalletSection({
         </div>
 
         {!myAccount && (
-          <div className="rounded-2xl bg-white border border-[#EDE9FE] shadow-sm p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs sm:text-sm text-[#5B4B7A]">
+          <div className="rounded-2xl bg-[#221E32] border border-white/10 shadow-sm p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-[#B8B2CC]">
               Sign in to recharge diamonds via GCash, view transactions, or cash out creator gift earnings.
             </p>
             <button
@@ -300,26 +300,26 @@ export const WalletSection = memo(function WalletSection({
         )}
 
         {paymongoMissing.length > 0 && (
-          <div className="rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] p-3.5 text-xs text-[#92400E] flex items-start gap-2.5">
-            <ShieldAlert size={16} className="text-[#D97706] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="rounded-2xl bg-[#F59E0B]/10 border border-[#F59E0B]/30 p-3.5 text-xs text-[#FDE68A] flex items-start gap-2.5">
+            <ShieldAlert size={16} className="text-[#FBBF24] shrink-0 mt-0.5" aria-hidden="true" />
             <div>
               <p className="font-bold">PayMongo Server Configuration Required for Live GCash Checkout</p>
-              <p className="text-[#B45309]">
-                Missing server environment variables: <span className="font-mono font-semibold text-[#92400E]">{paymongoMissing.join(', ')}</span>. Set these in Vercel / `.env` along with `FIREBASE_SERVICE_ACCOUNT_JSON` for webhook crediting.
+              <p className="text-[#FCD34D]/90">
+                Missing server environment variables: <span className="font-mono font-semibold text-[#FEF3C7]">{paymongoMissing.join(', ')}</span>. Set these in Vercel / `.env` along with `FIREBASE_SERVICE_ACCOUNT_JSON` for webhook crediting.
               </p>
             </div>
           </div>
         )}
 
         {errorMsg && (
-          <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] p-3 flex items-start gap-2 text-xs text-[#B91C1C]">
+          <div className="rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 p-3 flex items-start gap-2 text-xs text-[#FCA5A5]">
             <ShieldAlert size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {statusMsg && (
-          <div className="rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] p-3 flex items-start gap-2 text-xs text-[#047857]">
+          <div className="rounded-xl bg-[#10B981]/15 border border-[#10B981]/35 p-3 flex items-start gap-2 text-xs text-[#6EE7B7]">
             <CheckCircle2 size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
             <span>{statusMsg}</span>
           </div>
@@ -330,14 +330,14 @@ export const WalletSection = memo(function WalletSection({
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-base sm:text-lg font-bold text-[#1E1038]">
+                <h2 className="text-base sm:text-lg font-bold text-white">
                   Recharge via GCash · PayMongo
                 </h2>
-                <p className="text-xs text-[#5B4B7A]">
+                <p className="text-xs text-[#B8B2CC]">
                   Select a diamond bundle. Checkout opens official PayMongo Checkout and credits diamonds once verified.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0284C7] shrink-0">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#38BDF8] shrink-0">
                 <ShieldCheck size={14} aria-hidden="true" />
                 <span>PayMongo Secured</span>
               </span>
@@ -353,23 +353,23 @@ export const WalletSection = memo(function WalletSection({
                     onClick={() => setSelectedPkgId(pkg.id)}
                     className={`rounded-2xl border p-4 text-left space-y-2 transition-all cursor-pointer ${
                       selected
-                        ? 'bg-[#FAF8FF] border-[#7C3AED] ring-2 ring-[#7C3AED]/30 -translate-y-0.5 shadow-md'
-                        : 'bg-white border-[#EDE9FE] hover:border-[#DDD6FE] hover:-translate-y-0.5 shadow-xs'
+                        ? 'bg-[#2B2444] border-[#8B5CF6] ring-2 ring-[#8B5CF6]/40 -translate-y-0.5 shadow-md'
+                        : 'bg-[#221E32] border-white/10 hover:border-white/25 hover:-translate-y-0.5 shadow-xs'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#D97706] tabular-nums">
-                        <Gem size={15} className="text-[#7C3AED]" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#FBBF24] tabular-nums">
+                        <Gem size={15} className="text-[#A78BFA]" aria-hidden="true" />
                         <span>{pkg.diamonds.toLocaleString()}</span>
                       </span>
                       {pkg.badge && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#059669]">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#34D399]">
                           {pkg.badge}
                         </span>
                       )}
                     </div>
-                    <p className="text-xs font-medium text-[#5B4B7A]">{pkg.label}</p>
-                    <p className="text-lg font-extrabold text-[#1E1038] tabular-nums">
+                    <p className="text-xs font-medium text-[#B8B2CC]">{pkg.label}</p>
+                    <p className="text-lg font-extrabold text-white tabular-nums">
                       ₱{pkg.amountPhp.toLocaleString()}
                     </p>
                   </button>
@@ -377,10 +377,10 @@ export const WalletSection = memo(function WalletSection({
               })}
             </div>
 
-            <div className="rounded-2xl bg-white border border-[#EDE9FE] shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="rounded-2xl bg-[#221E32] border border-white/10 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <p className="text-xs text-[#5B4B7A]">Selected Package</p>
-                <p className="text-base font-bold text-[#1E1038] tabular-nums">
+                <p className="text-xs text-[#B8B2CC]">Selected Package</p>
+                <p className="text-base font-bold text-white tabular-nums">
                   {selectedPkg?.diamonds.toLocaleString()} Diamonds · ₱{selectedPkg?.amountPhp.toLocaleString()} PHP
                 </p>
               </div>
@@ -408,13 +408,13 @@ export const WalletSection = memo(function WalletSection({
         {/* HISTORY TAB */}
         {tab === 'history' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="rounded-2xl bg-white border border-[#EDE9FE] shadow-sm p-4 space-y-3">
+            <div className="rounded-2xl bg-[#221E32] border border-white/10 shadow-sm p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm sm:text-base font-bold text-[#1E1038] flex items-center gap-2">
-                  <History size={16} className="text-[#D97706]" aria-hidden="true" />
+                <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                  <History size={16} className="text-[#FBBF24]" aria-hidden="true" />
                   <span>Transaction History</span>
                 </h2>
-                <span className="text-xs text-[#6B5A8E] tabular-nums">
+                <span className="text-xs text-[#9B95B0] tabular-nums">
                   {transactions.length} entries
                 </span>
               </div>
@@ -426,14 +426,14 @@ export const WalletSection = memo(function WalletSection({
                     return (
                       <div
                         key={tx.id}
-                        className="hiraya-cv-auto p-3 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] flex items-center justify-between gap-2"
+                        className="hiraya-cv-auto p-3 rounded-xl bg-[#191627] border border-white/10 flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
                             className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                               isPositive
-                                ? 'bg-[#ECFDF5] text-[#059669]'
-                                : 'bg-[#EDE9FE] text-[#6D28D9]'
+                                ? 'bg-[#10B981]/20 text-[#34D399]'
+                                : 'bg-[#7C3AED]/25 text-[#C4B5FD]'
                             }`}
                           >
                             {isPositive ? (
@@ -443,10 +443,10 @@ export const WalletSection = memo(function WalletSection({
                             )}
                           </span>
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[#1E1038] truncate">
+                            <p className="text-xs font-semibold text-white truncate">
                               {tx.title}
                             </p>
-                            <p className="text-[11px] text-[#6B5A8E] truncate">
+                            <p className="text-[11px] text-[#9B95B0] truncate">
                               {tx.createdAtIso
                                 ? new Date(tx.createdAtIso).toLocaleString()
                                 : 'Recorded'}
@@ -455,7 +455,7 @@ export const WalletSection = memo(function WalletSection({
                         </div>
                         <span
                           className={`text-xs sm:text-sm font-bold tabular-nums shrink-0 ${
-                            isPositive ? 'text-[#059669]' : 'text-[#DC2626]'
+                            isPositive ? 'text-[#34D399]' : 'text-[#F87171]'
                           }`}
                         >
                           {isPositive ? '+' : ''}
@@ -468,26 +468,26 @@ export const WalletSection = memo(function WalletSection({
                     <button
                       type="button"
                       onClick={() => setTxLimit((prev) => prev + WALLET_LIST_STEP)}
-                      className="w-full py-2 rounded-xl bg-[#FAF8FF] border border-[#DDD6FE] text-[11px] font-semibold text-[#6D28D9] cursor-pointer"
+                      className="w-full py-2 rounded-xl bg-[#191627] border border-white/15 text-[11px] font-semibold text-[#C4B5FD] hover:text-white cursor-pointer"
                     >
                       Show More ({transactions.length - txLimit} more)
                     </button>
                   )}
                 </div>
               ) : (
-                <p className="text-xs text-[#6B5A8E] py-6 text-center">
+                <p className="text-xs text-[#9B95B0] py-6 text-center">
                   No wallet transactions recorded yet.
                 </p>
               )}
             </div>
 
-            <div className="rounded-2xl bg-white border border-[#EDE9FE] shadow-sm p-4 space-y-3">
+            <div className="rounded-2xl bg-[#221E32] border border-white/10 shadow-sm p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm sm:text-base font-bold text-[#1E1038] flex items-center gap-2">
-                  <Coins size={16} className="text-[#0284C7]" aria-hidden="true" />
+                <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                  <Coins size={16} className="text-[#38BDF8]" aria-hidden="true" />
                   <span>PayMongo Orders</span>
                 </h2>
-                <span className="text-xs text-[#6B5A8E] tabular-nums">
+                <span className="text-xs text-[#9B95B0] tabular-nums">
                   {rechargeOrders.length} orders
                 </span>
               </div>
@@ -497,13 +497,13 @@ export const WalletSection = memo(function WalletSection({
                   {rechargeOrders.slice(0, orderLimit).map((ord) => (
                     <div
                       key={ord.id}
-                      className="hiraya-cv-auto p-3 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] flex items-center justify-between gap-2"
+                      className="hiraya-cv-auto p-3 rounded-xl bg-[#191627] border border-white/10 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0 space-y-0.5">
-                        <p className="text-xs font-bold text-[#1E1038] tabular-nums">
+                        <p className="text-xs font-bold text-white tabular-nums">
                           +{ord.diamonds.toLocaleString()} 💎 · ₱{ord.amountPhp.toLocaleString()}
                         </p>
-                        <p className="text-[11px] text-[#6B5A8E] truncate">
+                        <p className="text-[11px] text-[#9B95B0] truncate">
                           {ord.id} · {ord.status.toUpperCase()}
                         </p>
                       </div>
@@ -512,13 +512,13 @@ export const WalletSection = memo(function WalletSection({
                           type="button"
                           disabled={verifyLoading}
                           onClick={() => handleManualVerifyOrder(ord)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[36px] rounded-full bg-white border border-[#0284C7]/50 text-[11px] font-semibold text-[#0284C7] cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[36px] rounded-full bg-[#161423] border border-[#38BDF8]/50 text-[11px] font-semibold text-[#38BDF8] cursor-pointer"
                         >
                           <RefreshCw size={11} aria-hidden="true" />
                           <span>Verify</span>
                         </button>
                       ) : (
-                        <span className="text-xs font-semibold text-[#059669]">
+                        <span className="text-xs font-semibold text-[#34D399]">
                           Paid
                         </span>
                       )}
@@ -528,14 +528,14 @@ export const WalletSection = memo(function WalletSection({
                     <button
                       type="button"
                       onClick={() => setOrderLimit((prev) => prev + WALLET_LIST_STEP)}
-                      className="w-full py-2 rounded-xl bg-[#FAF8FF] border border-[#DDD6FE] text-[11px] font-semibold text-[#6D28D9] cursor-pointer"
+                      className="w-full py-2 rounded-xl bg-[#191627] border border-white/15 text-[11px] font-semibold text-[#C4B5FD] hover:text-white cursor-pointer"
                     >
                       Show More ({rechargeOrders.length - orderLimit} more)
                     </button>
                   )}
                 </div>
               ) : (
-                <p className="text-xs text-[#6B5A8E] py-6 text-center">
+                <p className="text-xs text-[#9B95B0] py-6 text-center">
                   No PayMongo recharge orders yet.
                 </p>
               )}
@@ -549,15 +549,15 @@ export const WalletSection = memo(function WalletSection({
             <form
               onSubmit={handleWithdrawalSubmit}
               autoComplete="off"
-              className="lg:col-span-6 rounded-2xl bg-white border border-[#EDE9FE] shadow-sm p-4 sm:p-5 space-y-3.5"
+              className="lg:col-span-6 rounded-2xl bg-[#221E32] border border-white/10 shadow-sm p-4 sm:p-5 space-y-3.5"
             >
               <div>
-                <h2 className="text-base font-bold text-[#1E1038]">
+                <h2 className="text-base font-bold text-white">
                   Withdraw Creator Earnings via GCash
                 </h2>
-                <p className="text-xs text-[#5B4B7A]">
+                <p className="text-xs text-[#B8B2CC]">
                   Minimum 500 earned Beans. Available:{' '}
-                  <strong className="inline-flex items-center gap-1 text-[#D97706] tabular-nums">
+                  <strong className="inline-flex items-center gap-1 text-[#FBBF24] tabular-nums">
                     <BeanIcon size={12} />
                     {wallet.earningsDiamonds.toLocaleString()} Beans
                   </strong>{' '}
@@ -566,7 +566,7 @@ export const WalletSection = memo(function WalletSection({
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[#1E1038]">
+                <label className="block text-xs font-semibold text-[#E2DFF0]">
                   Beans to Cash Out *
                 </label>
                 <input
@@ -577,12 +577,12 @@ export const WalletSection = memo(function WalletSection({
                   {...NO_AUTOFILL_INPUT_PROPS}
                   value={wdDiamonds}
                   onChange={(e) => setWdDiamonds(e.target.value)}
-                  className="w-full px-3 py-2.5 text-xs sm:text-sm rounded-xl bg-[#FAF8FF] border border-[#DDD6FE] text-[#1E1038] focus:outline-none focus:border-[#7C3AED]"
+                  className="w-full px-3 py-2.5 text-xs sm:text-sm rounded-xl bg-[#161423] border border-white/15 text-white focus:outline-none focus:border-[#8B5CF6]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[#1E1038]">
+                <label className="block text-xs font-semibold text-[#E2DFF0]">
                   GCash Mobile Number *
                 </label>
                 <input
@@ -593,12 +593,12 @@ export const WalletSection = memo(function WalletSection({
                   value={wdGcashNumber}
                   onChange={(e) => setWdGcashNumber(e.target.value)}
                   placeholder="09171234567"
-                  className="w-full px-3 py-2.5 text-xs sm:text-sm rounded-xl bg-[#FAF8FF] border border-[#DDD6FE] text-[#1E1038] focus:outline-none focus:border-[#7C3AED]"
+                  className="w-full px-3 py-2.5 text-xs sm:text-sm rounded-xl bg-[#161423] border border-white/15 text-white placeholder:text-[#9B95B0] focus:outline-none focus:border-[#8B5CF6]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[#1E1038]">
+                <label className="block text-xs font-semibold text-[#E2DFF0]">
                   GCash Account Full Name *
                 </label>
                 <input
@@ -608,7 +608,7 @@ export const WalletSection = memo(function WalletSection({
                   value={wdAccountName}
                   onChange={(e) => setWdAccountName(e.target.value)}
                   placeholder="Juan Dela Cruz"
-                  className="w-full px-3 py-2.5 text-xs sm:text-sm rounded-xl bg-[#FAF8FF] border border-[#DDD6FE] text-[#1E1038] focus:outline-none focus:border-[#7C3AED]"
+                  className="w-full px-3 py-2.5 text-xs sm:text-sm rounded-xl bg-[#161423] border border-white/15 text-white placeholder:text-[#9B95B0] focus:outline-none focus:border-[#8B5CF6]"
                 />
               </div>
 
@@ -622,8 +622,8 @@ export const WalletSection = memo(function WalletSection({
               </button>
             </form>
 
-            <div className="lg:col-span-6 rounded-2xl bg-white border border-[#EDE9FE] shadow-sm p-4 sm:p-5 space-y-3">
-              <h2 className="text-base font-bold text-[#1E1038]">
+            <div className="lg:col-span-6 rounded-2xl bg-[#221E32] border border-white/10 shadow-sm p-4 sm:p-5 space-y-3">
+              <h2 className="text-base font-bold text-white">
                 Withdrawal Requests
               </h2>
               {withdrawals.length > 0 ? (
@@ -631,21 +631,21 @@ export const WalletSection = memo(function WalletSection({
                   {withdrawals.slice(0, wdLimit).map((wd) => (
                     <div
                       key={wd.id}
-                      className="hiraya-cv-auto p-3 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] space-y-1"
+                      className="hiraya-cv-auto p-3 rounded-xl bg-[#191627] border border-white/10 space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#D97706] tabular-nums">
+                        <span className="text-xs font-bold text-[#FBBF24] tabular-nums">
                           {wd.diamonds.toLocaleString()} 💎 (est. ₱{wd.phpEstimate.toLocaleString()})
                         </span>
-                        <span className="text-[11px] font-bold uppercase text-[#6D28D9]">
+                        <span className="text-[11px] font-bold uppercase text-[#C4B5FD]">
                           {wd.status}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#5B4B7A]">
+                      <p className="text-[11px] text-[#B8B2CC]">
                         GCash: {wd.gcashNumber} · {wd.accountName}
                       </p>
                       {wd.adminNote && (
-                        <p className="text-[11px] text-[#059669]">
+                        <p className="text-[11px] text-[#34D399]">
                           Admin note: {wd.adminNote}
                         </p>
                       )}
@@ -655,14 +655,14 @@ export const WalletSection = memo(function WalletSection({
                     <button
                       type="button"
                       onClick={() => setWdLimit((prev) => prev + WALLET_LIST_STEP)}
-                      className="w-full py-2 rounded-xl bg-[#FAF8FF] border border-[#DDD6FE] text-[11px] font-semibold text-[#6D28D9] cursor-pointer"
+                      className="w-full py-2 rounded-xl bg-[#191627] border border-white/15 text-[11px] font-semibold text-[#C4B5FD] hover:text-white cursor-pointer"
                     >
                       Show More ({withdrawals.length - wdLimit} more)
                     </button>
                   )}
                 </div>
               ) : (
-                <p className="text-xs text-[#6B5A8E] py-6 text-center">
+                <p className="text-xs text-[#9B95B0] py-6 text-center">
                   No creator cashout requests submitted yet.
                 </p>
               )}

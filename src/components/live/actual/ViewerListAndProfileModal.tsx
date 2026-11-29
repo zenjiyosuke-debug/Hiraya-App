@@ -252,21 +252,18 @@ function ViewerListAndProfileModalContent({
 
   useEffect(() => {
     if (!selectedUid) return;
-    if (rankingBadgesByUid?.[selectedUid] || fetchedBadgesByUid[selectedUid]) {
-      return;
-    }
     let cancelled = false;
     void fetchUserRankingBadges([selectedUid]).then((res) => {
-      if (cancelled || !res[selectedUid]) return;
+      if (cancelled) return;
       setFetchedBadgesByUid((prev) => ({
         ...prev,
-        [selectedUid]: res[selectedUid],
+        [selectedUid]: res[selectedUid] ?? [],
       }));
     });
     return () => {
       cancelled = true;
     };
-  }, [selectedUid, rankingBadgesByUid, fetchedBadgesByUid]);
+  }, [selectedUid]);
 
   const isHost = myAccount.uid === room.hostUid;
 
@@ -667,10 +664,10 @@ function ViewerListAndProfileModalContent({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="hiraya-sheet-in w-full max-w-[460px] rounded-t-[26px] sm:rounded-[26px] bg-white text-slate-900 shadow-[0_-14px_48px_rgba(15,23,42,0.28)] overflow-hidden flex flex-col max-h-[85vh]"
+        className="hiraya-sheet-in w-full max-w-[460px] rounded-t-[26px] sm:rounded-[26px] bg-[#221E32] text-[#F8FAFC] border-t sm:border border-white/10 shadow-[0_-14px_48px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col max-h-[85vh]"
       >
         {/* Top Sheet Header */}
-        <div className="px-4 pt-3 pb-0 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0 bg-white">
+        <div className="px-4 pt-3 pb-0 border-b border-white/10 flex items-center justify-between gap-2 shrink-0 bg-[#221E32]">
           {selectedEntry ? (
             <div className="flex items-center justify-between gap-2 w-full pb-2.5">
               <button
@@ -679,7 +676,7 @@ function ViewerListAndProfileModalContent({
                   setSelectedUid(null);
                   setActionError(null);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-700 hover:text-slate-950 cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#E2DFF0] hover:text-white cursor-pointer"
               >
                 <ArrowLeft size={15} />
                 <span>
@@ -698,8 +695,8 @@ function ViewerListAndProfileModalContent({
                     onClick={() => setReportSubmittedUid(selectedEntry.uid)}
                     className={`h-7 px-2.5 rounded-full text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                       reportSubmittedUid === selectedEntry.uid
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200'
+                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
+                        : 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-400/30'
                     }`}
                   >
                     <Flag size={10} />
@@ -712,7 +709,7 @@ function ViewerListAndProfileModalContent({
                   type="button"
                   onClick={onClose}
                   aria-label="Close profile sheet"
-                  className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center cursor-pointer"
+                  className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
                 >
                   <X size={14} />
                 </button>
@@ -736,13 +733,13 @@ function ViewerListAndProfileModalContent({
                       onClick={() => setActiveTab(t.id)}
                       className={`relative pb-3 text-[12.5px] whitespace-nowrap cursor-pointer transition-colors ${
                         active
-                          ? 'font-extrabold text-[#1E103C]'
-                          : 'font-semibold text-slate-400 hover:text-[#6D28D9]'
+                          ? 'font-extrabold text-white'
+                          : 'font-semibold text-[#9B95B0] hover:text-[#C084FC]'
                       }`}
                     >
                       {t.label}
                       {active && (
-                        <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[3px] rounded-full bg-[#7C3AED]" />
+                        <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[3px] rounded-full bg-[#C084FC]" />
                       )}
                     </button>
                   );
@@ -763,7 +760,7 @@ function ViewerListAndProfileModalContent({
                     className={`w-7.5 h-7.5 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
                       activeTab === 'settings'
                         ? 'bg-[#7C3AED] text-white'
-                        : 'bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9]'
+                        : 'bg-white/10 hover:bg-white/20 text-[#E2DFF0]'
                     }`}
                   >
                     <Settings size={14} />
@@ -773,7 +770,7 @@ function ViewerListAndProfileModalContent({
                   type="button"
                   onClick={onClose}
                   aria-label="Close viewers sheet"
-                  className="w-7.5 h-7.5 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center cursor-pointer"
+                  className="w-7.5 h-7.5 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
                 >
                   <X size={14} />
                 </button>
@@ -784,7 +781,7 @@ function ViewerListAndProfileModalContent({
 
         {/* Body */}
         {selectedEntry ? (
-          <div className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-h-0 flex flex-col bg-[#161423]">
             <div className="flex-1 min-h-0 overflow-y-auto pb-4">
               {/* Top Gradient Banner */}
               <div className="relative h-20 bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#EC4899]">
@@ -799,7 +796,7 @@ function ViewerListAndProfileModalContent({
 
               <div className="px-4 -mt-9 space-y-3.5 relative">
                 {actionError && (
-                  <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-[11px] font-semibold text-rose-700">
+                  <div className="rounded-xl bg-rose-500/15 border border-rose-400/30 px-3 py-2 text-[11px] font-semibold text-rose-200">
                     {actionError}
                   </div>
                 )}
@@ -810,34 +807,35 @@ function ViewerListAndProfileModalContent({
                     <img
                       src={selectedEntry.avatarUrl || '/hiraya-emblem.svg'}
                       alt={selectedEntry.displayName}
-                      className="w-[72px] h-[72px] rounded-full object-cover border-[3px] border-white shadow-[0_6px_18px_rgba(124,58,237,0.28)] bg-violet-100"
+                      referrerPolicy="no-referrer"
+                      className="w-[72px] h-[72px] rounded-full object-cover border-[3px] border-[#161423] shadow-[0_6px_18px_rgba(124,58,237,0.35)] bg-[#221E32]"
                     />
                     {selectedEntry.isVerifiedBadge && (
-                      <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-white flex items-center justify-center shadow">
-                        <BadgeCheck size={14} className="text-violet-600" />
+                      <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#221E32] border border-white/20 flex items-center justify-center shadow">
+                        <BadgeCheck size={14} className="text-[#C084FC]" />
                       </span>
                     )}
                   </div>
 
                   <div className="min-w-0 flex-1 pb-0.5 space-y-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <h4 className="text-base font-extrabold text-slate-900 truncate">
+                      <h4 className="text-base font-extrabold text-white truncate">
                         {selectedEntry.displayName}
                       </h4>
                       {!selectedEntry.isHost && selectedEntry.isRoomAdmin && (
-                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-violet-100 text-[9.5px] font-extrabold text-violet-700">
+                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#7C3AED]/25 border border-[#C084FC]/40 text-[9.5px] font-extrabold text-[#E9D5FF]">
                           <ShieldCheck size={9} />
                           Admin
                         </span>
                       )}
                       {!selectedEntry.isHost && selectedEntry.isGuestSeated && (
-                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[9.5px] font-extrabold text-emerald-700">
+                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[9.5px] font-extrabold text-emerald-300">
                           Seat {(selectedEntry.seatIndex ?? 0) + 1}
                         </span>
                       )}
                     </div>
 
-                    <p className="text-[11px] font-semibold text-slate-500 truncate">
+                    <p className="text-[11px] font-semibold text-[#9B95B0] truncate">
                       @{selectedEntry.username}
                       {selectedEntry.bigoId ? ` · ID: ${selectedEntry.bigoId}` : ''}
                     </p>
@@ -847,12 +845,12 @@ function ViewerListAndProfileModalContent({
                 {/* Badges Row */}
                 <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
                   {selectedFamBadge && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-extrabold">
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-extrabold">
                       {selectedFamBadge}
                     </span>
                   )}
                   {selectedEntry.userLevel !== undefined && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-violet-50 border border-violet-200 text-violet-700 font-extrabold tabular-nums">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#7C3AED]/25 border border-[#C084FC]/40 text-[#E9D5FF] font-extrabold tabular-nums">
                       Lv.{selectedEntry.userLevel}
                     </span>
                   )}
@@ -862,8 +860,8 @@ function ViewerListAndProfileModalContent({
                     </span>
                   )}
                   {(
-                    rankingBadgesByUid?.[selectedEntry.uid] ??
                     fetchedBadgesByUid[selectedEntry.uid] ??
+                    rankingBadgesByUid?.[selectedEntry.uid] ??
                     []
                   )
                     .slice(0, 3)
@@ -872,10 +870,10 @@ function ViewerListAndProfileModalContent({
                         key={`${badge.category}_${badge.period}_${badge.periodKey}_${badge.badgeKey}`}
                         className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-extrabold border ${
                           badge.rank === 1
-                            ? 'bg-amber-50 border-amber-300 text-amber-800'
+                            ? 'bg-amber-500/20 border-amber-400/40 text-amber-200'
                             : badge.rank === 2
-                              ? 'bg-slate-100 border-slate-300 text-slate-800'
-                              : 'bg-orange-50 border-orange-300 text-orange-800'
+                              ? 'bg-white/10 border-white/25 text-white'
+                              : 'bg-orange-500/20 border-orange-400/40 text-orange-200'
                         }`}
                       >
                         <Trophy size={10} />
@@ -885,76 +883,76 @@ function ViewerListAndProfileModalContent({
                 </div>
 
                 {/* 4-Column Stats Row: Followers | Following | Beans | Diamonds */}
-                <div className="grid grid-cols-4 gap-2 rounded-2xl bg-slate-50 border border-slate-100 py-2.5 px-2 text-center">
+                <div className="grid grid-cols-4 gap-2 rounded-2xl bg-[#221E32] border border-white/10 py-2.5 px-2 text-center">
                   <div>
-                    <p className="text-sm font-extrabold text-slate-900 tabular-nums">
+                    <p className="text-sm font-extrabold text-white tabular-nums">
                       {followersCount}
                     </p>
-                    <p className="text-[10px] font-semibold text-slate-500">Followers</p>
+                    <p className="text-[10px] font-semibold text-[#9B95B0]">Followers</p>
                   </div>
                   <div>
-                    <p className="text-sm font-extrabold text-slate-900 tabular-nums">
+                    <p className="text-sm font-extrabold text-white tabular-nums">
                       {followingCount}
                     </p>
-                    <p className="text-[10px] font-semibold text-slate-500">Following</p>
+                    <p className="text-[10px] font-semibold text-[#9B95B0]">Following</p>
                   </div>
                   <div>
-                    <p className="text-sm font-extrabold text-amber-600 tabular-nums inline-flex items-center justify-center gap-0.5">
+                    <p className="text-sm font-extrabold text-amber-400 tabular-nums inline-flex items-center justify-center gap-0.5">
                       <BeanIcon size={12} />
                       <span>{selectedBeansCount.toLocaleString()}</span>
                     </p>
-                    <p className="text-[10px] font-semibold text-slate-500">Beans</p>
+                    <p className="text-[10px] font-semibold text-[#9B95B0]">Beans</p>
                   </div>
                   <div>
-                    <p className="text-sm font-extrabold text-sky-600 tabular-nums inline-flex items-center justify-center gap-0.5">
-                      <Gem size={11} className="text-sky-500" />
+                    <p className="text-sm font-extrabold text-sky-400 tabular-nums inline-flex items-center justify-center gap-0.5">
+                      <Gem size={11} className="text-sky-400" />
                       <span>{selectedDiamondsSent.toLocaleString()}</span>
                     </p>
-                    <p className="text-[10px] font-semibold text-slate-500">Diamonds</p>
+                    <p className="text-[10px] font-semibold text-[#9B95B0]">Diamonds</p>
                   </div>
                 </div>
 
                 {/* Personal Details & Bio */}
-                <div className="rounded-2xl bg-slate-50 border border-slate-100 p-3 space-y-2.5">
+                <div className="rounded-2xl bg-[#221E32] border border-white/10 p-3 space-y-2.5">
                   <div className="grid grid-cols-4 gap-2 text-center">
-                    <div className="rounded-xl bg-white border border-slate-100 px-1.5 py-1.5">
-                      <p className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">
+                    <div className="rounded-xl bg-[#191627] border border-white/10 px-1.5 py-1.5">
+                      <p className="text-[9px] uppercase tracking-wider text-[#9B95B0] font-bold">
                         Gender
                       </p>
-                      <p className="text-[11px] font-bold text-slate-800 truncate">
+                      <p className="text-[11px] font-bold text-[#F8FAFC] truncate">
                         {selectedProfile?.gender || 'Not set'}
                       </p>
                     </div>
-                    <div className="rounded-xl bg-white border border-slate-100 px-1.5 py-1.5">
-                      <p className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">
+                    <div className="rounded-xl bg-[#191627] border border-white/10 px-1.5 py-1.5">
+                      <p className="text-[9px] uppercase tracking-wider text-[#9B95B0] font-bold">
                         Age
                       </p>
-                      <p className="text-[11px] font-bold text-slate-800 tabular-nums">
+                      <p className="text-[11px] font-bold text-[#F8FAFC] tabular-nums">
                         {typeof selectedProfile?.age === 'number' && selectedProfile.age > 0
                           ? `${selectedProfile.age} yrs`
                           : 'Not set'}
                       </p>
                     </div>
-                    <div className="rounded-xl bg-white border border-slate-100 px-1.5 py-1.5">
-                      <p className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">
+                    <div className="rounded-xl bg-[#191627] border border-white/10 px-1.5 py-1.5">
+                      <p className="text-[9px] uppercase tracking-wider text-[#9B95B0] font-bold">
                         Height
                       </p>
-                      <p className="text-[11px] font-bold text-slate-800 truncate">
+                      <p className="text-[11px] font-bold text-[#F8FAFC] truncate">
                         {selectedProfile?.height || 'Not set'}
                       </p>
                     </div>
-                    <div className="rounded-xl bg-white border border-slate-100 px-1.5 py-1.5">
-                      <p className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">
+                    <div className="rounded-xl bg-[#191627] border border-white/10 px-1.5 py-1.5">
+                      <p className="text-[9px] uppercase tracking-wider text-[#9B95B0] font-bold">
                         Weight
                       </p>
-                      <p className="text-[11px] font-bold text-slate-800 truncate">
+                      <p className="text-[11px] font-bold text-[#F8FAFC] truncate">
                         {selectedProfile?.weight || 'Not set'}
                       </p>
                     </div>
                   </div>
 
                   <div className="space-y-1">
-                    <p className="text-[9.5px] uppercase tracking-wider text-slate-400 font-bold">
+                    <p className="text-[9.5px] uppercase tracking-wider text-[#9B95B0] font-bold">
                       Hobbies
                     </p>
                     {selectedProfile?.hobbies && selectedProfile.hobbies.length > 0 ? (
@@ -962,19 +960,19 @@ function ViewerListAndProfileModalContent({
                         {selectedProfile.hobbies.map((hobby) => (
                           <span
                             key={hobby}
-                            className="px-2 py-0.5 rounded-full bg-violet-50 border border-violet-200 text-[10px] font-bold text-violet-700"
+                            className="px-2 py-0.5 rounded-full bg-[#7C3AED]/20 border border-[#C084FC]/35 text-[10px] font-bold text-[#E9D5FF]"
                           >
                             {hobby}
                           </span>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-[11px] text-slate-400">No hobbies added yet.</p>
+                      <p className="text-[11px] text-[#9B95B0]">No hobbies added yet.</p>
                     )}
                   </div>
 
                   {selectedProfile?.bio && (
-                    <p className="text-xs text-slate-600 pt-2 border-t border-slate-200/70 leading-relaxed">
+                    <p className="text-xs text-[#E2DFF0] pt-2 border-t border-white/10 leading-relaxed">
                       {selectedProfile.bio}
                     </p>
                   )}
@@ -984,14 +982,14 @@ function ViewerListAndProfileModalContent({
 
             {/* Sticky Bottom Bar: Follow | Gift | Chat */}
             {selectedEntry.uid !== myAccount.uid ? (
-              <div className="px-4 py-3 border-t border-slate-100 bg-white flex items-center gap-2 shrink-0">
+              <div className="px-4 py-3 border-t border-white/10 bg-[#221E32] flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   disabled={followBusyUid === selectedEntry.uid}
                   onClick={() => void handleToggleFollow(selectedEntry)}
                   className={`flex-1 h-10 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 ${
                     isFollowingTarget
-                      ? 'bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-[#191627] border border-white/15 text-[#E2DFF0] hover:bg-white/10'
                       : 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white shadow-[0_6px_16px_rgba(124,58,237,0.3)]'
                   }`}
                 >
@@ -1028,26 +1026,26 @@ function ViewerListAndProfileModalContent({
                     type="button"
                     disabled={dmBusy}
                     onClick={() => void handleMessageUser(selectedEntry)}
-                    className="flex-1 h-10 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="flex-1 h-10 rounded-full bg-[#191627] hover:bg-white/10 border border-white/15 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
-                    <MessageCircle size={14} className="text-violet-600" />
+                    <MessageCircle size={14} className="text-[#C084FC]" />
                     <span>{dmBusy ? 'Opening...' : 'Chat'}</span>
                   </button>
                 )}
               </div>
             ) : (
-              <div className="px-4 py-3 border-t border-slate-100 bg-slate-50 text-center shrink-0">
-                <p className="text-[11px] font-semibold text-slate-500">
+              <div className="px-4 py-3 border-t border-white/10 bg-[#221E32] text-center shrink-0">
+                <p className="text-[11px] font-semibold text-[#9B95B0]">
                   This is your active HIRAYA profile in this live room.
                 </p>
               </div>
             )}
           </div>
         ) : activeTab === 'settings' ? (
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 bg-white">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 bg-[#161423]">
             {/* Room Mode */}
             <div className="space-y-2">
-              <p className="text-xs font-extrabold text-[#1E103C]">Room mode</p>
+              <p className="text-xs font-extrabold text-white">Room mode</p>
               <div className="grid grid-cols-2 gap-2.5">
                 {[
                   {
@@ -1081,20 +1079,20 @@ function ViewerListAndProfileModalContent({
                       }}
                       className={`p-3 rounded-2xl border text-left relative cursor-pointer transition-colors ${
                         active
-                          ? 'bg-[#F3EEFF] border-[#7C3AED]'
-                          : 'bg-[#FAF8FE] border-[#EDE9FE] hover:bg-[#F5F2FA]'
+                          ? 'bg-[#7C3AED]/20 border-[#C084FC]'
+                          : 'bg-[#221E32] border-white/10 hover:bg-[#2C2740]'
                       }`}
                     >
                       <div className="flex items-center gap-1.5">
                         <Icon
                           size={14}
-                          className={active ? 'text-[#7C3AED]' : 'text-slate-500'}
+                          className={active ? 'text-[#C084FC]' : 'text-[#9B95B0]'}
                         />
-                        <span className="text-xs font-extrabold text-[#1E103C]">
+                        <span className="text-xs font-extrabold text-white">
                           {opt.label}
                         </span>
                       </div>
-                      <p className="text-[10px] text-slate-500 mt-1">{opt.desc}</p>
+                      <p className="text-[10px] text-[#9B95B0] mt-1">{opt.desc}</p>
                       {active && (
                         <span className="absolute top-2 right-2 w-4.5 h-4.5 rounded-full bg-[#7C3AED] text-white flex items-center justify-center">
                           <Check size={10} />
@@ -1108,7 +1106,7 @@ function ViewerListAndProfileModalContent({
 
             {/* Room Seat */}
             <div className="space-y-2">
-              <p className="text-xs font-extrabold text-[#1E103C]">Room seat</p>
+              <p className="text-xs font-extrabold text-white">Room seat</p>
               <div className="grid grid-cols-4 gap-2">
                 {MULTI_GUEST_STAGE_PRESETS.map((preset) => {
                   const active = room.maxSeats === preset.guestSeats;
@@ -1128,14 +1126,14 @@ function ViewerListAndProfileModalContent({
                       }}
                       className={`py-2.5 px-2 rounded-2xl border text-center relative cursor-pointer transition-colors ${
                         active
-                          ? 'bg-[#F3EEFF] border-[#7C3AED] text-[#6D28D9]'
-                          : 'bg-[#FAF8FE] border-[#EDE9FE] text-[#1E103C] hover:bg-[#F5F2FA]'
+                          ? 'bg-[#7C3AED]/20 border-[#C084FC] text-[#E9D5FF]'
+                          : 'bg-[#221E32] border-white/10 text-white hover:bg-[#2C2740]'
                       }`}
                     >
                       <p className="text-sm font-extrabold tabular-nums">
                         {preset.boxLabel}
                       </p>
-                      <p className="text-[9.5px] text-slate-500">Seats</p>
+                      <p className="text-[9.5px] text-[#9B95B0]">Seats</p>
                       {active && (
                         <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#7C3AED] text-white flex items-center justify-center">
                           <Check size={9} />
@@ -1149,7 +1147,7 @@ function ViewerListAndProfileModalContent({
 
             {/* Room Layout */}
             <div className="space-y-2">
-              <p className="text-xs font-extrabold text-[#1E103C]">Room Layout</p>
+              <p className="text-xs font-extrabold text-white">Room Layout</p>
               <div className="grid grid-cols-2 gap-2.5">
                 {(
                   [
@@ -1165,12 +1163,12 @@ function ViewerListAndProfileModalContent({
                       onClick={() => setRoomLayoutChoice(lay.id)}
                       className={`py-2.5 px-3 rounded-2xl border text-xs font-bold flex items-center justify-between cursor-pointer ${
                         active
-                          ? 'bg-[#F3EEFF] border-[#7C3AED] text-[#6D28D9]'
-                          : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600'
+                          ? 'bg-[#7C3AED]/20 border-[#C084FC] text-[#E9D5FF]'
+                          : 'bg-[#221E32] border-white/10 text-[#B8B2CC]'
                       }`}
                     >
                       <span>{lay.label}</span>
-                      {active && <Check size={13} className="text-[#7C3AED]" />}
+                      {active && <Check size={13} className="text-[#C084FC]" />}
                     </button>
                   );
                 })}
@@ -1178,12 +1176,12 @@ function ViewerListAndProfileModalContent({
             </div>
 
             {/* Speaking Mode */}
-            <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] px-3.5 py-3 flex items-center justify-between gap-3">
+            <div className="rounded-2xl bg-[#221E32] border border-white/10 px-3.5 py-3 flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-extrabold text-[#1E103C]">
+                <p className="text-xs font-extrabold text-white">
                   Speaking mode
                 </p>
-                <p className="text-[10.5px] text-slate-500">
+                <p className="text-[10.5px] text-[#9B95B0]">
                   Guests can speak freely
                 </p>
               </div>
@@ -1193,7 +1191,7 @@ function ViewerListAndProfileModalContent({
                 aria-checked={freeSpeakingMode}
                 onClick={() => setFreeSpeakingMode((v) => !v)}
                 className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
-                  freeSpeakingMode ? 'bg-[#7C3AED]' : 'bg-slate-300'
+                  freeSpeakingMode ? 'bg-[#7C3AED]' : 'bg-white/20'
                 }`}
               >
                 <span
@@ -1205,17 +1203,17 @@ function ViewerListAndProfileModalContent({
             </div>
           </div>
         ) : activeTab === 'guests' ? (
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5 bg-white">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5 bg-[#161423]">
             {seats.length === 0 ? (
               <div className="py-10 flex flex-col items-center justify-center text-center space-y-3">
-                <div className="w-14 h-14 rounded-full bg-[#F3EEFF] border border-[#DDD6FE] text-[#7C3AED] flex items-center justify-center">
+                <div className="w-14 h-14 rounded-full bg-[#7C3AED]/20 border border-[#C084FC]/30 text-[#C084FC] flex items-center justify-center">
                   <Users size={24} />
                 </div>
                 <div className="space-y-0.5">
-                  <p className="text-xs font-extrabold text-[#1E103C]">
+                  <p className="text-xs font-extrabold text-white">
                     No guests on mic yet
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-[#9B95B0]">
                     Invite friends to join the stage and chat together!
                   </p>
                 </div>
@@ -1236,7 +1234,7 @@ function ViewerListAndProfileModalContent({
               seats.map((s) => (
                 <div
                   key={s.uid}
-                  className="px-3 py-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] flex items-center justify-between gap-2.5"
+                  className="px-3 py-2.5 rounded-2xl bg-[#221E32] border border-white/10 flex items-center justify-between gap-2.5"
                 >
                   <button
                     type="button"
@@ -1246,13 +1244,14 @@ function ViewerListAndProfileModalContent({
                     <img
                       src={s.avatarUrl || '/hiraya-emblem.svg'}
                       alt={s.displayName}
-                      className="w-9 h-9 rounded-full object-cover border border-[#C4B5FD] shrink-0"
+                      referrerPolicy="no-referrer"
+                      className="w-9 h-9 rounded-full object-cover border border-[#C084FC]/50 shrink-0"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-[#1E103C] truncate">
+                      <p className="text-xs font-extrabold text-white truncate">
                         {s.displayName}
                       </p>
-                      <p className="text-[10px] font-semibold text-[#6D28D9]">
+                      <p className="text-[10px] font-semibold text-[#C084FC]">
                         Seat {s.seatIndex + 1} · {s.isMicOn ? 'Mic On' : 'Muted'}
                       </p>
                     </div>
@@ -1261,7 +1260,7 @@ function ViewerListAndProfileModalContent({
                     <button
                       type="button"
                       onClick={() => onKickSeat(s.seatIndex)}
-                      className="inline-flex items-center gap-1 px-2.5 h-7 rounded-full bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-600 cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1 px-2.5 h-7 rounded-full bg-rose-500/15 border border-rose-400/30 text-[10px] font-bold text-rose-300 cursor-pointer shrink-0"
                     >
                       <UserMinus size={10} />
                       <span>Remove</span>
@@ -1272,7 +1271,7 @@ function ViewerListAndProfileModalContent({
             )}
           </div>
         ) : activeTab === 'top_gifters' ? (
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5 bg-white">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5 bg-[#161423]">
             {/* Period Filter Pills: Live · Daily · Weekly · Monthly */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {(['live', 'daily', 'weekly', 'monthly'] as const).map((p) => {
@@ -1282,10 +1281,10 @@ function ViewerListAndProfileModalContent({
                     key={p}
                     type="button"
                     onClick={() => setGiftsPeriod(p)}
-                    className={`px-3.5 py-1 min-h-[32px] rounded-full text-[11px] font-bold capitalize cursor-pointer transition-colors border ${
+                    className={`px-3.5 py-1 min-h-[32px] rounded-full text-[11px] font-bold capitalize whitespace-nowrap cursor-pointer transition-colors border ${
                       active
-                        ? 'bg-[#EDE9FE] border-[#C4B5FD] text-[#6D28D9]'
-                        : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600 hover:bg-[#F5F2FA]'
+                        ? 'bg-[#7C3AED]/25 border-[#C084FC] text-white'
+                        : 'bg-[#221E32] border-white/10 text-[#B8B2CC] hover:bg-[#2C2740]'
                     }`}
                   >
                     {p}
@@ -1296,9 +1295,9 @@ function ViewerListAndProfileModalContent({
 
             {topGifters.length === 0 ? (
               <div className="py-10 text-center space-y-1.5">
-                <Gem size={24} className="text-[#7C3AED] mx-auto opacity-80" />
-                <p className="text-xs font-bold text-[#1E103C]">No gifts received yet</p>
-                <p className="text-[11px] text-slate-500">
+                <Gem size={24} className="text-[#C084FC] mx-auto opacity-80" />
+                <p className="text-xs font-bold text-white">No gifts received yet</p>
+                <p className="text-[11px] text-[#9B95B0]">
                   Send the first gift to claim the Top 1 Imperial Gold Frame!
                 </p>
               </div>
@@ -1310,12 +1309,12 @@ function ViewerListAndProfileModalContent({
                   onClick={() => setSelectedUid(g.uid)}
                   className={`w-full px-3 py-2.5 rounded-2xl border flex items-center justify-between gap-3 text-left cursor-pointer transition-colors ${
                     g.rank === 1
-                      ? 'bg-[#FAF5FF] border-[#7C3AED]'
+                      ? 'bg-[#2B1B4D] border-[#C084FC]/70'
                       : g.rank === 2
-                        ? 'bg-[#F8FAFC] border-[#C4B5FD]'
+                        ? 'bg-[#251E38] border-[#A855F7]/40'
                         : g.rank === 3
-                          ? 'bg-[#FDF4FF] border-[#E9D5FF]'
-                          : 'bg-white hover:bg-[#FAF8FE] border-slate-200'
+                          ? 'bg-[#251B33] border-[#E879F9]/30'
+                          : 'bg-[#221E32] hover:bg-[#2C2740] border-white/10'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -1325,16 +1324,16 @@ function ViewerListAndProfileModalContent({
                       displayName={g.displayName}
                     />
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="text-xs font-extrabold text-[#1E103C] truncate">
+                      <p className="text-xs font-extrabold text-white truncate">
                         {g.displayName}
                       </p>
                       <div className="flex items-center gap-1 flex-wrap">
                         {g.familyBadge && (
-                          <span className="px-1.5 py-0 rounded-full bg-emerald-50 border border-emerald-200 text-[8.5px] font-bold text-emerald-700">
+                          <span className="px-1.5 py-0 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[8.5px] font-bold text-emerald-300">
                             {g.familyBadge}
                           </span>
                         )}
-                        <span className="px-1.5 py-0 rounded-full bg-[#F3EEFF] border border-[#DDD6FE] text-[8.5px] font-bold text-[#6D28D9] tabular-nums">
+                        <span className="px-1.5 py-0 rounded-full bg-[#7C3AED]/25 border border-[#C084FC]/35 text-[8.5px] font-bold text-[#E9D5FF] tabular-nums">
                           Lv.{g.userLevel}
                         </span>
                         {g.vipLevel > 0 && (
@@ -1342,18 +1341,10 @@ function ViewerListAndProfileModalContent({
                             VIP {g.vipLevel}
                           </span>
                         )}
-                        {(
-                          rankingBadgesByUid?.[g.uid]?.[0] ??
-                          fetchedBadgesByUid[g.uid]?.[0]
-                        ) && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full bg-amber-50 border border-amber-200 text-[8.5px] font-extrabold text-amber-800">
+                        {rankingBadgesByUid?.[g.uid]?.[0] && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full bg-amber-500/15 border border-amber-400/30 text-[8.5px] font-extrabold text-amber-200">
                             <Trophy size={8} />
-                            {
-                              (
-                                rankingBadgesByUid?.[g.uid]?.[0] ??
-                                fetchedBadgesByUid[g.uid]?.[0]
-                              )?.label
-                            }
+                            {rankingBadgesByUid[g.uid][0].label}
                           </span>
                         )}
                       </div>
@@ -1362,28 +1353,28 @@ function ViewerListAndProfileModalContent({
 
                   <div className="flex items-center gap-2 shrink-0">
                     <div className="text-right">
-                      <p className="inline-flex items-center gap-1 text-xs font-extrabold text-[#6D28D9] tabular-nums">
-                        <Gem size={11} className="text-[#7C3AED]" />
+                      <p className="inline-flex items-center gap-1 text-xs font-extrabold text-[#C084FC] tabular-nums">
+                        <Gem size={11} className="text-[#C084FC]" />
                         <span>{g.totalDiamonds.toLocaleString()}</span>
                       </p>
-                      <p className="text-[9.5px] text-slate-500 tabular-nums">
+                      <p className="text-[9.5px] text-[#9B95B0] tabular-nums">
                         {g.giftCount} gift{g.giftCount > 1 ? 's' : ''}
                       </p>
                     </div>
-                    <ChevronRight size={14} className="text-slate-300" />
+                    <ChevronRight size={14} className="text-[#9B95B0]" />
                   </div>
                 </button>
               ))
             )}
           </div>
         ) : (
-          <div className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-h-0 flex flex-col bg-[#161423]">
             {/* Search Input */}
             <div className="px-4 pt-3 pb-2 shrink-0">
               <div className="relative">
                 <Search
                   size={13}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9B95B0]"
                 />
                 <input
                   type="search"
@@ -1394,25 +1385,25 @@ function ViewerListAndProfileModalContent({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search active viewers..."
-                  className="w-full h-9 pl-8 pr-3 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-violet-500 focus:bg-white"
+                  className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#191627] border border-white/15 text-xs text-white placeholder-[#6F6887] focus:outline-none focus:border-[#C084FC]"
                 />
               </div>
             </div>
 
             {viewersError && (
-              <div className="mx-4 mb-2 rounded-xl bg-rose-50 border border-rose-200 px-3 py-1.5 text-[11px] font-semibold text-rose-700">
+              <div className="mx-4 mb-2 rounded-xl bg-rose-500/15 border border-rose-400/30 px-3 py-1.5 text-[11px] font-semibold text-rose-200">
                 {viewersError}
               </div>
             )}
 
             <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-1.5">
               {viewersLoading && allViewers.length === 0 ? (
-                <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-500">
-                  <Loader2 size={15} className="animate-spin text-violet-600" />
+                <div className="py-8 flex items-center justify-center gap-2 text-xs text-[#9B95B0]">
+                  <Loader2 size={15} className="animate-spin text-[#C084FC]" />
                   <span>Loading viewers...</span>
                 </div>
               ) : paginatedViewers.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400">
+                <div className="py-8 text-center text-xs text-[#9B95B0]">
                   {searchQuery.trim()
                     ? 'No viewers matched your search.'
                     : 'No active viewers in the list yet.'}
@@ -1437,42 +1428,43 @@ function ViewerListAndProfileModalContent({
                             setSelectedUid(v.uid);
                           }
                         }}
-                        className="w-full px-2.5 py-2 rounded-2xl bg-slate-50 hover:bg-violet-50/60 border border-slate-100 hover:border-violet-200 flex items-center justify-between gap-2.5 cursor-pointer transition-colors"
+                        className="w-full px-2.5 py-2 rounded-2xl bg-[#221E32] hover:bg-[#2C2740] border border-white/10 hover:border-[#C084FC]/40 flex items-center justify-between gap-2.5 cursor-pointer transition-colors"
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           <img
                             src={v.avatarUrl || '/hiraya-emblem.svg'}
                             alt={v.displayName}
-                            className="w-9 h-9 rounded-full object-cover border border-violet-200 shrink-0 bg-violet-100"
+                            referrerPolicy="no-referrer"
+                            className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0 bg-[#191627]"
                           />
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="flex items-center gap-1 min-w-0 flex-wrap">
-                              <span className="text-xs font-bold text-slate-900 truncate">
+                              <span className="text-xs font-bold text-white truncate">
                                 {v.displayName}
                               </span>
                               {v.isVerifiedBadge && (
                                 <BadgeCheck
                                   size={11}
-                                  className="text-violet-600 shrink-0"
+                                  className="text-[#C084FC] shrink-0"
                                 />
                               )}
                               {v.isHost && (
-                                <span className="px-1.5 py-0 rounded-full bg-violet-600 text-[9px] font-bold text-white shrink-0">
+                                <span className="px-1.5 py-0 rounded-full bg-[#7C3AED] text-[9px] font-bold text-white shrink-0">
                                   Host
                                 </span>
                               )}
                               {!v.isHost && v.isRoomAdmin && (
-                                <span className="px-1.5 py-0 rounded-full bg-violet-100 border border-violet-200 text-[8.5px] font-extrabold text-violet-700 shrink-0">
+                                <span className="px-1.5 py-0 rounded-full bg-[#7C3AED]/25 border border-[#C084FC]/35 text-[8.5px] font-extrabold text-[#E9D5FF] shrink-0">
                                   Admin
                                 </span>
                               )}
                               {!v.isHost && v.isGuestSeated && (
-                                <span className="px-1.5 py-0 rounded-full bg-emerald-50 border border-emerald-200 text-[9px] font-bold text-emerald-700 shrink-0">
+                                <span className="px-1.5 py-0 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[9px] font-bold text-emerald-300 shrink-0">
                                   Guest
                                 </span>
                               )}
                               {isMe && (
-                                <span className="text-[9.5px] text-violet-600 font-bold shrink-0">
+                                <span className="text-[9.5px] text-[#C084FC] font-bold shrink-0">
                                   (You)
                                 </span>
                               )}
@@ -1481,12 +1473,12 @@ function ViewerListAndProfileModalContent({
                             {/* Badges: Fam Badge (only if user has one) + Level + VIP (only if > 0) */}
                             <div className="flex items-center gap-1 flex-wrap">
                               {famBadge && (
-                                <span className="px-1.5 py-0 rounded-full bg-emerald-50 border border-emerald-200 text-[8.5px] font-bold text-emerald-700">
+                                <span className="px-1.5 py-0 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[8.5px] font-bold text-emerald-300">
                                   {famBadge}
                                 </span>
                               )}
                               {v.userLevel !== undefined && (
-                                <span className="px-1.5 py-0 rounded-full bg-violet-50 border border-violet-200 text-[8.5px] font-bold text-violet-700 tabular-nums">
+                                <span className="px-1.5 py-0 rounded-full bg-[#7C3AED]/25 border border-[#C084FC]/35 text-[8.5px] font-bold text-[#E9D5FF] tabular-nums">
                                   Lv.{v.userLevel}
                                 </span>
                               )}
@@ -1509,8 +1501,8 @@ function ViewerListAndProfileModalContent({
                             }}
                             className={`px-2.5 h-7 rounded-full text-[10px] font-bold shrink-0 cursor-pointer ${
                               isFollowing
-                                ? 'bg-slate-200 text-slate-700'
-                                : 'bg-violet-600 text-white hover:bg-violet-700'
+                                ? 'bg-[#191627] border border-white/15 text-[#E2DFF0]'
+                                : 'bg-[#7C3AED] text-white hover:bg-[#6D28D9]'
                             }`}
                           >
                             {isFollowing ? 'Following' : '+ Follow'}
@@ -1524,9 +1516,9 @@ function ViewerListAndProfileModalContent({
                     <button
                       type="button"
                       onClick={() => setVisibleLimit((n) => n + PAGE_SIZE)}
-                      className="w-full h-9 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-violet-700 flex items-center justify-center gap-1.5 cursor-pointer mt-2"
+                      className="w-full h-9 rounded-xl bg-[#221E32] hover:bg-[#2C2740] border border-white/10 text-xs font-bold text-[#C084FC] flex items-center justify-center gap-1.5 cursor-pointer mt-2"
                     >
-                      <Sparkles size={12} className="text-violet-600" />
+                      <Sparkles size={12} className="text-[#C084FC]" />
                       <span>
                         Load More ({filteredViewers.length - visibleLimit} more)
                       </span>

@@ -321,16 +321,156 @@ export function computeVerifiedBeans(tx: {
     : Math.max(1, Math.round(diamondCost * 0.7));
 }
 
+export function normalizeLocationText(raw?: string | null): string {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export function normalizeCityKey(raw?: string | null): string {
+  return normalizeLocationText(raw)
+    .replace(/\bcity\b/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function inferCountryFromLocation(
+  city?: string,
+  country?: string,
+  roomCategory?: string
+): { code: string; label: string } {
+  const text = normalizeLocationText(`${city || ''} ${country || ''} ${roomCategory || ''}`);
+
+  if (/\b(saudi|riyadh|jeddah|dammam|mecca|medina|ksa)\b|\bsa\b/.test(text)) {
+    return { code: 'SA', label: 'Saudi Arabia' };
+  }
+  if (/\b(japan|tokyo|osaka|kyoto|yokohama|sapporo|fukuoka)\b|\bjp\b/.test(text)) {
+    return { code: 'JP', label: 'Japan' };
+  }
+  if (/\b(new zealand|auckland|wellington|christchurch)\b|\bnz\b/.test(text)) {
+    return { code: 'NZ', label: 'New Zealand' };
+  }
+  if (/\b(thailand|bangkok|chiang mai|phuket|pattaya)\b|\bth\b/.test(text)) {
+    return { code: 'TH', label: 'Thailand' };
+  }
+  if (/\b(laos|vientiane|luang prabang)\b|\bla\b/.test(text)) {
+    return { code: 'LA', label: 'Laos' };
+  }
+  if (/\b(korea|south korea|seoul|busan|incheon|daegu)\b|\bkr\b/.test(text)) {
+    return { code: 'KR', label: 'Korea' };
+  }
+  if (/\b(cambodia|phnom penh|siem reap)\b|\bkh\b/.test(text)) {
+    return { code: 'KH', label: 'Cambodia' };
+  }
+  if (/\b(usa|united states|america|new york|los angeles|california|chicago|texas|miami|seattle|nevada)\b|\bus\b/.test(text)) {
+    return { code: 'US', label: 'USA' };
+  }
+  if (/\b(singapore)\b|\bsg\b/.test(text)) {
+    return { code: 'SG', label: 'Singapore' };
+  }
+  if (/\b(uae|united arab emirates|dubai|abu dhabi|sharjah)\b|\bae\b/.test(text)) {
+    return { code: 'AE', label: 'UAE' };
+  }
+  if (/\b(australia|sydney|melbourne|brisbane|perth|adelaide)\b|\bau\b/.test(text)) {
+    return { code: 'AU', label: 'Australia' };
+  }
+  if (/\b(malaysia|kuala lumpur|penang|johor)\b|\bmy\b/.test(text)) {
+    return { code: 'MY', label: 'Malaysia' };
+  }
+  if (/\b(canada|toronto|vancouver|montreal|calgary|ottawa)\b|\bca\b/.test(text)) {
+    return { code: 'CA', label: 'Canada' };
+  }
+  if (/\b(uk|united kingdom|england|britain|london|manchester|birmingham)\b|\bgb\b/.test(text)) {
+    return { code: 'GB', label: 'UK' };
+  }
+  if (
+    /\b(philippines|pilipinas|manila|ncr|metro manila|quezon|makati|taguig|bgc|pasig|pasay|caloocan|mandaluyong|paranaque|las pinas|muntinlupa|marikina|valenzuela|navotas|malabon|san juan|pateros|cebu|iloilo|bacolod|bohol|tacloban|dumaguete|boracay|davao|cagayan de oro|zamboanga|gensan|general santos|butuan|iligan|cotabato|luzon|visayas|mindanao|baguio|cavite|dasmarinas|dasma|imus|bacoor|general trias|trece martires|tagaytay|silang|tanza|laguna|calamba|santa rosa|sta rosa|binan|san pedro|cabuyao|los banos|bulacan|malolos|meycauayan|san jose del monte|pampanga|angeles|batangas|lipa|rizal|antipolo|cainta|taytay|pangasinan|bicol|ilocos|naga|legazpi|subic|clark|olongapo|tarlac)\b|\bph\b/.test(
+      text
+    )
+  ) {
+    return { code: 'PH', label: 'Philippines' };
+  }
+  if (!(country || '').trim()) {
+    return { code: 'PH', label: 'Philippines' };
+  }
+  return { code: 'GLOBAL', label: country?.trim() || 'Global' };
+}
+
+export function detectDeviceLocationDefaults(): {
+  city: string;
+  country: string;
+  countryCode: string;
+  regionId: string;
+} {
+  let tz = '';
+  try {
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch {
+    tz = '';
+  }
+  const lowerTz = tz.toLowerCase();
+  if (lowerTz.includes('manila')) {
+    return { city: 'Manila', country: 'Philippines', countryCode: 'PH', regionId: 'ncr' };
+  }
+  if (lowerTz.includes('tokyo')) {
+    return { city: 'Tokyo', country: 'Japan', countryCode: 'JP', regionId: 'jp' };
+  }
+  if (lowerTz.includes('seoul')) {
+    return { city: 'Seoul', country: 'Korea', countryCode: 'KR', regionId: 'kr' };
+  }
+  if (lowerTz.includes('riyadh')) {
+    return { city: 'Riyadh', country: 'Saudi Arabia', countryCode: 'SA', regionId: 'sa' };
+  }
+  if (lowerTz.includes('dubai')) {
+    return { city: 'Dubai', country: 'UAE', countryCode: 'AE', regionId: 'ae' };
+  }
+  if (lowerTz.includes('singapore')) {
+    return { city: 'Singapore', country: 'Singapore', countryCode: 'SG', regionId: 'sg' };
+  }
+  if (lowerTz.includes('bangkok')) {
+    return { city: 'Bangkok', country: 'Thailand', countryCode: 'TH', regionId: 'th' };
+  }
+  if (lowerTz.includes('kuala_lumpur')) {
+    return { city: 'Kuala Lumpur', country: 'Malaysia', countryCode: 'MY', regionId: 'my' };
+  }
+  if (lowerTz.includes('vientiane')) {
+    return { city: 'Vientiane', country: 'Laos', countryCode: 'LA', regionId: 'la' };
+  }
+  if (lowerTz.includes('phnom_penh')) {
+    return { city: 'Phnom Penh', country: 'Cambodia', countryCode: 'KH', regionId: 'kh' };
+  }
+  if (lowerTz.includes('auckland')) {
+    return { city: 'Auckland', country: 'New Zealand', countryCode: 'NZ', regionId: 'nz' };
+  }
+  if (lowerTz.includes('sydney') || lowerTz.includes('melbourne') || lowerTz.includes('brisbane') || lowerTz.includes('perth')) {
+    return { city: 'Sydney', country: 'Australia', countryCode: 'AU', regionId: 'au' };
+  }
+  if (lowerTz.includes('london')) {
+    return { city: 'London', country: 'UK', countryCode: 'GB', regionId: 'gb' };
+  }
+  if (lowerTz.includes('toronto') || lowerTz.includes('vancouver') || lowerTz.includes('montreal')) {
+    return { city: 'Toronto', country: 'Canada', countryCode: 'CA', regionId: 'ca' };
+  }
+  if (lowerTz.startsWith('america/')) {
+    const cityGuess = tz.split('/').pop()?.replace(/_/g, ' ') || 'New York';
+    return { city: cityGuess, country: 'USA', countryCode: 'US', regionId: 'us' };
+  }
+  return { city: 'Manila', country: 'Philippines', countryCode: 'PH', regionId: 'ncr' };
+}
+
 export function inferRegionFromLocation(
   city?: string,
   country?: string,
   roomCategory?: string
 ): string {
-  const text = `${city || ''} ${roomCategory || ''}`.toLowerCase();
-  const c = (country || '').toLowerCase();
+  const text = normalizeLocationText(`${city || ''} ${roomCategory || ''}`);
+  const c = normalizeLocationText(country);
 
   if (
-    /\b(ncr|metro manila|manila|quezon|makati|taguig|bgc|pasig|pasay|caloocan|mandaluyong|paranaque|parañaque|las pinas|las piñas|muntinlupa|marikina|valenzuela|navotas|malabon|san juan|pateros)\b/.test(
+    /\b(ncr|metro manila|manila|quezon|makati|taguig|bgc|pasig|pasay|caloocan|mandaluyong|paranaque|las pinas|muntinlupa|marikina|valenzuela|navotas|malabon|san juan|pateros)\b/.test(
       text
     )
   ) {
@@ -351,7 +491,7 @@ export function inferRegionFromLocation(
     return 'mindanao';
   }
   if (
-    /\b(luzon|baguio|cavite|laguna|bulacan|pampanga|batangas|rizal|pangasinan|bicol|ilocos|naga|legazpi|subic|clark|tarlac|zambales|bataan|nueva ecija|isabela|cagayan|la union|benguet|palawan|lucena|antipolo|imus|bacoor|dasmariñas|dasmarinas|santa rosa|calamba)\b/.test(
+    /\b(luzon|baguio|cavite|dasmarinas|dasma|imus|bacoor|general trias|trece martires|tagaytay|silang|tanza|laguna|bulacan|malolos|meycauayan|san jose del monte|pampanga|angeles|batangas|lipa|rizal|cainta|taytay|pangasinan|bicol|ilocos|naga|legazpi|subic|clark|olongapo|tarlac|zambales|bataan|nueva ecija|isabela|cagayan|la union|benguet|palawan|lucena|antipolo|santa rosa|sta rosa|calamba|binan|san pedro|cabuyao|los banos)\b/.test(
       text
     )
   ) {
@@ -360,7 +500,117 @@ export function inferRegionFromLocation(
   if (!c || c.includes('philippines') || c === 'ph') {
     return 'ph_all';
   }
+  const countryMatch = inferCountryFromLocation(city, country, roomCategory);
+  if (countryMatch.code !== 'GLOBAL') {
+    return countryMatch.code.toLowerCase();
+  }
   return 'global';
+}
+
+export function isSoloLiveRoomType(roomType?: string | null): boolean {
+  return roomType === 'standard_live' || roomType === 'game_live';
+}
+
+export function computeDistanceKm(
+  lat1?: number,
+  lng1?: number,
+  lat2?: number,
+  lng2?: number
+): number | undefined {
+  if (
+    typeof lat1 !== 'number' ||
+    typeof lng1 !== 'number' ||
+    typeof lat2 !== 'number' ||
+    typeof lng2 !== 'number' ||
+    !Number.isFinite(lat1) ||
+    !Number.isFinite(lng1) ||
+    !Number.isFinite(lat2) ||
+    !Number.isFinite(lng2)
+  ) {
+    return undefined;
+  }
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const earthRadiusKm = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(earthRadiusKm * c * 10) / 10;
+}
+
+export function doesHostMatchNearbyCity(params: {
+  selectedCity?: string;
+  hostCity?: string;
+  distanceKm?: number;
+  allowRadiusMatch?: boolean;
+}): boolean {
+  const filterKey = normalizeCityKey(params.selectedCity);
+  if (!filterKey || filterKey === 'all' || filterKey === 'global' || filterKey === 'all nearby') {
+    return true;
+  }
+  const hostKey = normalizeCityKey(params.hostCity);
+  if (
+    hostKey &&
+    (hostKey === filterKey ||
+      hostKey.includes(filterKey) ||
+      filterKey.includes(hostKey))
+  ) {
+    return true;
+  }
+  if (
+    params.allowRadiusMatch &&
+    typeof params.distanceKm === 'number' &&
+    Number.isFinite(params.distanceKm) &&
+    params.distanceKm <= 25
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function computeLocationProximityScore(
+  viewer: {
+    city?: string;
+    countryCode?: string;
+    regionId?: string;
+    lat?: number;
+    lng?: number;
+  },
+  host: {
+    city?: string;
+    countryCode?: string;
+    regionId?: string;
+    lat?: number;
+    lng?: number;
+  }
+): number {
+  const distanceKm = computeDistanceKm(viewer.lat, viewer.lng, host.lat, host.lng);
+  if (distanceKm !== undefined) {
+    if (distanceKm <= 25) return 3;
+    if (distanceKm <= 150) return 2;
+  }
+  const vCity = normalizeCityKey(viewer.city);
+  const hCity = normalizeCityKey(host.city);
+  if (vCity && hCity && (hCity === vCity || hCity.includes(vCity) || vCity.includes(hCity))) {
+    return 3;
+  }
+  if (viewer.regionId && host.regionId && viewer.regionId === host.regionId && viewer.regionId !== 'global') {
+    return 2;
+  }
+  if (
+    viewer.countryCode &&
+    host.countryCode &&
+    viewer.countryCode === host.countryCode &&
+    viewer.countryCode !== 'GLOBAL'
+  ) {
+    return 1;
+  }
+  return 0;
 }
 
 export function getSupporterTierLabel(

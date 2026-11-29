@@ -672,6 +672,13 @@ export interface DiscoveryRoomCardItem {
   category: string;
   regionId: string;
   regionLabel: string;
+  hostCity?: string;
+  hostCountry?: string;
+  countryCode?: string;
+  hostLat?: number;
+  hostLng?: number;
+  distanceKm?: number;
+  rank?: number;
   activeViewers: number;
   peakViewers: number;
   recentGiftDiamonds: number;
@@ -710,6 +717,11 @@ export interface DiscoveryFeedResponse {
   pkEventCount: number;
   activePkRoomId?: string;
   totalActiveRooms: number;
+  viewerCity?: string;
+  viewerCountry?: string;
+  viewerCountryCode?: string;
+  viewerLat?: number;
+  viewerLng?: number;
   serverNowMs: number;
 }
 

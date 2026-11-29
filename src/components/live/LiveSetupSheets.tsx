@@ -373,16 +373,6 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
   const [newBlockedWord, setNewBlockedWord] = useState('');
   const [dontRemindTutorial, setDontRemindTutorial] = useState(false);
 
-  const isLightModal =
-    activeSheet === 'seats' ||
-    activeSheet === 'theme' ||
-    activeSheet === 'settings' ||
-    activeSheet === 'games' ||
-    activeSheet === 'events' ||
-    activeSheet === 'blocked_words' ||
-    activeSheet === 'creator_center' ||
-    activeSheet === 'mixer';
-
   const handleClose = () => {
     if (activeSheet === 'filter' || activeSheet === 'beauty') {
       onApplyBeauty();
@@ -404,22 +394,22 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-[330px] rounded-2xl bg-white text-slate-900 p-5 shadow-2xl space-y-4"
+          className="w-full max-w-[330px] rounded-2xl bg-[#221E32] border border-white/15 text-[#F8FAFC] p-5 shadow-2xl space-y-4"
         >
           <div className="flex items-start gap-2.5">
-            <span className="w-8 h-8 rounded-full bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 flex items-center justify-center shrink-0">
               <Lightbulb size={17} />
             </span>
-            <p className="text-[13.5px] leading-relaxed font-medium text-slate-700">
+            <p className="text-[13.5px] leading-relaxed font-medium text-[#E2DFF0]">
               Now we have made a setting instruction for you to have a better Game LIVE streaming experience. Allow screen recording &amp; floating mic permissions when prompted.
             </p>
           </div>
-          <label className="flex items-center justify-center gap-2 text-xs text-slate-500 cursor-pointer">
+          <label className="flex items-center justify-center gap-2 text-xs text-[#9B95B0] cursor-pointer">
             <input
               type="checkbox"
               checked={dontRemindTutorial}
               onChange={(e) => setDontRemindTutorial(e.target.checked)}
-              className="w-4 h-4 rounded-full accent-cyan-500"
+              className="w-4 h-4 rounded-full accent-cyan-400"
             />
             <span>Don&apos;t remind again</span>
           </label>
@@ -443,7 +433,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-[360px] rounded-2xl bg-[#18122B] border border-white/15 text-white p-4 shadow-2xl space-y-3"
+          className="w-full max-w-[360px] rounded-2xl bg-[#221E32] border border-white/15 text-white p-4 shadow-2xl space-y-3"
         >
           <div className="flex items-center justify-between">
             <span className="text-sm font-bold flex items-center gap-1.5">
@@ -454,7 +444,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
               type="button"
               onClick={() => onCloseSheet()}
               aria-label="Close"
-              className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
             >
               <X size={14} />
             </button>
@@ -466,10 +456,10 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
             value={announcementDraft}
             onChange={(e) => setAnnouncementDraft(e.target.value)}
             placeholder="Welcome viewers! Share your room rules or topic here..."
-            className="w-full rounded-xl bg-black/40 border border-white/15 p-3 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#22D3EE]"
+            className="w-full rounded-xl bg-[#191627] border border-white/15 p-3 text-xs text-white placeholder:text-[#6F6887] focus:outline-none focus:border-[#22D3EE]"
           />
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10.5px] text-white/50 tabular-nums">
+            <span className="text-[10.5px] text-[#9B95B0] tabular-nums">
               {announcementDraft.length}/140
             </span>
             <div className="flex items-center gap-2">
@@ -505,25 +495,25 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-[350px] rounded-2xl bg-white text-slate-900 p-5 shadow-2xl space-y-3 text-center"
+          className="w-full max-w-[350px] rounded-2xl bg-[#221E32] border border-white/15 text-[#F8FAFC] p-5 shadow-2xl space-y-3 text-center"
         >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-extrabold">HIRAYA LIVE Connector</span>
+            <span className="text-sm font-extrabold text-white">HIRAYA LIVE Connector</span>
             <button
               type="button"
               onClick={() => onCloseSheet()}
-              className="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
             >
               <X size={14} />
             </button>
           </div>
-          <div className="mx-auto w-36 h-36 rounded-2xl bg-slate-100 border border-slate-200 flex flex-col items-center justify-center gap-1.5">
-            <QrCode size={68} className="text-slate-800" />
-            <span className="text-[10px] font-bold text-slate-500">
+          <div className="mx-auto w-36 h-36 rounded-2xl bg-[#191627] border border-white/15 flex flex-col items-center justify-center gap-1.5">
+            <QrCode size={68} className="text-[#22D3EE]" />
+            <span className="text-[10px] font-bold text-[#9B95B0]">
               ID: {myAccount.bigoId || myAccount.username}
             </span>
           </div>
-          <p className="text-xs text-slate-600 leading-relaxed">
+          <p className="text-xs text-[#B8B2CC] leading-relaxed">
             Open HIRAYA LIVE Connector on your PC or capture card, scan this code, or capture directly from this browser when you tap OK.
           </p>
           <button
@@ -540,30 +530,26 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
 
   return (
     <div
-      className="fixed inset-0 z-[65] flex flex-col justify-end bg-black/45"
+      className="fixed inset-0 z-[65] flex flex-col justify-end bg-black/55"
       onClick={handleClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-[540px] mx-auto rounded-t-3xl shadow-[0_-12px_40px_rgba(0,0,0,0.55)] overflow-hidden pb-[max(0.9rem,env(safe-area-inset-bottom))] ${
-          isLightModal
-            ? 'bg-white text-slate-900'
-            : 'bg-[#12101B]/95 text-white border-t border-white/10'
-        }`}
+        className="w-full max-w-[540px] mx-auto rounded-t-3xl bg-[#221E32] text-[#F8FAFC] border-t border-white/10 shadow-[0_-12px_40px_rgba(0,0,0,0.55)] overflow-hidden pb-[max(0.9rem,env(safe-area-inset-bottom))]"
       >
         {/* 1. SEATS SHEET (Number of Seats) */}
         {activeSheet === 'seats' && (
           <div className="p-4 space-y-4">
             <div className="flex items-center justify-between">
               <div className="w-7" />
-              <h3 className="text-[15px] font-bold text-slate-900">
+              <h3 className="text-[15px] font-bold text-white">
                 Number of Seats
               </h3>
               <button
                 type="button"
                 onClick={handleClose}
                 aria-label="Close"
-                className="w-7 h-7 rounded-full text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -603,13 +589,13 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                     }}
                     className={`rounded-2xl border py-3 px-2 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                       selected
-                        ? 'border-[#06B6D4] bg-[#ECFEFF] text-[#0891B2]'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'
+                        ? 'border-[#22D3EE] bg-[#22D3EE]/15 text-[#22D3EE]'
+                        : 'border-white/10 bg-[#191627] text-[#E2DFF0] hover:border-white/25'
                     }`}
                   >
                     <Users
                       size={20}
-                      className={selected ? 'text-[#06B6D4]' : 'text-slate-400'}
+                      className={selected ? 'text-[#22D3EE]' : 'text-[#9B95B0]'}
                     />
                     <span className="text-sm font-extrabold tabular-nums">
                       {preset.boxLabel}
@@ -624,23 +610,23 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
         {/* 2. ROOM THEME SHEET (5 TABS: Theme | Layout | Background | Mic Decor | Voice Waves) */}
         {activeSheet === 'theme' && (
           <div className="flex flex-col max-h-[62vh]">
-            <div className="flex items-center justify-between px-4 pt-3.5 pb-2 border-b border-slate-100">
+            <div className="flex items-center justify-between px-4 pt-3.5 pb-2 border-b border-white/10">
               <div className="w-7" />
-              <h3 className="text-[15px] font-bold text-slate-900">
+              <h3 className="text-[15px] font-bold text-white">
                 Room theme
               </h3>
               <button
                 type="button"
                 onClick={handleClose}
                 aria-label="Close"
-                className="w-7 h-7 rounded-full text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
               >
                 <X size={18} />
               </button>
             </div>
 
-            {/* 5 Tabs matching video */}
-            <div className="flex items-center gap-1 px-3 border-b border-slate-100 overflow-x-auto no-scrollbar">
+            {/* 5 Tabs */}
+            <div className="flex items-center gap-1 px-3 border-b border-white/10 overflow-x-auto no-scrollbar">
               {(
                 ['Theme', 'Layout', 'Background', 'Mic Decor', 'Voice Waves'] as const
               ).map((tab) => {
@@ -651,12 +637,12 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                     type="button"
                     onClick={() => setThemeTab(tab)}
                     className={`relative px-2.5 py-2.5 text-[12.5px] font-bold whitespace-nowrap cursor-pointer ${
-                      active ? 'text-slate-900' : 'text-slate-400'
+                      active ? 'text-white' : 'text-[#9B95B0] hover:text-[#E2DFF0]'
                     }`}
                   >
                     {tab}
                     {active && (
-                      <span className="absolute bottom-0 inset-x-3 h-[2.5px] rounded-full bg-slate-900" />
+                      <span className="absolute bottom-0 inset-x-3 h-[2.5px] rounded-full bg-[#C084FC]" />
                     )}
                   </button>
                 );
@@ -684,8 +670,8 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                         <div
                           className={`relative h-28 w-full rounded-xl overflow-hidden border-2 bg-[#12062C] [contain:layout_paint] ${
                             selected
-                              ? 'border-[#06B6D4]'
-                              : 'border-slate-200 group-hover:border-slate-300'
+                              ? 'border-[#22D3EE]'
+                              : 'border-white/15 group-hover:border-white/30'
                           }`}
                         >
                           <img
@@ -745,7 +731,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                         </div>
                         <span
                           className={`text-[12px] font-bold text-center truncate ${
-                            selected ? 'text-[#0891B2]' : 'text-slate-700'
+                            selected ? 'text-[#22D3EE]' : 'text-[#E2DFF0]'
                           }`}
                         >
                           {theme.label}
@@ -787,7 +773,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                           >
                             <div
                               className={`relative w-full h-28 rounded-xl overflow-hidden border-2 bg-[#0F172A] ${
-                                selected ? 'border-[#06B6D4]' : 'border-slate-200'
+                                selected ? 'border-[#22D3EE]' : 'border-white/15'
                               }`}
                             >
                               <img
@@ -811,7 +797,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                             </div>
                             <span
                               className={`text-[11px] font-bold ${
-                                selected ? 'text-[#0891B2]' : 'text-slate-700'
+                                selected ? 'text-[#22D3EE]' : 'text-[#E2DFF0]'
                               }`}
                             >
                               {opt.label}
@@ -846,7 +832,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                           >
                             <div
                               className={`relative w-full h-32 rounded-xl overflow-hidden border-2 bg-[#110C22] ${
-                                selected ? 'border-[#06B6D4]' : 'border-slate-200'
+                                selected ? 'border-[#22D3EE]' : 'border-white/15'
                               }`}
                             >
                               <img
@@ -890,7 +876,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                             </div>
                             <span
                               className={`text-xs font-bold ${
-                                selected ? 'text-[#0891B2]' : 'text-slate-700'
+                                selected ? 'text-[#22D3EE]' : 'text-[#E2DFF0]'
                               }`}
                             >
                               {opt.label}
@@ -907,7 +893,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                 <div className="space-y-4">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-600">
+                      <span className="text-xs font-bold text-[#9B95B0]">
                         Common
                       </span>
                       {roomCoverUrl && (
@@ -918,7 +904,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                             setThemeDirty(true);
                             onShowToast?.('Save successful.');
                           }}
-                          className="text-[11px] font-semibold text-rose-500 flex items-center gap-1 cursor-pointer"
+                          className="text-[11px] font-semibold text-rose-400 flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 size={11} />
                           <span>Remove custom</span>
@@ -932,17 +918,17 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                         onClick={() => coverInputRef.current?.click()}
                         className="flex flex-col items-center gap-1 cursor-pointer"
                       >
-                        <div className="relative w-full aspect-[3/4] rounded-xl border border-slate-200 bg-slate-100 hover:border-[#06B6D4] flex flex-col items-center justify-center text-slate-600">
-                          <span className="absolute top-1.5 left-1.5 text-amber-500">
+                        <div className="relative w-full aspect-[3/4] rounded-xl border border-white/15 bg-[#191627] hover:border-[#22D3EE] flex flex-col items-center justify-center text-[#E2DFF0]">
+                          <span className="absolute top-1.5 left-1.5 text-amber-400">
                             <Sparkles size={12} />
                           </span>
                           {uploadingCover ? (
-                            <Loader2 size={18} className="animate-spin text-[#06B6D4]" />
+                            <Loader2 size={18} className="animate-spin text-[#22D3EE]" />
                           ) : (
-                            <Plus size={20} className="text-slate-500" />
+                            <Plus size={20} className="text-[#9B95B0]" />
                           )}
                         </div>
-                        <span className="text-[11px] font-semibold text-slate-700 truncate max-w-full">
+                        <span className="text-[11px] font-semibold text-[#E2DFF0] truncate max-w-full">
                           customize
                         </span>
                       </button>
@@ -966,8 +952,8 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                                 style={{ background: bg.previewSwatch }}
                                 className={`relative w-full aspect-[3/4] rounded-xl overflow-hidden border-2 transition-colors [contain:layout_paint] ${
                                   selected
-                                    ? 'border-[#06B6D4] shadow-[0_0_0_2px_rgba(6,182,212,0.2)]'
-                                    : 'border-transparent hover:border-slate-300'
+                                    ? 'border-[#22D3EE] shadow-[0_0_0_2px_rgba(34,211,238,0.2)]'
+                                    : 'border-transparent hover:border-white/30'
                                 }`}
                               >
                                 <img
@@ -978,14 +964,14 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                                   className="w-full h-full object-cover"
                                 />
                                 {selected && (
-                                  <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#06B6D4] text-white flex items-center justify-center shadow">
+                                  <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#22D3EE] text-[#05131A] flex items-center justify-center shadow">
                                     <Check size={10} />
                                   </span>
                                 )}
                               </div>
                               <span
                                 className={`text-[11px] font-bold truncate max-w-full ${
-                                  selected ? 'text-[#0891B2]' : 'text-slate-700'
+                                  selected ? 'text-[#22D3EE]' : 'text-[#E2DFF0]'
                                 }`}
                               >
                                 {bg.label}
@@ -998,7 +984,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                   </div>
 
                   <div className="space-y-2">
-                    <span className="text-xs font-bold text-slate-600 block">
+                    <span className="text-xs font-bold text-[#9B95B0] block">
                       Style
                     </span>
                     <div className="grid grid-cols-4 gap-2">
@@ -1021,8 +1007,8 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                                 style={{ background: bg.previewSwatch }}
                                 className={`relative w-full aspect-[3/4] rounded-xl overflow-hidden border-2 transition-colors [contain:layout_paint] ${
                                   selected
-                                    ? 'border-[#06B6D4] shadow-[0_0_0_2px_rgba(6,182,212,0.2)]'
-                                    : 'border-transparent hover:border-slate-300'
+                                    ? 'border-[#22D3EE] shadow-[0_0_0_2px_rgba(34,211,238,0.2)]'
+                                    : 'border-transparent hover:border-white/30'
                                 }`}
                               >
                                 <img
@@ -1033,14 +1019,14 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                                   className="w-full h-full object-cover"
                                 />
                                 {selected && (
-                                  <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#06B6D4] text-white flex items-center justify-center shadow">
+                                  <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#22D3EE] text-[#05131A] flex items-center justify-center shadow">
                                     <Check size={10} />
                                   </span>
                                 )}
                               </div>
                               <span
                                 className={`text-[11px] font-bold truncate max-w-full ${
-                                  selected ? 'text-[#0891B2]' : 'text-slate-700'
+                                  selected ? 'text-[#22D3EE]' : 'text-[#E2DFF0]'
                                 }`}
                               >
                                 {bg.label}
@@ -1072,7 +1058,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                       >
                         <div
                           className={`relative w-full aspect-[3/4] rounded-xl overflow-hidden border-2 bg-[#150E2C] flex items-center justify-center [contain:layout_paint] ${
-                            selected ? 'border-[#06B6D4]' : 'border-slate-200'
+                            selected ? 'border-[#22D3EE]' : 'border-white/15'
                           }`}
                         >
                           <img
@@ -1111,7 +1097,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                         </div>
                         <span
                           className={`text-[11px] font-bold text-center ${
-                            selected ? 'text-[#0891B2]' : 'text-slate-700'
+                            selected ? 'text-[#22D3EE]' : 'text-[#E2DFF0]'
                           }`}
                         >
                           {dec.label}
@@ -1143,8 +1129,8 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                         <div
                           className={`relative w-full aspect-[3/4] rounded-xl overflow-hidden border-2 bg-[#110C22] flex items-center justify-center [contain:layout_paint] ${
                             selected
-                              ? 'border-[#06B6D4] shadow-[0_0_0_2px_rgba(6,182,212,0.2)]'
-                              : 'border-slate-200 hover:border-slate-300'
+                              ? 'border-[#22D3EE] shadow-[0_0_0_2px_rgba(34,211,238,0.2)]'
+                              : 'border-white/15 hover:border-white/30'
                           }`}
                         >
                           <img
@@ -1180,7 +1166,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                         </div>
                         <span
                           className={`text-[10.5px] font-bold truncate max-w-full ${
-                            selected ? 'text-[#0891B2]' : 'text-slate-700'
+                            selected ? 'text-[#22D3EE]' : 'text-[#E2DFF0]'
                           }`}
                         >
                           {wave.label}
@@ -1786,12 +1772,12 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
         {/* 5. SETTINGS SHEET (Flip, Mirror, Fill Light, Mixer, Share, Blocked Words, Events, Creator Center, Access) */}
         {activeSheet === 'settings' && (
           <div className="p-4 space-y-1 max-h-[65vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="text-[15px] font-bold text-slate-900">Settings</h3>
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <h3 className="text-[15px] font-bold text-white">Settings</h3>
               <button
                 type="button"
                 onClick={handleClose}
-                className="w-7 h-7 rounded-full text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -1800,22 +1786,22 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
             {normalizedTabType !== 'voice' && (
               <>
                 <div className="flex items-center justify-between py-2.5">
-                  <div className="flex items-center gap-3 text-sm font-medium text-slate-800">
-                    <SwitchCamera size={18} className="text-slate-500" />
+                  <div className="flex items-center gap-3 text-sm font-medium text-[#E2DFF0]">
+                    <SwitchCamera size={18} className="text-[#9B95B0]" />
                     <span>Flip</span>
                   </div>
                   <button
                     type="button"
                     onClick={onFlipCamera}
-                    className="w-11 h-6 rounded-full bg-slate-200 p-0.5 flex items-center justify-start cursor-pointer"
+                    className="w-11 h-6 rounded-full bg-white/20 p-0.5 flex items-center justify-start cursor-pointer"
                   >
                     <span className="w-5 h-5 rounded-full bg-white shadow" />
                   </button>
                 </div>
 
                 <div className="flex items-center justify-between py-2.5">
-                  <div className="flex items-center gap-3 text-sm font-medium text-slate-800">
-                    <FlipHorizontal size={18} className="text-slate-500" />
+                  <div className="flex items-center gap-3 text-sm font-medium text-[#E2DFF0]">
+                    <FlipHorizontal size={18} className="text-[#9B95B0]" />
                     <span>Mirror</span>
                   </div>
                   <button
@@ -1825,7 +1811,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                     className={`w-11 h-6 rounded-full p-0.5 flex items-center transition-colors cursor-pointer ${
                       mirrorCamera
                         ? 'bg-[#06B6D4] justify-end'
-                        : 'bg-slate-200 justify-start'
+                        : 'bg-white/20 justify-start'
                     }`}
                   >
                     <span className="w-5 h-5 rounded-full bg-white shadow" />
@@ -1845,11 +1831,11 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                   }
                   className="w-full flex items-center justify-between py-2.5 cursor-pointer"
                 >
-                  <div className="flex items-center gap-3 text-sm font-medium text-slate-800">
-                    <Sun size={18} className="text-slate-500" />
+                  <div className="flex items-center gap-3 text-sm font-medium text-[#E2DFF0]">
+                    <Sun size={18} className="text-[#9B95B0]" />
                     <span>Fill Light</span>
                   </div>
-                  <div className="flex items-center gap-1 text-xs font-semibold text-slate-500">
+                  <div className="flex items-center gap-1 text-xs font-semibold text-[#9B95B0]">
                     <span className="capitalize">{fillLight}</span>
                     <ChevronRight size={15} />
                   </div>
@@ -1862,11 +1848,11 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
               onClick={() => onOpenSheet('mixer')}
               className="w-full flex items-center justify-between py-2.5 cursor-pointer"
             >
-              <div className="flex items-center gap-3 text-sm font-medium text-slate-800">
-                <SlidersHorizontal size={18} className="text-slate-500" />
+              <div className="flex items-center gap-3 text-sm font-medium text-[#E2DFF0]">
+                <SlidersHorizontal size={18} className="text-[#9B95B0]" />
                 <span>Mixer</span>
               </div>
-              <ChevronRight size={15} className="text-slate-400" />
+              <ChevronRight size={15} className="text-[#9B95B0]" />
             </button>
 
             <button
@@ -1874,11 +1860,11 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
               onClick={onShareSetup}
               className="w-full flex items-center justify-between py-2.5 cursor-pointer"
             >
-              <div className="flex items-center gap-3 text-sm font-medium text-slate-800">
-                <Share2 size={18} className="text-slate-500" />
+              <div className="flex items-center gap-3 text-sm font-medium text-[#E2DFF0]">
+                <Share2 size={18} className="text-[#9B95B0]" />
                 <span>Share</span>
               </div>
-              <ChevronRight size={15} className="text-slate-400" />
+              <ChevronRight size={15} className="text-[#9B95B0]" />
             </button>
 
             <button
@@ -1886,11 +1872,11 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
               onClick={() => onOpenSheet('blocked_words')}
               className="w-full flex items-center justify-between py-2.5 cursor-pointer"
             >
-              <div className="flex items-center gap-3 text-sm font-medium text-slate-800">
-                <Ban size={18} className="text-slate-500" />
+              <div className="flex items-center gap-3 text-sm font-medium text-[#E2DFF0]">
+                <Ban size={18} className="text-[#9B95B0]" />
                 <span>Blocked Words</span>
               </div>
-              <div className="flex items-center gap-1 text-xs font-semibold text-slate-500">
+              <div className="flex items-center gap-1 text-xs font-semibold text-[#9B95B0]">
                 <span>{blockedWords.length}</span>
                 <ChevronRight size={15} />
               </div>
@@ -1901,11 +1887,11 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
               onClick={() => onOpenSheet('events')}
               className="w-full flex items-center justify-between py-2.5 cursor-pointer"
             >
-              <div className="flex items-center gap-3 text-sm font-medium text-slate-800">
-                <CalendarDays size={18} className="text-slate-500" />
+              <div className="flex items-center gap-3 text-sm font-medium text-[#E2DFF0]">
+                <CalendarDays size={18} className="text-[#9B95B0]" />
                 <span>Events</span>
               </div>
-              <ChevronRight size={15} className="text-slate-400" />
+              <ChevronRight size={15} className="text-[#9B95B0]" />
             </button>
 
             <button
@@ -1913,20 +1899,20 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
               onClick={() => onOpenSheet('creator_center')}
               className="w-full flex items-center justify-between py-2.5 cursor-pointer"
             >
-              <div className="flex items-center gap-3 text-sm font-medium text-slate-800">
-                <Trophy size={18} className="text-slate-500" />
+              <div className="flex items-center gap-3 text-sm font-medium text-[#E2DFF0]">
+                <Trophy size={18} className="text-[#9B95B0]" />
                 <span>Creator Center</span>
               </div>
-              <ChevronRight size={15} className="text-slate-400" />
+              <ChevronRight size={15} className="text-[#9B95B0]" />
             </button>
 
             {/* HIRAYA Room Privacy & Leadership Only Controls */}
-            <div className="pt-2 mt-2 border-t border-slate-100 space-y-2">
+            <div className="pt-2 mt-2 border-t border-white/10 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-500">
+                <span className="text-xs font-bold text-[#9B95B0]">
                   Seat Access
                 </span>
-                <div className="inline-flex rounded-full bg-slate-100 p-0.5">
+                <div className="inline-flex rounded-full bg-[#191627] border border-white/10 p-0.5">
                   {(['public', 'private'] as const).map((m) => (
                     <button
                       key={m}
@@ -1935,7 +1921,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
                         accessMode === m
                           ? 'bg-[#06B6D4] text-white'
-                          : 'text-slate-600'
+                          : 'text-[#B8B2CC]'
                       }`}
                     >
                       {m === 'public' ? <Globe size={11} /> : <Lock size={11} />}
@@ -1946,7 +1932,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
               </div>
 
               {isAdmin && (
-                <label className="flex items-center justify-between py-1 text-xs font-semibold text-slate-700 cursor-pointer">
+                <label className="flex items-center justify-between py-1 text-xs font-semibold text-[#E2DFF0] cursor-pointer">
                   <span>Leadership Only Room</span>
                   <input
                     type="checkbox"
@@ -1964,11 +1950,11 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
         {(activeSheet === 'mixer' || activeSheet === 'music') && (
           <div className="p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-bold">Audio Mixer</h3>
+              <h3 className="text-[15px] font-bold text-white">Audio Mixer</h3>
               <button
                 type="button"
                 onClick={handleClose}
-                className="w-7 h-7 rounded-full hover:bg-black/5 flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -1987,7 +1973,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                     className={`py-2 px-2 rounded-xl text-xs font-bold border cursor-pointer ${
                       active
                         ? 'bg-[#06B6D4] border-[#06B6D4] text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-700'
+                        : 'bg-[#191627] border-white/10 text-[#E2DFF0]'
                     }`}
                   >
                     {tr.label}
@@ -1995,7 +1981,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                 );
               })}
             </div>
-            <div className="flex items-center gap-3 rounded-xl bg-slate-100 px-3 py-2.5">
+            <div className="flex items-center gap-3 rounded-xl bg-[#191627] border border-white/10 px-3 py-2.5">
               <button
                 type="button"
                 onClick={onToggleMusic}
@@ -2004,7 +1990,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                 {musicOn ? <Pause size={12} /> : <Play size={12} />}
                 <span>{musicOn ? 'Pause' : 'Play'}</span>
               </button>
-              <Volume2 size={15} className="text-slate-600" />
+              <Volume2 size={15} className="text-[#9B95B0]" />
               <input
                 type="range"
                 min={5}
@@ -2013,17 +1999,17 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                 onChange={(e) => onChangeMusicVolume(Number(e.target.value))}
                 className="flex-1 accent-[#06B6D4]"
               />
-              <span className="text-xs font-bold tabular-nums text-slate-700 w-9 text-right">
+              <span className="text-xs font-bold tabular-nums text-[#E2DFF0] w-9 text-right">
                 {musicVolume}%
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-600 pt-1">
+            <div className="flex items-center justify-between gap-2 text-xs text-[#B8B2CC] pt-1">
               <div className="flex items-center gap-2 flex-1">
-                <Mic size={14} className="text-emerald-600" />
+                <Mic size={14} className="text-emerald-400" />
                 <span>Mic Input</span>
-                <div className="flex-1 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                <div className="flex-1 h-1.5 rounded-full bg-white/15 overflow-hidden">
                   <div
-                    className="h-full bg-emerald-500 transition-[width] duration-75"
+                    className="h-full bg-emerald-400 transition-[width] duration-75"
                     style={{ width: `${Math.max(8, previewMicLevel)}%` }}
                   />
                 </div>
@@ -2032,7 +2018,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                 <button
                   type="button"
                   onClick={onRetryPreview}
-                  className="text-xs font-bold text-[#0891B2] cursor-pointer"
+                  className="text-xs font-bold text-[#22D3EE] cursor-pointer"
                 >
                   Refresh Mic
                 </button>
@@ -2045,13 +2031,13 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
         {activeSheet === 'blocked_words' && (
           <div className="p-4 space-y-3 max-h-[60vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-bold text-slate-900">
+              <h3 className="text-[15px] font-bold text-white">
                 Blocked Words ({blockedWords.length})
               </h3>
               <button
                 type="button"
                 onClick={handleClose}
-                className="w-7 h-7 rounded-full hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -2064,7 +2050,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                 value={newBlockedWord}
                 onChange={(e) => setNewBlockedWord(e.target.value)}
                 placeholder="Add keyword to block in room chat..."
-                className="flex-1 px-3 py-2 rounded-xl bg-slate-100 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#06B6D4]"
+                className="flex-1 px-3 py-2 rounded-xl bg-[#191627] border border-white/15 text-xs text-white placeholder-[#6F6887] focus:outline-none focus:border-[#22D3EE]"
               />
               <button
                 type="button"
@@ -2080,7 +2066,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
               </button>
             </div>
             {blockedWords.length === 0 ? (
-              <p className="text-xs text-slate-400 text-center py-4">
+              <p className="text-xs text-[#9B95B0] text-center py-4">
                 No blocked words added yet.
               </p>
             ) : (
@@ -2088,7 +2074,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                 {blockedWords.map((w) => (
                   <span
                     key={w}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-xs font-semibold text-slate-700"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#191627] border border-white/10 text-xs font-semibold text-[#E2DFF0]"
                   >
                     <span>{w}</span>
                     <button
@@ -2096,7 +2082,7 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                       onClick={() =>
                         onChangeBlockedWords(blockedWords.filter((x) => x !== w))
                       }
-                      className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                      className="text-[#9B95B0] hover:text-rose-400 cursor-pointer"
                     >
                       <X size={11} />
                     </button>
@@ -2111,13 +2097,13 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
         {activeSheet === 'events' && (
           <div className="p-4 space-y-2.5 max-h-[60vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-bold text-slate-900">
+              <h3 className="text-[15px] font-bold text-white">
                 Live Events
               </h3>
               <button
                 type="button"
                 onClick={handleClose}
-                className="w-7 h-7 rounded-full hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -2130,14 +2116,14 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
               }}
               className={`w-full flex items-center justify-between p-3 rounded-xl border text-left cursor-pointer ${
                 !roomEventTitle
-                  ? 'border-[#06B6D4] bg-[#ECFEFF]'
-                  : 'border-slate-200'
+                  ? 'border-[#22D3EE] bg-[#22D3EE]/15'
+                  : 'border-white/10 bg-[#191627]'
               }`}
             >
-              <span className="text-xs font-bold text-slate-800">
+              <span className="text-xs font-bold text-white">
                 Default Showcase (No specific event)
               </span>
-              {!roomEventTitle && <Check size={14} className="text-[#06B6D4]" />}
+              {!roomEventTitle && <Check size={14} className="text-[#22D3EE]" />}
             </button>
             {events
               .filter((ev) => ev.active)
@@ -2153,20 +2139,20 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                     }}
                     className={`w-full flex items-center justify-between p-3 rounded-xl border text-left cursor-pointer ${
                       selected
-                        ? 'border-[#06B6D4] bg-[#ECFEFF]'
-                        : 'border-slate-200'
+                        ? 'border-[#22D3EE] bg-[#22D3EE]/15'
+                        : 'border-white/10 bg-[#191627]'
                     }`}
                   >
                     <div className="min-w-0 pr-2">
-                      <p className="text-xs font-bold text-slate-900 truncate">
+                      <p className="text-xs font-bold text-white truncate">
                         {ev.title}
                       </p>
-                      <p className="text-[11px] text-slate-500 truncate">
+                      <p className="text-[11px] text-[#9B95B0] truncate">
                         {ev.rewardHighlight || ev.subtitle}
                       </p>
                     </div>
                     {selected && (
-                      <Check size={14} className="text-[#06B6D4] shrink-0" />
+                      <Check size={14} className="text-[#22D3EE] shrink-0" />
                     )}
                   </button>
                 );
@@ -2178,39 +2164,39 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
         {activeSheet === 'creator_center' && (
           <div className="p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-bold text-slate-900">
+              <h3 className="text-[15px] font-bold text-white">
                 Creator Center
               </h3>
               <button
                 type="button"
                 onClick={handleClose}
-                className="w-7 h-7 rounded-full hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
               >
                 <X size={18} />
               </button>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center">
-                <p className="text-[10px] font-semibold text-slate-500">Diamonds</p>
-                <p className="text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
+              <div className="rounded-xl bg-[#191627] border border-white/10 p-2.5 text-center">
+                <p className="text-[10px] font-semibold text-[#9B95B0]">Diamonds</p>
+                <p className="text-sm font-extrabold text-white tabular-nums mt-0.5">
                   {(wallet?.diamondBalance ?? 0).toLocaleString()}
                 </p>
               </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center">
-                <p className="text-[10px] font-semibold text-slate-500">Earnings</p>
-                <p className="text-sm font-extrabold text-emerald-600 tabular-nums mt-0.5">
+              <div className="rounded-xl bg-[#191627] border border-white/10 p-2.5 text-center">
+                <p className="text-[10px] font-semibold text-[#9B95B0]">Earnings</p>
+                <p className="text-sm font-extrabold text-emerald-400 tabular-nums mt-0.5">
                   {(wallet?.earningsDiamonds ?? 0).toLocaleString()}
                 </p>
               </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-center">
-                <p className="text-[10px] font-semibold text-slate-500">Level</p>
-                <p className="text-sm font-extrabold text-violet-600 tabular-nums mt-0.5">
+              <div className="rounded-xl bg-[#191627] border border-white/10 p-2.5 text-center">
+                <p className="text-[10px] font-semibold text-[#9B95B0]">Level</p>
+                <p className="text-sm font-extrabold text-[#C084FC] tabular-nums mt-0.5">
                   Lv.{myAccount.userLevel ?? 1}
                 </p>
               </div>
             </div>
-            <div className="rounded-xl bg-cyan-50 border border-cyan-100 p-3 flex items-start gap-2.5 text-xs text-slate-700">
-              <BookOpen size={15} className="text-cyan-600 shrink-0 mt-0.5" />
+            <div className="rounded-xl bg-cyan-500/15 border border-cyan-400/25 p-3 flex items-start gap-2.5 text-xs text-[#E2DFF0]">
+              <BookOpen size={15} className="text-cyan-300 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
                 Keep titles descriptive, turn on Fill Light in low light, and invite regular viewers into guest seats to boost room activity &amp; gift missions.
               </p>
@@ -2222,13 +2208,13 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
         {activeSheet === 'games' && (
           <div className="p-4 space-y-3 max-h-[62vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-bold text-slate-900">
+              <h3 className="text-[15px] font-bold text-white">
                 Choose Game
               </h3>
               <button
                 type="button"
                 onClick={handleClose}
-                className="w-7 h-7 rounded-full hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -2246,8 +2232,8 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                     }}
                     className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left cursor-pointer ${
                       selected
-                        ? 'border-[#06B6D4] bg-[#ECFEFF]'
-                        : 'border-slate-200 hover:border-slate-300'
+                        ? 'border-[#22D3EE] bg-[#22D3EE]/15'
+                        : 'border-white/10 bg-[#191627] hover:border-white/25'
                     }`}
                   >
                     <span
@@ -2257,10 +2243,10 @@ export const LiveSetupSheets = memo(function LiveSetupSheets({
                       <Gamepad2 size={17} />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900 truncate">
+                      <p className="text-xs font-bold text-white truncate">
                         {g.name}
                       </p>
-                      <p className="text-[10px] text-slate-500">{g.genre}</p>
+                      <p className="text-[10px] text-[#9B95B0]">{g.genre}</p>
                     </div>
                   </button>
                 );

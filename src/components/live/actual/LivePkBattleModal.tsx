@@ -57,23 +57,23 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[500px] max-h-[78vh] rounded-t-3xl sm:rounded-3xl bg-white text-[#1E103C] border-t sm:border border-[#EDE9FE] shadow-[0_-12px_36px_rgba(30,16,60,0.2)] flex flex-col overflow-hidden"
+        className="w-full max-w-[500px] max-h-[78vh] rounded-t-3xl sm:rounded-3xl bg-[#221E32] text-[#F8FAFC] border-t sm:border border-white/10 shadow-[0_-12px_36px_rgba(0,0,0,0.45)] flex flex-col overflow-hidden"
       >
-        {/* Top Tabs Header matching video 02:06–02:32 */}
-        <div className="px-4 pt-3 pb-0 border-b border-[#EDE9FE] flex items-center justify-between gap-2 shrink-0">
+        {/* Top Tabs Header */}
+        <div className="px-4 pt-3 pb-0 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-5">
             <button
               type="button"
               onClick={() => setMainTab('match')}
               className={`relative pb-2.5 text-[13px] font-extrabold cursor-pointer transition-colors ${
                 mainTab === 'match'
-                  ? 'text-[#1E103C]'
-                  : 'text-slate-400 hover:text-[#6D28D9]'
+                  ? 'text-white'
+                  : 'text-[#9B95B0] hover:text-[#E2DFF0]'
               }`}
             >
               Match
               {mainTab === 'match' && (
-                <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[3px] rounded-full bg-[#7C3AED]" />
+                <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[3px] rounded-full bg-[#C084FC]" />
               )}
             </button>
             <button
@@ -81,13 +81,13 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
               onClick={() => setMainTab('multi_pk')}
               className={`relative pb-2.5 text-[13px] font-extrabold cursor-pointer transition-colors ${
                 mainTab === 'multi_pk'
-                  ? 'text-[#1E103C]'
-                  : 'text-slate-400 hover:text-[#6D28D9]'
+                  ? 'text-white'
+                  : 'text-[#9B95B0] hover:text-[#E2DFF0]'
               }`}
             >
               Multi-live PK
               {mainTab === 'multi_pk' && (
-                <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[3px] rounded-full bg-[#7C3AED]" />
+                <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[3px] rounded-full bg-[#C084FC]" />
               )}
             </button>
           </div>
@@ -96,7 +96,7 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
             type="button"
             onClick={onClose}
             aria-label="Close PK dialog"
-            className="w-8 h-8 mb-1.5 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-600 flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 mb-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
           >
             <X size={15} />
           </button>
@@ -135,8 +135,8 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
                   onClick={() => setPkMode(id)}
                   className={`p-2.5 rounded-2xl border text-left cursor-pointer transition-colors ${
                     active
-                      ? 'bg-[#F3EEFF] border-[#7C3AED] shadow-sm'
-                      : 'bg-[#FAF8FE] border-[#EDE9FE] hover:border-[#DDD6FE]'
+                      ? 'bg-[#7C3AED]/25 border-[#C084FC] shadow-sm'
+                      : 'bg-[#191627] border-white/10 hover:border-white/25'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
@@ -144,19 +144,19 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
                       className={`w-7 h-7 rounded-full flex items-center justify-center ${
                         active
                           ? 'bg-[#7C3AED] text-white'
-                          : 'bg-white border border-[#EDE9FE] text-[#6D28D9]'
+                          : 'bg-[#221E32] border border-white/15 text-[#C084FC]'
                       }`}
                     >
                       <Icon size={13} />
                     </span>
                     {active && (
-                      <span className="w-2 h-2 rounded-full bg-[#7C3AED]" />
+                      <span className="w-2 h-2 rounded-full bg-[#C084FC]" />
                     )}
                   </div>
-                  <p className="text-[11px] font-extrabold text-[#1E103C] truncate">
+                  <p className="text-[11px] font-extrabold text-white truncate">
                     {label}
                   </p>
-                  <p className="text-[9.5px] font-semibold text-slate-500 truncate">
+                  <p className="text-[9.5px] font-semibold text-[#9B95B0] truncate">
                     {sub}
                   </p>
                 </button>
@@ -165,19 +165,19 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
           </div>
 
           {/* Screen Layout Toggle + Random PK Bar */}
-          <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3 space-y-2.5">
+          <div className="rounded-2xl bg-[#191627] border border-white/10 p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-extrabold text-[#1E103C]">
+              <span className="text-[11px] font-extrabold text-white">
                 Battle Layout
               </span>
-              <div className="inline-flex items-center p-0.5 rounded-full bg-white border border-[#EDE9FE]">
+              <div className="inline-flex items-center p-0.5 rounded-full bg-[#161423] border border-white/10">
                 <button
                   type="button"
                   onClick={() => setScreenLayout('shared')}
                   className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
                     screenLayout === 'shared'
                       ? 'bg-[#7C3AED] text-white'
-                      : 'text-slate-500 hover:text-[#6D28D9]'
+                      : 'text-[#9B95B0] hover:text-white'
                   }`}
                 >
                   Shared Screen
@@ -188,7 +188,7 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
                   className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
                     screenLayout === 'split'
                       ? 'bg-[#7C3AED] text-white'
-                      : 'text-slate-500 hover:text-[#6D28D9]'
+                      : 'text-[#9B95B0] hover:text-white'
                   }`}
                 >
                   Split Screen
@@ -198,14 +198,14 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
 
             <div className="flex items-center justify-between gap-2.5 pt-0.5">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-full bg-[#7C3AED]/25 border border-[#C084FC]/30 text-[#C084FC] flex items-center justify-center shrink-0">
                   <Shuffle size={16} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#1E103C]">
+                  <p className="text-xs font-extrabold text-white">
                     Random PK Match (3 Min)
                   </p>
-                  <p className="text-[10px] text-slate-500 truncate">
+                  <p className="text-[10px] text-[#9B95B0] truncate">
                     {mainTab === 'multi_pk'
                       ? 'Multi-live stage battle with live rooms'
                       : 'Instant 3-minute diamond showdown'}
@@ -227,21 +227,21 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
           {/* Friends / Active Live Rooms */}
           <div className="space-y-2">
             <div className="flex items-center justify-between px-0.5">
-              <p className="text-[11px] font-extrabold text-[#1E103C]">
+              <p className="text-[11px] font-extrabold text-white">
                 Active Live Rooms ({challengeableRooms.length})
               </p>
-              <span className="text-[10px] font-semibold text-slate-400">
+              <span className="text-[10px] font-semibold text-[#9B95B0]">
                 Tap Challenge to invite
               </span>
             </div>
 
             {challengeableRooms.length === 0 ? (
-              <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] py-7 px-4 text-center space-y-1.5">
-                <Swords size={22} className="mx-auto text-[#7C3AED]/60" />
-                <p className="text-xs font-bold text-[#1E103C]">
+              <div className="rounded-2xl bg-[#191627] border border-white/10 py-7 px-4 text-center space-y-1.5">
+                <Swords size={22} className="mx-auto text-[#C084FC]/70" />
+                <p className="text-xs font-bold text-white">
                   No other live rooms active right now
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-[#9B95B0]">
                   When another host goes live, you can challenge them to a 3-minute PK battle here.
                 </p>
               </div>
@@ -250,19 +250,20 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
                 {challengeableRooms.slice(0, 12).map((r) => (
                   <div
                     key={r.id}
-                    className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-2xl bg-white border border-[#EDE9FE] hover:border-[#C084FC] transition-colors"
+                    className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-2xl bg-[#191627] border border-white/10 hover:border-[#C084FC]/50 transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <img
                         src={r.hostAvatar || '/hiraya-emblem.svg'}
                         alt={r.hostName}
-                        className="w-10 h-10 rounded-full object-cover border border-[#DDD6FE] shrink-0"
+                        referrerPolicy="no-referrer"
+                        className="w-10 h-10 rounded-full object-cover border border-white/15 shrink-0"
                       />
                       <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-[#1E103C] truncate">
+                        <p className="text-xs font-extrabold text-white truncate">
                           {r.hostName}
                         </p>
-                        <p className="text-[10.5px] text-slate-500 truncate">
+                        <p className="text-[10.5px] text-[#9B95B0] truncate">
                           {r.title || 'Live Room'} · {r.category || 'Just Chatting'}
                         </p>
                       </div>
@@ -272,7 +273,7 @@ export const LivePkBattleModal = memo(function LivePkBattleModal({
                       type="button"
                       disabled={pkBusy}
                       onClick={() => onChallengePk(r)}
-                      className="h-8 px-3.5 rounded-full bg-[#F3EEFF] hover:bg-[#7C3AED] text-[#6D28D9] hover:text-white border border-[#DDD6FE] text-[10.5px] font-extrabold cursor-pointer disabled:opacity-50 transition-colors shrink-0"
+                      className="h-8 px-3.5 rounded-full bg-[#7C3AED]/25 hover:bg-[#7C3AED] text-[#E9D5FF] hover:text-white border border-[#C084FC]/30 text-[10.5px] font-extrabold cursor-pointer disabled:opacity-50 transition-colors shrink-0"
                     >
                       Challenge
                     </button>

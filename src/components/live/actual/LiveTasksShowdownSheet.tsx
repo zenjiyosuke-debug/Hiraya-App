@@ -320,10 +320,10 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="hiraya-sheet-in w-full max-w-[540px] rounded-t-3xl bg-white text-[#1E103C] border-t border-[#EDE9FE] shadow-[0_-12px_40px_rgba(30,16,60,0.22)] flex flex-col max-h-[80vh] overflow-hidden"
+        className="hiraya-sheet-in w-full max-w-[540px] rounded-t-3xl bg-[#221E32] text-[#F8FAFC] border-t border-white/10 shadow-[0_-12px_40px_rgba(0,0,0,0.45)] flex flex-col max-h-[80vh] overflow-hidden"
       >
-        {/* Top White Header Tabs */}
-        <div className="px-4 pt-3.5 pb-0 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0 bg-white">
+        {/* Top Header Tabs */}
+        <div className="px-4 pt-3.5 pb-0 border-b border-white/10 flex items-center justify-between gap-2 shrink-0 bg-[#221E32]">
           <div className="flex items-center gap-4 overflow-x-auto no-scrollbar">
             {(
               [
@@ -340,13 +340,13 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                   onClick={() => setActiveTab(tab.id)}
                   className={`relative pb-3 text-[12.5px] whitespace-nowrap cursor-pointer transition-colors ${
                     active
-                      ? 'font-extrabold text-[#1E103C]'
-                      : 'font-semibold text-slate-400 hover:text-[#6D28D9]'
+                      ? 'font-extrabold text-white'
+                      : 'font-semibold text-[#9B95B0] hover:text-[#C084FC]'
                   }`}
                 >
                   {tab.label}
                   {active && (
-                    <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[3px] rounded-full bg-[#7C3AED]" />
+                    <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[3px] rounded-full bg-[#C084FC]" />
                   )}
                 </button>
               );
@@ -357,7 +357,7 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
             type="button"
             onClick={onClose}
             aria-label="Close tasks sheet"
-            className="w-8 h-8 mb-1 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            className="w-8 h-8 mb-1 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
           >
             <X size={15} />
           </button>
@@ -365,16 +365,16 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
 
         {/* BODY: DAILY TASK */}
         {activeTab === 'daily_task' && (
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 bg-white pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {/* Purple-Lavender Header Card + 5-Star Track */}
-            <div className="rounded-2xl bg-gradient-to-br from-[#F3EEFF] via-[#FAF5FF] to-[#EDE9FE] border border-[#DDD6FE] p-3.5 space-y-3">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 bg-[#161423] pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {/* Purple Header Card + 5-Star Track */}
+            <div className="rounded-2xl bg-gradient-to-br from-[#2B1B4D] via-[#221E32] to-[#191627] border border-[#7C3AED]/40 p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-extrabold text-[#4C1D95] flex items-center gap-1.5">
-                    <Sparkles size={13} className="text-[#7C3AED]" />
+                  <p className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <Sparkles size={13} className="text-[#C084FC]" />
                     <span>Complete missions to get room rewards!</span>
                   </p>
-                  <p className="text-[10.5px] font-semibold text-[#6D28D9] mt-0.5 tabular-nums">
+                  <p className="text-[10.5px] font-semibold text-[#D8B4FE] mt-0.5 tabular-nums">
                     Progress: {roomStats.cappedPoints} / 50 Stars
                   </p>
                 </div>
@@ -386,7 +386,7 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
 
               {/* 5-Star Milestone Track */}
               <div className="relative pt-1 pb-0.5">
-                <div className="h-2 rounded-full bg-white border border-[#DDD6FE] overflow-hidden">
+                <div className="h-2 rounded-full bg-[#161423] border border-white/15 overflow-hidden">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#EC4899] transition-[width] duration-300"
                     style={{ width: `${(roomStats.cappedPoints / 50) * 100}%` }}
@@ -400,13 +400,13 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                         <span
                           className={`w-5.5 h-5.5 rounded-full flex items-center justify-center border ${
                             reached
-                              ? 'bg-[#7C3AED] border-[#6D28D9] text-[#FDE047]'
-                              : 'bg-white border-[#DDD6FE] text-[#A78BFA]'
+                              ? 'bg-[#7C3AED] border-[#C084FC] text-[#FDE047]'
+                              : 'bg-[#191627] border-white/15 text-[#9B95B0]'
                           }`}
                         >
                           <Star size={10} className={reached ? 'fill-[#FDE047]' : ''} />
                         </span>
-                        <span className="text-[9.5px] font-bold text-[#4C1D95] tabular-nums">
+                        <span className="text-[9.5px] font-bold text-[#E2DFF0] tabular-nums">
                           {m}
                         </span>
                       </div>
@@ -416,24 +416,24 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
               </div>
             </div>
 
-            {/* White Mission Cards */}
+            {/* Mission Cards */}
             <div className="space-y-2">
-              <div className="rounded-2xl border border-[#EDE9FE] bg-white px-3 py-2.5 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(109,40,217,0.05)]">
+              <div className="rounded-2xl border border-white/10 bg-[#221E32] px-3 py-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-[#F3EEFF] border border-[#DDD6FE] text-[#7C3AED] flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-[#7C3AED]/20 border border-[#C084FC]/30 text-[#C084FC] flex items-center justify-center shrink-0">
                     <BeanIcon size={17} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#1E103C]">
+                    <p className="text-xs font-bold text-white">
                       Receiving Beans (+15★)
                     </p>
-                    <p className="text-[10.5px] text-slate-500 tabular-nums">
+                    <p className="text-[10.5px] text-[#9B95B0] tabular-nums">
                       {Math.min(100, roomStats.totalBeans).toLocaleString()} / 100 Beans earned
                     </p>
                   </div>
                 </div>
                 {roomStats.totalBeans >= 100 ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10.5px] font-bold shrink-0">
                     <CheckCircle2 size={12} /> Done
                   </span>
                 ) : (
@@ -450,22 +450,22 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                 )}
               </div>
 
-              <div className="rounded-2xl border border-[#EDE9FE] bg-white px-3 py-2.5 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(109,40,217,0.05)]">
+              <div className="rounded-2xl border border-white/10 bg-[#221E32] px-3 py-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-[#F3EEFF] border border-[#DDD6FE] text-[#7C3AED] flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-[#7C3AED]/20 border border-[#C084FC]/30 text-[#C084FC] flex items-center justify-center shrink-0">
                     <Gift size={16} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#1E103C]">
+                    <p className="text-xs font-bold text-white">
                       Number of gift-givers (+15★)
                     </p>
-                    <p className="text-[10.5px] text-slate-500 tabular-nums">
+                    <p className="text-[10.5px] text-[#9B95B0] tabular-nums">
                       {Math.min(3, roomStats.giverCount)} / 3 Supporter{roomStats.giverCount === 1 ? '' : 's'}
                     </p>
                   </div>
                 </div>
                 {roomStats.giverCount >= 3 ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10.5px] font-bold shrink-0">
                     <CheckCircle2 size={12} /> Done
                   </span>
                 ) : (
@@ -482,26 +482,26 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                 )}
               </div>
 
-              <div className="rounded-2xl border border-[#EDE9FE] bg-white px-3 py-2.5 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(109,40,217,0.05)]">
+              <div className="rounded-2xl border border-white/10 bg-[#221E32] px-3 py-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-[#F3EEFF] border border-[#DDD6FE] text-[#7C3AED] flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-[#7C3AED]/20 border border-[#C084FC]/30 text-[#C084FC] flex items-center justify-center shrink-0">
                     <Users size={16} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#1E103C]">
+                    <p className="text-xs font-bold text-white">
                       Number of guests (+10★)
                     </p>
-                    <p className="text-[10.5px] text-slate-500 tabular-nums">
+                    <p className="text-[10.5px] text-[#9B95B0] tabular-nums">
                       {Math.min(2, roomStats.guestCount)} / 2 Seated Guest(s)
                     </p>
                   </div>
                 </div>
                 {roomStats.guestCount >= 2 ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10.5px] font-bold shrink-0">
                     <CheckCircle2 size={12} /> Done
                   </span>
                 ) : isSeatedGuest || isHost ? (
-                  <span className="px-3 py-1 rounded-full bg-[#F5F2FA] text-[#6D28D9] text-[10.5px] font-bold shrink-0">
+                  <span className="px-3 py-1 rounded-full bg-[#7C3AED]/20 border border-[#C084FC]/30 text-[#D8B4FE] text-[10.5px] font-bold shrink-0">
                     On Stage
                   </span>
                 ) : (
@@ -518,26 +518,26 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                 )}
               </div>
 
-              <div className="rounded-2xl border border-[#EDE9FE] bg-white px-3 py-2.5 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(109,40,217,0.05)]">
+              <div className="rounded-2xl border border-white/10 bg-[#221E32] px-3 py-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-rose-50 border border-rose-200 text-rose-500 flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-rose-500/15 border border-rose-400/30 text-rose-400 flex items-center justify-center shrink-0">
                     <Heart size={16} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#1E103C]">
+                    <p className="text-xs font-bold text-white">
                       Room Likes (+10★)
                     </p>
-                    <p className="text-[10.5px] text-slate-500 tabular-nums">
+                    <p className="text-[10.5px] text-[#9B95B0] tabular-nums">
                       {Math.min(30, roomStats.heartCount)} / 30 Hearts sent
                     </p>
                   </div>
                 </div>
                 {roomStats.heartCount >= 30 ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-bold shrink-0">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10.5px] font-bold shrink-0">
                     <CheckCircle2 size={12} /> Done
                   </span>
                 ) : isHost ? (
-                  <span className="px-3 py-1 rounded-full bg-[#F5F2FA] text-[#6D28D9] text-[10.5px] font-bold shrink-0">
+                  <span className="px-3 py-1 rounded-full bg-[#7C3AED]/20 border border-[#C084FC]/30 text-[#D8B4FE] text-[10.5px] font-bold shrink-0">
                     Viewers Only
                   </span>
                 ) : (
@@ -555,10 +555,10 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
             {/* Task Completion Reward */}
             <div className="pt-1 space-y-2.5">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-extrabold text-[#1E103C]">
+                <span className="font-extrabold text-white">
                   Task completion reward
                 </span>
-                <span className="inline-flex items-center gap-1 text-[#6D28D9] font-bold tabular-nums">
+                <span className="inline-flex items-center gap-1 text-[#C084FC] font-bold tabular-nums">
                   <Clock size={11} />
                   Manila reset: {getManilaDailyResetCountdown(nowMs)}
                 </span>
@@ -575,7 +575,7 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                       className={`py-1.5 rounded-xl text-[10.5px] font-bold cursor-pointer transition-colors border ${
                         selected
                           ? 'bg-[#7C3AED] border-[#7C3AED] text-white shadow-xs'
-                          : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600 hover:bg-[#F3EEFF]'
+                          : 'bg-[#221E32] border-white/10 text-[#B8B2CC] hover:bg-[#2C2740]'
                       }`}
                     >
                       {day}
@@ -588,8 +588,8 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                 <div
                   className={`rounded-xl px-3 py-2 text-[11px] font-semibold border ${
                     rewardError
-                      ? 'bg-rose-50 border-rose-200 text-rose-700'
-                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      ? 'bg-rose-500/15 border-rose-400/30 text-rose-200'
+                      : 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
                   }`}
                 >
                   {rewardError || rewardFeedback}
@@ -597,25 +597,25 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
               )}
 
               <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-2xl border border-[#DDD6FE] bg-[#FAF8FE] p-2.5 flex flex-col justify-between gap-2">
+                <div className="rounded-2xl border border-white/10 bg-[#221E32] p-2.5 flex flex-col justify-between gap-2">
                   <div className="space-y-1">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#6D28D9]">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#C084FC]">
                       Room Rewards ({WEEKDAYS[selectedDayIdx]})
                     </p>
-                    <p className="text-xs font-bold text-[#1E103C] flex items-center gap-1">
-                      <Gem size={12} className="text-[#7C3AED] shrink-0" />
+                    <p className="text-xs font-bold text-white flex items-center gap-1">
+                      <Gem size={12} className="text-[#C084FC] shrink-0" />
                       <span>+25 Diamonds (Host)</span>
                     </p>
-                    <p className="text-[10px] text-slate-500">
+                    <p className="text-[10px] text-[#9B95B0]">
                       Unlocked at 50★ + Purple Spotlight
                     </p>
                   </div>
                   {roomRewardClaimed ? (
-                    <span className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                    <span className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold">
                       <CheckCircle2 size={11} /> Claimed ✓
                     </span>
                   ) : !isHost ? (
-                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-white border border-[#EDE9FE] text-slate-500 text-[10px] font-bold">
+                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-[#191627] border border-white/10 text-[#9B95B0] text-[10px] font-bold">
                       Host Only
                     </span>
                   ) : roomRewardUnlocked ? (
@@ -631,35 +631,35 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                       <span>Claim +25 💎</span>
                     </button>
                   ) : (
-                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-white border border-[#EDE9FE] text-[#6D28D9] text-[10px] font-bold">
+                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-[#191627] border border-white/10 text-[#D8B4FE] text-[10px] font-bold">
                       Requires 50★ ({roomStats.cappedPoints}/50)
                     </span>
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-[#DDD6FE] bg-[#F5F2FA] p-2.5 flex flex-col justify-between gap-2">
+                <div className="rounded-2xl border border-white/10 bg-[#221E32] p-2.5 flex flex-col justify-between gap-2">
                   <div className="space-y-1">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#7C3AED]">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#C084FC]">
                       Participant Rewards
                     </p>
-                    <p className="text-xs font-bold text-[#1E103C] flex items-center gap-1">
-                      <Gem size={12} className="text-[#7C3AED] shrink-0" />
+                    <p className="text-xs font-bold text-white flex items-center gap-1">
+                      <Gem size={12} className="text-[#C084FC] shrink-0" />
                       <span>+15 Diamonds (Once)</span>
                     </p>
-                    <p className="text-[10px] text-slate-500">
+                    <p className="text-[10px] text-[#9B95B0]">
                       Unlocked at 30★ for gifters &amp; seated guests
                     </p>
                   </div>
                   {participantRewardClaimed ? (
-                    <span className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                    <span className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold">
                       <CheckCircle2 size={11} /> Claimed ✓
                     </span>
                   ) : isHost ? (
-                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-white border border-[#EDE9FE] text-slate-500 text-[10px] font-bold">
+                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-[#191627] border border-white/10 text-[#9B95B0] text-[10px] font-bold">
                       Contributors Only
                     </span>
                   ) : !participantRewardUnlocked ? (
-                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-white border border-[#EDE9FE] text-[#6D28D9] text-[10px] font-bold">
+                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-[#191627] border border-white/10 text-[#D8B4FE] text-[10px] font-bold">
                       Requires 30★ ({roomStats.cappedPoints}/30)
                     </span>
                   ) : isEligibleParticipant ? (
@@ -675,7 +675,7 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                       <span>Claim +15 💎</span>
                     </button>
                   ) : (
-                    <span className="inline-flex items-center justify-center px-2 py-1 rounded-full bg-white border border-[#EDE9FE] text-slate-500 text-[9.5px] font-bold text-center">
+                    <span className="inline-flex items-center justify-center px-2 py-1 rounded-full bg-[#191627] border border-white/10 text-[#9B95B0] text-[9.5px] font-bold text-center">
                       Join seat or send gift to qualify
                     </span>
                   )}
@@ -685,15 +685,16 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
           </div>
         )}
 
-        {/* BODY: SHOWDOWN (Cosmic Hiraya Purple Hero Card inside White Sheet) */}
+        {/* BODY: SHOWDOWN (Cosmic Hiraya Purple Hero Card) */}
         {activeTab === 'showdown' && (
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 bg-white pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5 bg-[#161423] pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div className="rounded-2xl bg-gradient-to-br from-[#2E1065] via-[#4C1D95] to-[#6D28D9] p-4 space-y-3 text-white shadow-[0_8px_24px_rgba(109,40,217,0.28)]">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <img
                     src={room.hostAvatar || '/hiraya-emblem.svg'}
                     alt={room.hostName}
+                    referrerPolicy="no-referrer"
                     className="w-12 h-12 rounded-full object-cover border-2 border-[#F4D06F]"
                   />
                   <div className="min-w-0">
@@ -728,8 +729,8 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
             </div>
 
             <div className="space-y-2">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6D28D9] flex items-center gap-1.5">
-                <Trophy size={12} className="text-[#7C3AED]" />
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#C084FC] flex items-center gap-1.5">
+                <Trophy size={12} className="text-[#C084FC]" />
                 <span>Showdown Tier Unlocks</span>
               </p>
               <div className="grid grid-cols-3 gap-2">
@@ -759,20 +760,20 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                       key={rw.lv}
                       className={`rounded-2xl p-2.5 border text-center space-y-1 ${
                         unlocked
-                          ? 'bg-[#F5F2FA] border-[#7C3AED]'
-                          : 'bg-[#FAF8FE] border-[#EDE9FE] opacity-80'
+                          ? 'bg-[#2B1B4D] border-[#C084FC]/60'
+                          : 'bg-[#221E32] border-white/10 opacity-85'
                       }`}
                     >
                       <span className="text-xl block">{rw.icon}</span>
-                      <p className="text-[11px] font-bold text-[#1E103C]">
+                      <p className="text-[11px] font-bold text-white">
                         {rw.title}
                       </p>
-                      <p className="text-[9.5px] text-slate-500">{rw.desc}</p>
+                      <p className="text-[9.5px] text-[#9B95B0]">{rw.desc}</p>
                       <span
                         className={`inline-block px-2 py-0.5 rounded-full text-[9px] font-extrabold ${
                           unlocked
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-white border border-slate-200 text-slate-500'
+                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
+                            : 'bg-[#191627] border border-white/10 text-[#9B95B0]'
                         }`}
                       >
                         {unlocked ? 'Unlocked' : `LV.${rw.lv}`}
@@ -783,10 +784,10 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
               </div>
             </div>
 
-            <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] px-3 py-2.5 flex items-center justify-between gap-2">
+            <div className="rounded-2xl bg-[#221E32] border border-white/10 px-3 py-2.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <Flame size={15} className="text-[#7C3AED] shrink-0" />
-                <span className="text-[11px] font-semibold text-[#1E103C] truncate">
+                <Flame size={15} className="text-[#C084FC] shrink-0" />
+                <span className="text-[11px] font-semibold text-[#E2DFF0] truncate">
                   Send gifts in this room to boost Showdown!
                 </span>
               </div>
@@ -806,7 +807,7 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
 
         {/* BODY: REAL-TIME HEAT LIST */}
         {activeTab === 'heat_list' && (
-          <div className="flex-1 min-h-0 flex flex-col bg-white">
+          <div className="flex-1 min-h-0 flex flex-col bg-[#161423]">
             <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-3">
               {heatTopThree.length > 0 && (
                 <div className="grid grid-cols-3 gap-2 items-end pt-3 pb-1">
@@ -816,7 +817,7 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                       return (
                         <div
                           key={podiumIdx}
-                          className="h-28 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE]"
+                          className="h-28 rounded-2xl bg-[#221E32] border border-white/10"
                         />
                       );
                     }
@@ -829,8 +830,8 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                         onClick={() => onTapUserProfile?.(item.hostUid)}
                         className={`rounded-2xl border px-2 flex flex-col items-center text-center cursor-pointer transition-transform active:scale-95 ${
                           isFirst
-                            ? 'bg-gradient-to-b from-[#FAF5FF] via-[#F3EEFF] to-white border-[#7C3AED] pb-3 pt-4 shadow-[0_6px_18px_rgba(124,58,237,0.14)]'
-                            : 'bg-[#FAF8FE] border-[#EDE9FE] py-2.5'
+                            ? 'bg-gradient-to-b from-[#3B1E70] via-[#2B1B4D] to-[#221E32] border-[#C084FC] pb-3 pt-4 shadow-[0_6px_18px_rgba(124,58,237,0.28)]'
+                            : 'bg-[#221E32] border-white/10 py-2.5'
                         }`}
                       >
                         <div className="relative mb-1.5">
@@ -843,27 +844,28 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                           <img
                             src={item.avatar}
                             alt={item.hostName}
+                            referrerPolicy="no-referrer"
                             className={`${
                               isFirst ? 'w-13 h-13' : 'w-10.5 h-10.5'
                             } rounded-full object-cover border-2 ${
-                              isFirst ? 'border-[#7C3AED]' : 'border-[#C4B5FD]'
+                              isFirst ? 'border-[#C084FC]' : 'border-[#7C3AED]/60'
                             }`}
                           />
                           <span
                             className={`absolute -bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0 rounded-full text-[8.5px] font-black leading-tight ${
                               isFirst
                                 ? 'bg-[#7C3AED] text-white'
-                                : 'bg-[#EDE9FE] text-[#6D28D9]'
+                                : 'bg-[#191627] border border-white/15 text-[#D8B4FE]'
                             }`}
                           >
                             #{rank}
                           </span>
                         </div>
-                        <p className="text-[11px] font-bold text-[#1E103C] truncate w-full mt-1">
+                        <p className="text-[11px] font-bold text-white truncate w-full mt-1">
                           {item.hostName}
                         </p>
-                        <p className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-[#6D28D9] tabular-nums">
-                          <Flame size={10} className="text-[#7C3AED]" />
+                        <p className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-[#C084FC] tabular-nums">
+                          <Flame size={10} className="text-[#C084FC]" />
                           <span>{item.heat.toLocaleString()}</span>
                         </p>
                       </button>
@@ -880,30 +882,31 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
                     onClick={() => onTapUserProfile?.(item.hostUid)}
                     className={`w-full px-3 py-2 rounded-2xl border flex items-center justify-between gap-2.5 text-left cursor-pointer ${
                       item.isCurrentRoom
-                        ? 'bg-[#F3EEFF] border-[#7C3AED]'
-                        : 'bg-white hover:bg-[#FAF8FE] border-slate-100'
+                        ? 'bg-[#7C3AED]/20 border-[#C084FC]'
+                        : 'bg-[#221E32] hover:bg-[#2C2740] border-white/10'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <span className="w-5 text-center text-xs font-extrabold text-slate-400 tabular-nums">
+                      <span className="w-5 text-center text-xs font-extrabold text-[#9B95B0] tabular-nums">
                         {idx + 4}
                       </span>
                       <img
                         src={item.avatar}
                         alt={item.hostName}
-                        className="w-9 h-9 rounded-full object-cover border border-[#EDE9FE] shrink-0"
+                        referrerPolicy="no-referrer"
+                        className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-[#1E103C] truncate">
+                        <p className="text-xs font-bold text-white truncate">
                           {item.hostName}
                         </p>
-                        <p className="text-[10px] text-slate-500 truncate">
+                        <p className="text-[10px] text-[#9B95B0] truncate">
                           {item.title}
                         </p>
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#6D28D9] tabular-nums shrink-0">
-                      <Flame size={11} className="text-[#7C3AED]" />
+                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#C084FC] tabular-nums shrink-0">
+                      <Flame size={11} className="text-[#C084FC]" />
                       {item.heat.toLocaleString()}
                     </span>
                   </button>
@@ -911,22 +914,23 @@ const LiveTasksShowdownSheetContent = memo(function LiveTasksShowdownSheetConten
               </div>
             </div>
 
-            {/* Sticky White Current Room Heat Bar */}
-            <div className="px-4 py-2.5 border-t border-slate-100 bg-white flex items-center justify-between gap-2 shrink-0 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
+            {/* Sticky Current Room Heat Bar */}
+            <div className="px-4 py-2.5 border-t border-white/10 bg-[#221E32] flex items-center justify-between gap-2 shrink-0 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-6 h-6 rounded-full bg-[#F3EEFF] text-[11px] font-extrabold text-[#6D28D9] flex items-center justify-center tabular-nums shrink-0">
+                <span className="w-6 h-6 rounded-full bg-[#7C3AED]/25 text-[11px] font-extrabold text-[#D8B4FE] flex items-center justify-center tabular-nums shrink-0">
                   {myRoomHeatIndex >= 0 ? myRoomHeatIndex + 1 : '-'}
                 </span>
                 <img
                   src={myRoomHeat?.avatar || room.hostAvatar || '/hiraya-emblem.svg'}
                   alt={room.hostName}
-                  className="w-8 h-8 rounded-full object-cover border border-[#DDD6FE] shrink-0"
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 rounded-full object-cover border border-white/20 shrink-0"
                 />
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#1E103C] truncate">
+                  <p className="text-xs font-bold text-white truncate">
                     {room.hostName}
                   </p>
-                  <p className="text-[10px] text-slate-500 tabular-nums">
+                  <p className="text-[10px] text-[#9B95B0] tabular-nums">
                     Heat: {(myRoomHeat?.heat ?? 0).toLocaleString()}
                   </p>
                 </div>

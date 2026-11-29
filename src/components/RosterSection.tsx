@@ -86,12 +86,12 @@ export const RosterSection = memo(function RosterSection({
             fetchPriority="high"
             className="relative z-10 w-full h-full object-contain rounded-full opacity-45 sm:opacity-75 lg:opacity-90 select-none"
           />
-          <div className="absolute inset-0 z-20 rounded-full bg-[radial-gradient(circle_at_center,transparent_46%,#0e0524_78%)]" />
+          <div className="absolute inset-0 z-20 rounded-full bg-[radial-gradient(circle_at_center,transparent_46%,#161423_78%)]" />
         </div>
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070312]/95 via-[#070312]/70 to-transparent lg:via-[#070312]/30"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#161423]/95 via-[#161423]/70 to-transparent lg:via-[#161423]/30"
         />
 
         <div className="max-w-[1100px] mx-auto px-4 sm:px-6 py-5 sm:py-7 lg:py-8 relative z-10">
@@ -142,7 +142,7 @@ export const RosterSection = memo(function RosterSection({
       {/* Separated Owner Spotlight + Balanced Neon-Framed Roles Grid */}
       <section id="roles-roster" className="py-4 sm:py-6 lg:py-8">
         <div className="max-w-[1100px] mx-auto px-3 sm:px-5 space-y-5 sm:space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-1.5 rounded-full bg-[#0E0407]/90 border border-[#DC2626]/30 text-[11px] sm:text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-1.5 rounded-full bg-[#221E32] border border-white/10 text-[11px] sm:text-xs">
             <span className="inline-flex items-center gap-1.5 text-[#DFD2C8] tabular-nums">
               <Eye size={13} className="text-[#EF4444]" aria-hidden="true" />
               <span>{t.footer.visitsLabel}:</span>

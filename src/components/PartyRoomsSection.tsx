@@ -55,18 +55,18 @@ export const PartyRoomsSection = memo(function PartyRoomsSection({
   return (
     <section
       id="party-rooms"
-      className="bg-[#EAE7F0] min-h-[calc(100dvh-6.5rem)] py-4 sm:py-6 pb-20 lg:pb-8"
+      className="bg-[#161423] text-white min-h-[calc(100dvh-6.5rem)] py-4 sm:py-6 pb-20 lg:pb-8"
     >
       <div className="max-w-[1140px] mx-auto px-2.5 sm:px-5 space-y-4">
         {/* Minimal Header: Hiraya Party Only */}
         <div className="flex items-center justify-between gap-2 pt-0.5">
-          <h1 className="text-lg sm:text-xl font-extrabold hiraya-brand-gradient-text tracking-tight">
+          <h1 className="text-lg sm:text-xl font-extrabold bg-gradient-to-r from-[#FFF7D6] via-[#FDE047] to-[#EC4899] bg-clip-text text-transparent tracking-tight">
             Hiraya Party
           </h1>
           <div
             role="tablist"
             aria-label="Party Room Type Filters"
-            className="inline-flex items-center p-0.5 rounded-full bg-[#E4E0ED] gap-1"
+            className="inline-flex items-center p-0.5 rounded-full bg-[#221E32] border border-white/10 gap-1"
           >
             {(
               [
@@ -86,7 +86,7 @@ export const PartyRoomsSection = memo(function PartyRoomsSection({
                   className={`px-3 py-1.5 min-h-[34px] rounded-full text-[11px] font-bold whitespace-nowrap cursor-pointer transition-all ${
                     active
                       ? 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white shadow-sm'
-                      : 'text-[#5B4B7A] hover:text-[#4C1D95]'
+                      : 'text-[#B8B2CC] hover:text-white'
                   }`}
                 >
                   {tab.label}
@@ -122,8 +122,8 @@ export const PartyRoomsSection = memo(function PartyRoomsSection({
                 ))}
               </div>
             ) : (
-              <div className="rounded-2xl bg-[#F1EEF6] py-6 px-4 text-center space-y-2">
-                <p className="text-xs font-semibold text-[#5B4B7A]">
+              <div className="rounded-2xl bg-[#221E32] border border-white/10 py-6 px-4 text-center space-y-2">
+                <p className="text-xs font-semibold text-[#B8B2CC]">
                   No active Multi-Guest rooms.
                 </p>
                 <button
@@ -154,14 +154,14 @@ export const PartyRoomsSection = memo(function PartyRoomsSection({
                 ))}
               </div>
             ) : (
-              <div className="rounded-2xl bg-[#F1EEF6] py-6 px-4 text-center space-y-2">
-                <p className="text-xs font-semibold text-[#5B4B7A]">
+              <div className="rounded-2xl bg-[#221E32] border border-white/10 py-6 px-4 text-center space-y-2">
+                <p className="text-xs font-semibold text-[#B8B2CC]">
                   No active Voice rooms.
                 </p>
                 <button
                   type="button"
                   onClick={() => onOpenGoLive('voice')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full bg-gradient-to-r from-[#FDE047] via-[#F59E0B] to-[#D97706] text-xs font-extrabold text-[#1E1038] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full bg-gradient-to-r from-[#FDE047] via-[#F59E0B] to-[#D97706] text-xs font-extrabold text-[#161423] cursor-pointer"
                 >
                   <Mic size={13} aria-hidden="true" />
                   <span>Open Voice Room</span>

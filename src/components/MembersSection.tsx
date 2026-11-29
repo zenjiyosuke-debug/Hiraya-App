@@ -347,14 +347,14 @@ export const MembersSection = memo(function MembersSection({
       <div className="max-w-[1040px] mx-auto px-3 sm:px-5 space-y-4 sm:space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
           <div className="space-y-1.5 max-w-2xl">
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#7C3AED]">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#C4B5FD]">
               <UserCheck size={13} aria-hidden="true" />
               <span>{t.membersPage.eyebrow}</span>
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight hiraya-brand-gradient-text">
               {t.membersPage.heading}
             </h1>
-            <p className="text-xs sm:text-sm text-[#5B4B7A] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#B8B2CC] leading-relaxed">
               {t.membersPage.subtitle}
             </p>
           </div>
@@ -363,10 +363,10 @@ export const MembersSection = memo(function MembersSection({
             <button
               type="button"
               onClick={() => setDirectoryTab('roster')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${
                 directoryTab === 'roster'
                   ? 'tno-nav-active text-white'
-                  : 'bg-white border border-[#DDD6FE] text-[#6D28D9]'
+                  : 'bg-[#221E32] border border-white/10 text-[#C4B5FD] hover:border-[#8B5CF6] hover:text-white'
               }`}
             >
               <Users size={13} />
@@ -375,10 +375,10 @@ export const MembersSection = memo(function MembersSection({
             <button
               type="button"
               onClick={() => setDirectoryTab('community')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${
                 directoryTab === 'community'
                   ? 'tno-nav-active text-white'
-                  : 'bg-white border border-[#DDD6FE] text-[#6D28D9]'
+                  : 'bg-[#221E32] border border-white/10 text-[#C4B5FD] hover:border-[#8B5CF6] hover:text-white'
               }`}
             >
               <ShieldCheck size={13} />
@@ -413,21 +413,21 @@ export const MembersSection = memo(function MembersSection({
                     : t.membersPage.filterPlaceholder
                 }
                 aria-label={t.membersPage.filterPlaceholder}
-                className="w-full pl-9 pr-9 py-2 text-xs sm:text-sm bg-[#0E0508] border border-[#D4AF37]/35 rounded-full text-[#F7EFE6] placeholder-[#98827B] focus:outline-none focus:border-[#FCD34D]"
+                className="w-full pl-9 pr-9 py-2 text-xs sm:text-sm bg-[#161423] border border-white/15 rounded-full text-[#F8FAFC] placeholder-[#9B95B0] focus:outline-none focus:border-[#FCD34D]"
               />
               {membersFilter && (
                 <button
                   type="button"
                   onClick={handleClear}
                   aria-label={t.membersPage.clearFilter}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#B8A9A3] hover:text-[#FCD34D] cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#B8B2CC] hover:text-[#FCD34D] cursor-pointer"
                 >
                   <X size={13} />
                 </button>
               )}
             </div>
 
-            <p className="text-[11px] sm:text-xs font-medium text-[#DFD2C8] tabular-nums">
+            <p className="text-[11px] sm:text-xs font-medium text-[#E2DFF0] tabular-nums">
               {directoryTab === 'community'
                 ? `Showing ${filteredCommunity.length} of ${communityMembers.length} approved accounts`
                 : t.membersPage.showingCount(
@@ -444,10 +444,10 @@ export const MembersSection = memo(function MembersSection({
                   key={role}
                   type="button"
                   onClick={() => setRoleFilter(role)}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
                     roleFilter === role
                       ? 'tno-nav-active text-white'
-                      : 'bg-[#0E0508] border border-[#3B191E] text-[#DFD2C8] hover:border-[#D4AF37]/50'
+                      : 'bg-[#161423] border border-white/10 text-[#E2DFF0] hover:border-[#D4AF37]/50'
                   }`}
                 >
                   {role}

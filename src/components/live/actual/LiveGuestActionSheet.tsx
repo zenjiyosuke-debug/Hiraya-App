@@ -141,10 +141,10 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="hiraya-sheet-in w-full max-w-[540px] rounded-t-3xl bg-white text-[#1E103C] border-t border-[#EDE9FE] shadow-[0_-12px_40px_rgba(30,16,60,0.22)] flex flex-col max-h-[80vh] overflow-hidden"
+        className="hiraya-sheet-in w-full max-w-[540px] rounded-t-3xl bg-[#221E32] text-[#F8FAFC] border-t border-white/10 shadow-[0_-12px_40px_rgba(0,0,0,0.45)] flex flex-col max-h-[80vh] overflow-hidden"
       >
         {/* Top Target Header */}
-        <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2 border-b border-slate-100 shrink-0 bg-white">
+        <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2 border-b border-white/10 shrink-0 bg-[#221E32]">
           <button
             type="button"
             onClick={() => {
@@ -157,32 +157,33 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
               <img
                 src={target.avatarUrl || '/hiraya-emblem.svg'}
                 alt={target.displayName}
-                className="w-11 h-11 rounded-full object-cover shrink-0 bg-[#F5F2FA] border border-[#DDD6FE]"
+                referrerPolicy="no-referrer"
+                className="w-11 h-11 rounded-full object-cover shrink-0 bg-[#191627] border border-white/15"
               />
             </AvatarFrameOrnament>
             <div className="min-w-0">
               <div className="flex items-center gap-1 flex-wrap">
-                <p className="text-sm font-extrabold text-[#1E103C] truncate group-hover:text-[#7C3AED]">
+                <p className="text-sm font-extrabold text-white truncate group-hover:text-[#C084FC]">
                   {target.displayName}
                 </p>
                 {target.isVerifiedBadge && (
-                  <BadgeCheck size={13} className="text-[#7C3AED] shrink-0" />
+                  <BadgeCheck size={13} className="text-[#C084FC] shrink-0" />
                 )}
                 {target.isHost ? (
                   <span className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full bg-[#7C3AED] text-[9px] font-extrabold text-white">
                     <Crown size={8} /> Host
                   </span>
                 ) : target.isRoomAdmin ? (
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full bg-[#EDE9FE] text-[9px] font-extrabold text-[#6D28D9]">
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded-full bg-[#7C3AED]/25 border border-[#C084FC]/30 text-[9px] font-extrabold text-[#E9D5FF]">
                     <ShieldCheck size={8} /> Admin
                   </span>
                 ) : typeof target.seatIndex === 'number' ? (
-                  <span className="px-1.5 py-0 rounded-full bg-[#F5F2FA] text-[9px] font-bold text-[#6D28D9]">
+                  <span className="px-1.5 py-0 rounded-full bg-white/10 text-[9px] font-bold text-[#E9D5FF]">
                     Seat {target.seatIndex + 1}
                   </span>
                 ) : null}
               </div>
-              <p className="text-[11px] text-slate-500 truncate">
+              <p className="text-[11px] text-[#9B95B0] truncate">
                 {target.username
                   ? `@${target.username}`
                   : 'Tap Info for full profile'}
@@ -194,26 +195,26 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
             type="button"
             onClick={onClose}
             aria-label="Close action sheet"
-            className="w-8 h-8 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
           >
             <X size={15} />
           </button>
         </div>
 
         {/* 5 Quick Action Buttons Row */}
-        <div className="px-3 py-2.5 grid grid-cols-5 gap-1 border-b border-slate-100 shrink-0 bg-[#FAF8FE]">
+        <div className="px-3 py-2.5 grid grid-cols-5 gap-1 border-b border-white/10 shrink-0 bg-[#191627]">
           <button
             type="button"
             onClick={() => {
               onClose();
               onOpenInfoProfile(target.uid);
             }}
-            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-[#F3EEFF] cursor-pointer active:scale-95 transition-transform"
+            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-white/5 cursor-pointer active:scale-95 transition-transform"
           >
-            <span className="w-9 h-9 rounded-full bg-white border border-[#DDD6FE] text-[#6D28D9] flex items-center justify-center shadow-2xs">
+            <span className="w-9 h-9 rounded-full bg-[#221E32] border border-white/15 text-[#C084FC] flex items-center justify-center shadow-2xs">
               <Info size={16} />
             </span>
-            <span className="text-[10.5px] font-semibold text-slate-700">
+            <span className="text-[10.5px] font-semibold text-[#E2DFF0]">
               Info
             </span>
           </button>
@@ -222,12 +223,12 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
             type="button"
             disabled={isMe}
             onClick={() => setActiveTab('gift')}
-            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-[#F3EEFF] cursor-pointer disabled:opacity-40 active:scale-95 transition-transform"
+            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-white/5 cursor-pointer disabled:opacity-40 active:scale-95 transition-transform"
           >
-            <span className="w-9 h-9 rounded-full bg-white border border-[#DDD6FE] text-[#7C3AED] flex items-center justify-center shadow-2xs">
+            <span className="w-9 h-9 rounded-full bg-[#221E32] border border-white/15 text-[#C084FC] flex items-center justify-center shadow-2xs">
               <Gift size={16} />
             </span>
-            <span className="text-[10.5px] font-semibold text-slate-700">
+            <span className="text-[10.5px] font-semibold text-[#E2DFF0]">
               Send gift
             </span>
           </button>
@@ -238,12 +239,12 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
               onClose();
               onMentionInChat(target.displayName);
             }}
-            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-[#F3EEFF] cursor-pointer active:scale-95 transition-transform"
+            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-white/5 cursor-pointer active:scale-95 transition-transform"
           >
-            <span className="w-9 h-9 rounded-full bg-white border border-[#DDD6FE] text-[#7C3AED] flex items-center justify-center shadow-2xs">
+            <span className="w-9 h-9 rounded-full bg-[#221E32] border border-white/15 text-[#C084FC] flex items-center justify-center shadow-2xs">
               <MessageCircle size={16} />
             </span>
-            <span className="text-[10.5px] font-semibold text-slate-700">
+            <span className="text-[10.5px] font-semibold text-[#E2DFF0]">
               Chat
             </span>
           </button>
@@ -254,13 +255,13 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
             onClick={() =>
               onToggleFollow(target.uid, target.displayName, isFollowingTarget)
             }
-            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-[#F3EEFF] cursor-pointer disabled:opacity-40 active:scale-95 transition-transform"
+            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-white/5 cursor-pointer disabled:opacity-40 active:scale-95 transition-transform"
           >
             <span
               className={`w-9 h-9 rounded-full flex items-center justify-center border shadow-2xs ${
                 isFollowingTarget
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                  : 'bg-white border-[#DDD6FE] text-[#9333EA]'
+                  ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                  : 'bg-[#221E32] border-white/15 text-[#C084FC]'
               }`}
             >
               {isFollowingTarget ? (
@@ -269,7 +270,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                 <UserPlus size={16} />
               )}
             </span>
-            <span className="text-[10.5px] font-semibold text-slate-700">
+            <span className="text-[10.5px] font-semibold text-[#E2DFF0]">
               {isFollowingTarget ? 'Following' : 'Follow'}
             </span>
           </button>
@@ -282,12 +283,12 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
               onSendLikeBurst(target.displayName);
               flashNotice(`Liked ${target.displayName}! 💜`);
             }}
-            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-[#F3EEFF] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-transform"
+            className="flex flex-col items-center gap-1 py-1 rounded-xl hover:bg-white/5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-transform"
           >
-            <span className="w-9 h-9 rounded-full bg-white border border-rose-200 text-rose-500 flex items-center justify-center shadow-2xs">
+            <span className="w-9 h-9 rounded-full bg-[#221E32] border border-rose-500/35 text-rose-400 flex items-center justify-center shadow-2xs">
               <Heart size={16} />
             </span>
-            <span className="text-[10.5px] font-semibold text-slate-700">
+            <span className="text-[10.5px] font-semibold text-[#E2DFF0]">
               {isHostViewer ? 'Viewers' : 'Like'}
             </span>
           </button>
@@ -295,8 +296,8 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
 
         {/* Host Moderation Bar */}
         {isHostViewer && !isMe && (
-          <div className="px-4 py-1.5 bg-white border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <div className="px-4 py-1.5 bg-[#221E32] border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#9B95B0]">
               Host Controls
             </span>
             <div className="flex items-center gap-1.5">
@@ -304,9 +305,9 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                 <button
                   type="button"
                   onClick={() => onToggleRoomAdmin(target.uid)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5F2FA] border border-[#DDD6FE] text-[10.5px] font-bold text-[#6D28D9] hover:bg-[#EDE9FE] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#7C3AED]/25 border border-[#C084FC]/30 text-[10.5px] font-bold text-[#E9D5FF] hover:bg-[#7C3AED]/40 cursor-pointer"
                 >
-                  <ShieldCheck size={11} className="text-[#7C3AED]" />
+                  <ShieldCheck size={11} className="text-[#C084FC]" />
                   <span>
                     {target.isRoomAdmin ? 'Remove Admin' : 'Make Admin'}
                   </span>
@@ -319,7 +320,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                     onKickSeat(target.seatIndex!);
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-[10.5px] font-bold text-rose-600 hover:bg-rose-100 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-500/40 text-[10.5px] font-bold text-rose-300 hover:bg-rose-500/30 cursor-pointer"
                 >
                   <UserMinus size={11} />
                   <span>Remove Seat</span>
@@ -330,7 +331,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
         )}
 
         {/* 4 Interactive Sub-Tabs */}
-        <div className="px-4 pt-2 border-b border-slate-100 flex items-center gap-4 overflow-x-auto no-scrollbar shrink-0 bg-white">
+        <div className="px-4 pt-2 border-b border-white/10 flex items-center gap-4 overflow-x-auto no-scrollbar shrink-0 bg-[#221E32]">
           {(
             [
               { id: 'gift', label: 'Gift' },
@@ -347,13 +348,13 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                 onClick={() => setActiveTab(tab.id)}
                 className={`relative pb-2.5 text-[12px] whitespace-nowrap cursor-pointer transition-colors ${
                   active
-                    ? 'font-extrabold text-[#1E103C]'
-                    : 'font-semibold text-slate-400 hover:text-[#6D28D9]'
+                    ? 'font-extrabold text-white'
+                    : 'font-semibold text-[#9B95B0] hover:text-white'
                 }`}
               >
                 {tab.label}
                 {active && (
-                  <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[2.5px] rounded-full bg-[#7C3AED]" />
+                  <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[2.5px] rounded-full bg-[#C084FC]" />
                 )}
               </button>
             );
@@ -361,19 +362,19 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
         </div>
 
         {sentFeedback && (
-          <div className="mx-4 mt-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[11px] font-bold text-emerald-700 shrink-0">
+          <div className="mx-4 mt-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-[11px] font-bold text-emerald-300 shrink-0">
             {sentFeedback}
           </div>
         )}
 
         {/* Tab Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-white pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-[#161423] pb-[max(1rem,env(safe-area-inset-bottom))]">
           {activeTab === 'gift' && (
             <div className="space-y-3">
               {isMe ? (
                 <div className="py-8 text-center space-y-1.5">
-                  <Gift size={24} className="text-[#A78BFA] mx-auto" />
-                  <p className="text-xs font-bold text-slate-600">
+                  <Gift size={24} className="text-[#C084FC] mx-auto" />
+                  <p className="text-xs font-bold text-[#B8B2CC]">
                     Tap another guest or host tile to send gifts, or switch to
                     Stickers!
                   </p>
@@ -390,20 +391,20 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                           onClick={() => setSelectedGiftId(gift.id)}
                           className={`p-2 rounded-2xl border flex flex-col items-center gap-0.5 text-center cursor-pointer transition-colors ${
                             picked
-                              ? 'bg-[#F3EEFF] border-[#7C3AED] ring-1 ring-[#7C3AED]'
-                              : 'bg-[#FAF8FE] border-[#EDE9FE] hover:bg-[#F5F2FA]'
+                              ? 'bg-[#7C3AED]/25 border-[#C084FC] ring-1 ring-[#C084FC]'
+                              : 'bg-[#221E32] border-white/10 hover:bg-white/5'
                           }`}
                         >
                           <span className="text-2xl leading-tight">
                             {gift.icon}
                           </span>
-                          <span className="text-[10px] font-bold text-[#1E103C] truncate w-full">
+                          <span className="text-[10px] font-bold text-white truncate w-full">
                             {gift.name}
                           </span>
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-[#6D28D9] tabular-nums">
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-[#C084FC] tabular-nums">
                             {gift.diamonds} 💎
                           </span>
-                          <span className="inline-flex items-center gap-0.5 text-[8.5px] font-bold text-slate-500 tabular-nums">
+                          <span className="inline-flex items-center gap-0.5 text-[8.5px] font-bold text-[#9B95B0] tabular-nums">
                             +{gift.creatorShare} <BeanIcon size={8} />
                           </span>
                         </button>
@@ -414,7 +415,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                   {/* Balance + Quantity + Send Pill */}
                   <div className="pt-1 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-extrabold text-[#1E103C] tabular-nums">
+                      <span className="text-xs font-extrabold text-white tabular-nums">
                         💎 {(wallet?.diamondBalance ?? 0).toLocaleString()}
                       </span>
                       {onNavigateWallet && (
@@ -424,7 +425,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                             onClose();
                             onNavigateWallet();
                           }}
-                          className="text-[11px] font-bold text-[#7C3AED] hover:underline cursor-pointer"
+                          className="text-[11px] font-bold text-[#C084FC] hover:underline cursor-pointer"
                         >
                           Recharge
                         </button>
@@ -439,8 +440,8 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                           onClick={() => setSelectedQty(q)}
                           className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer border ${
                             selectedQty === q
-                              ? 'bg-[#EDE9FE] border-[#7C3AED] text-[#6D28D9]'
-                              : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600'
+                              ? 'bg-[#7C3AED]/30 border-[#C084FC] text-white'
+                              : 'bg-[#221E32] border-white/10 text-[#B8B2CC]'
                           }`}
                         >
                           x{q}
@@ -483,7 +484,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       category: 'moods',
                       emoji: '👋',
                       label: 'Hi there!',
-                      bgClass: 'bg-[#F6F3FC]',
+                      bgClass: 'bg-[#221E32]',
                     });
                     onClose();
                   },
@@ -498,7 +499,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       category: 'reactions',
                       emoji: '👏',
                       label: 'Bravo!',
-                      bgClass: 'bg-[#F6F3FC]',
+                      bgClass: 'bg-[#221E32]',
                     });
                     onClose();
                   },
@@ -513,7 +514,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       category: 'party',
                       emoji: '👑',
                       label: 'Royalty',
-                      bgClass: 'bg-[#FAF5FF]',
+                      bgClass: 'bg-[#221E32]',
                     });
                     onClose();
                   },
@@ -531,7 +532,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       category: 'cute',
                       emoji: '💖',
                       label: 'Love!',
-                      bgClass: 'bg-[#FDF4FF]',
+                      bgClass: 'bg-[#221E32]',
                     });
                     onClose();
                   },
@@ -541,14 +542,14 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                   key={item.title}
                   type="button"
                   onClick={item.onClick}
-                  className="p-3 rounded-2xl bg-[#FAF8FE] hover:bg-[#F3EEFF] border border-[#EDE9FE] text-left flex items-start gap-2.5 cursor-pointer active:scale-95 transition-transform"
+                  className="p-3 rounded-2xl bg-[#221E32] hover:bg-[#7C3AED]/20 border border-white/10 hover:border-[#C084FC]/40 text-left flex items-start gap-2.5 cursor-pointer active:scale-95 transition-transform"
                 >
                   <span className="text-2xl shrink-0">{item.emoji}</span>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#1E103C]">
+                    <p className="text-xs font-bold text-white">
                       {item.title}
                     </p>
-                    <p className="text-[10px] text-slate-500 leading-snug mt-0.5">
+                    <p className="text-[10px] text-[#9B95B0] leading-snug mt-0.5">
                       {item.desc}
                     </p>
                   </div>
@@ -569,14 +570,14 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       onClick={() => setSelectedAnimId(anim.id)}
                       className={`p-3 rounded-2xl border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
                         picked
-                          ? 'bg-[#F3EEFF] border-[#7C3AED] ring-1 ring-[#7C3AED]'
-                          : 'bg-[#FAF8FE] border-[#EDE9FE] hover:bg-[#F5F2FA]'
+                          ? 'bg-[#7C3AED]/25 border-[#C084FC] ring-1 ring-[#C084FC]'
+                          : 'bg-[#221E32] border-white/10 hover:bg-white/5'
                       }`}
                     >
                       <span
                         className={`w-11 h-11 rounded-full bg-gradient-to-tr ${anim.ringColorClass} p-0.5 shadow-xs flex items-center justify-center`}
                       >
-                        <span className="w-full h-full rounded-full bg-white flex items-center justify-center">
+                        <span className="w-full h-full rounded-full bg-[#161423] flex items-center justify-center">
                           <AnimatedStickerArt
                             stickerId={anim.id}
                             emoji={anim.emoji}
@@ -585,10 +586,10 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                           />
                         </span>
                       </span>
-                      <span className="text-[11px] font-bold text-[#1E103C] truncate w-full text-center">
+                      <span className="text-[11px] font-bold text-white truncate w-full text-center">
                         {anim.label}
                       </span>
-                      <span className="text-[9.5px] font-semibold text-emerald-600">
+                      <span className="text-[9.5px] font-semibold text-emerald-400">
                         Free Effect
                       </span>
                     </button>
@@ -598,8 +599,8 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
 
               <div className="flex items-center justify-between gap-2 pt-1">
                 <div className="flex items-center gap-1 min-w-0">
-                  <Wand2 size={13} className="text-[#7C3AED] shrink-0" />
-                  <span className="text-[11px] font-semibold text-slate-600 truncate">
+                  <Wand2 size={13} className="text-[#C084FC] shrink-0" />
+                  <span className="text-[11px] font-semibold text-[#B8B2CC] truncate">
                     Flies onto {target.displayName}&apos;s box
                   </span>
                 </div>
@@ -611,8 +612,8 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       onClick={() => setSelectedQty(q)}
                       className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer border ${
                         selectedQty === q
-                          ? 'bg-[#EDE9FE] border-[#7C3AED] text-[#6D28D9]'
-                          : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600'
+                          ? 'bg-[#7C3AED]/30 border-[#C084FC] text-white'
+                          : 'bg-[#221E32] border-white/10 text-[#B8B2CC]'
                       }`}
                     >
                       x{q}
@@ -641,8 +642,8 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
 
           {activeTab === 'stickers' && (
             <div className="space-y-2.5">
-              <p className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
-                <Smile size={12} className="text-[#7C3AED]" />
+              <p className="text-[11px] font-semibold text-[#9B95B0] flex items-center gap-1">
+                <Smile size={12} className="text-[#C084FC]" />
                 <span>
                   Tap a sticker to fly &amp; pop onto {target.displayName}
                   &apos;s stage box!
@@ -657,7 +658,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       onSendSeatSticker(target.uid, target.displayName, stk);
                       onClose();
                     }}
-                    className="p-2 rounded-2xl border border-[#EDE9FE] bg-[#FAF8FE] hover:bg-[#F3EEFF] hover:border-[#C4B5FD] flex flex-col items-center gap-0.5 cursor-pointer active:scale-90 transition-transform"
+                    className="p-2 rounded-2xl border border-white/10 bg-[#221E32] hover:bg-[#7C3AED]/20 hover:border-[#C084FC]/50 flex flex-col items-center gap-0.5 cursor-pointer active:scale-90 transition-transform"
                   >
                     <AnimatedStickerArt
                       stickerId={stk.id}
@@ -665,7 +666,7 @@ const LiveGuestActionSheetContent = memo(function LiveGuestActionSheetContent({
                       animate={false}
                       className="w-8 h-8"
                     />
-                    <span className="text-[9.5px] font-bold text-[#3B2667] truncate w-full text-center">
+                    <span className="text-[9.5px] font-bold text-[#E2DFF0] truncate w-full text-center">
                       {stk.label}
                     </span>
                   </button>

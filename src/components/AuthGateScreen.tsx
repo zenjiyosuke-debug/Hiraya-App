@@ -76,13 +76,13 @@ export function AuthGateScreen({
   const isTl = false;
 
   return (
-    <div className="min-h-screen bg-[#070215] text-[#F8F5FF] flex flex-col relative overflow-x-hidden">
-      {/* Deep Cosmic Royal Violet & Magenta Energy Background */}
+    <div className="min-h-screen bg-[#161423] text-[#F8FAFC] flex flex-col relative overflow-x-hidden">
+      {/* Discover #161423 Ambient Dark Stage */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden [contain:strict]"
       >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_90%_55%_at_50%_18%,rgba(147,51,234,0.34),transparent_62%),radial-gradient(ellipse_85%_50%_at_50%_96%,rgba(192,38,211,0.3),transparent_60%),linear-gradient(180deg,#080216_0%,#140533_48%,#090218_100%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_90%_55%_at_50%_18%,rgba(139,92,246,0.22),transparent_62%),radial-gradient(ellipse_85%_50%_at_50%_96%,rgba(236,72,153,0.16),transparent_60%),linear-gradient(180deg,#161423_0%,#1C182D_48%,#161423_100%)]" />
         {/* Bottom Flowing Purple Energy Waves matching screenshot */}
         <svg
           viewBox="0 0 1200 260"
@@ -144,11 +144,11 @@ export function AuthGateScreen({
           {/* Subtle Top Vignette & Smooth Cosmic Bottom Dissolve */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_8%_4%,#080216_0%,transparent_28%),radial-gradient(circle_at_92%_4%,#080216_0%,transparent_28%)]"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_8%_4%,#161423_0%,transparent_28%),radial-gradient(circle_at_92%_4%,#161423_0%,transparent_28%)]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#090218] via-[#100426]/65 to-transparent"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#161423] via-[#161423]/75 to-transparent"
           />
         </div>
 
@@ -166,9 +166,9 @@ export function AuthGateScreen({
           </p>
         </div>
 
-        {/* Glowing Neon-Violet Auth Box */}
+        {/* Discover-matched Auth Card */}
         <div className="relative z-20 w-full max-w-[392px] mx-auto px-3.5 mt-3.5">
-          <div className="rounded-[24px] p-4 bg-[#12042B]/88 border-[1.5px] border-[#E879F9]/85 shadow-[0_0_30px_rgba(192,38,211,0.45),0_0_12px_rgba(232,121,249,0.35),inset_0_0_22px_rgba(109,40,217,0.28)]">
+          <div className="rounded-[24px] p-4 bg-[#221E32]/92 border-[1.5px] border-[#A855F7]/65 shadow-[0_14px_34px_rgba(0,0,0,0.45),inset_0_0_20px_rgba(139,92,246,0.16)]">
             <AuthFormContent
               initialTab={initialTab}
               language={language}
@@ -194,7 +194,7 @@ export function AuthGateScreen({
         <div className="max-w-[1040px] w-full mx-auto grid grid-cols-12 gap-10 items-center">
           {/* Left Column: Cropped HIRAYA Creator Artwork + Crown Brand Lockup */}
           <div className="col-span-6 flex flex-col items-center text-center">
-            <div className="relative w-full max-w-[440px] aspect-[853/535] rounded-[28px] overflow-hidden border border-[#E879F9]/60 shadow-[0_0_40px_rgba(168,85,247,0.38)] bg-[#12042B]">
+            <div className="relative w-full max-w-[440px] aspect-[853/535] rounded-[28px] overflow-hidden border border-[#A855F7]/50 shadow-[0_14px_40px_rgba(0,0,0,0.5)] bg-[#221E32]">
               <img
                 src={LOGIN_HERO_ARTWORK}
                 alt="HIRAYA — Live Connect Shine"
@@ -204,7 +204,7 @@ export function AuthGateScreen({
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#090218] via-[#100426]/65 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#161423] via-[#161423]/75 to-transparent"
               />
             </div>
 
@@ -219,15 +219,15 @@ export function AuthGateScreen({
               <p className="mt-2 text-xs font-semibold uppercase tracking-[0.36em] text-[#F8F5FF]">
                 LIVE · CONNECT · SHINE
               </p>
-              <p className="mt-2 text-xs italic text-[#DDD3F3]">
+              <p className="mt-2 text-xs italic text-[#B8B2CC]">
                 Your World. Your Stage.
               </p>
             </div>
           </div>
 
-          {/* Right Column: Glowing Neon-Violet Auth Box + Bottom Gold Crown Ornament */}
+          {/* Right Column: Discover-matched Auth Card + Bottom Gold Crown Ornament */}
           <div className="col-span-6 w-full max-w-[400px] mx-auto">
-            <div className="rounded-[26px] p-5 bg-[#12042B]/90 border-[1.5px] border-[#E879F9]/85 shadow-[0_0_34px_rgba(192,38,211,0.45),inset_0_0_24px_rgba(109,40,217,0.3)]">
+            <div className="rounded-[26px] p-5 bg-[#221E32]/92 border-[1.5px] border-[#A855F7]/65 shadow-[0_16px_40px_rgba(0,0,0,0.5),inset_0_0_20px_rgba(139,92,246,0.16)]">
               <AuthFormContent
                 initialTab={initialTab}
                 language={language}
@@ -346,8 +346,8 @@ export function CompleteProfileGateScreen({
   };
 
   return (
-    <div className="min-h-screen bg-[#070312] text-[#F8F5FF] flex items-center justify-center p-4">
-      <div className="w-full max-w-md tno-card-owner-glow p-6 space-y-4">
+    <div className="min-h-screen bg-[#161423] text-[#F8FAFC] flex items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-2xl bg-[#221E32] border border-white/12 p-6 space-y-4 relative shadow-[0_16px_40px_rgba(0,0,0,0.45)]">
         <NeonCorners tone="gold" />
         <div className="relative z-10 flex items-center justify-between gap-2">
           <div>

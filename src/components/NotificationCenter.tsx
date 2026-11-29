@@ -213,11 +213,11 @@ export const NotificationCenter = memo(function NotificationCenter({
       </button>
 
       {open && (
-        <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 sm:w-88 bg-white border border-[#E9D5FF] rounded-2xl shadow-[0_18px_42px_rgba(30,16,60,0.16)] z-50 overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-[#F3EEFF] bg-[#FAF8FF] flex items-center justify-between gap-2">
+        <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 sm:w-88 bg-[#221E32] border border-white/12 rounded-2xl shadow-[0_18px_42px_rgba(0,0,0,0.55)] z-50 overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-white/10 bg-[#1B1829] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Bell size={14} className="text-[#7C3AED]" />
-              <span className="text-xs font-bold uppercase tracking-wider text-[#4C1D95]">
+              <Bell size={14} className="text-[#FBBF24]" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white">
                 Notifications
               </span>
             </div>
@@ -228,7 +228,7 @@ export const NotificationCenter = memo(function NotificationCenter({
                   deleteAllNotifications(notifications).catch(() => {});
                   setOpen(false);
                 }}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:text-[#DB2777] cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C4B5FD] hover:text-[#F472B6] cursor-pointer"
               >
                 <Trash2 size={11} />
                 <span>Clear all</span>
@@ -236,47 +236,47 @@ export const NotificationCenter = memo(function NotificationCenter({
             )}
           </div>
 
-          <div className="max-h-80 overflow-y-auto divide-y divide-[#F3EEFF]">
+          <div className="max-h-80 overflow-y-auto divide-y divide-white/8">
             {groupedNotifications.length > 0 ? (
               groupedNotifications.map((group) => (
                 <button
                   key={group.groupKey}
                   type="button"
                   onClick={() => handleGroupClick(group)}
-                  className="w-full px-4 py-3 text-left flex items-start gap-2.5 hover:bg-[#FAF8FF] transition-colors cursor-pointer"
+                  className="w-full px-4 py-3 text-left flex items-start gap-2.5 hover:bg-white/6 transition-colors cursor-pointer"
                 >
                   {group.senderProfile?.profilePicture ? (
                     <img
                       src={group.senderProfile.profilePicture}
                       alt={group.senderProfile.displayName}
-                      className="w-8 h-8 rounded-full object-cover border border-[#DDD6FE] shrink-0 mt-0.5"
+                      className="w-8 h-8 rounded-full object-cover border border-white/15 shrink-0 mt-0.5"
                     />
                   ) : (
-                    <div className="w-8 h-8 rounded-full bg-[#F5F3FF] border border-[#DDD6FE] flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-8 h-8 rounded-full bg-[#2B2640] border border-white/15 flex items-center justify-center shrink-0 mt-0.5">
                       {renderIcon(group.type)}
                     </div>
                   )}
 
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-[#1E1038] truncate">
+                      <p className="text-xs font-bold text-white truncate">
                         {group.senderProfile
                           ? `${group.senderProfile.displayName}`
                           : group.title}
                       </p>
                       {group.count > 1 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[#F5F3FF] border border-[#DDD6FE] text-[10px] font-bold text-[#6D28D9] shrink-0 tabular-nums">
+                        <span className="px-1.5 py-0.5 rounded-full bg-[#7C3AED]/30 border border-[#A855F7]/40 text-[10px] font-bold text-[#FDE047] shrink-0 tabular-nums">
                           {group.count}
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-[#5B4B7A] line-clamp-2">
+                    <p className="text-[11px] text-[#B8B2CC] line-clamp-2">
                       {group.count > 1
                         ? `Latest: ${group.latestBody}`
                         : group.latestBody}
                     </p>
                     {group.latestCreatedAt && (
-                      <p className="text-[10px] text-[#7E6FA0]">
+                      <p className="text-[10px] text-[#8E87A8]">
                         {group.latestCreatedAt.toDate().toLocaleString([], {
                           month: 'short',
                           day: 'numeric',
@@ -289,7 +289,7 @@ export const NotificationCenter = memo(function NotificationCenter({
                 </button>
               ))
             ) : (
-              <div className="px-4 py-8 text-center text-xs text-[#6B5B8E]">
+              <div className="px-4 py-8 text-center text-xs text-[#9B95B0]">
                 No notifications yet.
               </div>
             )}

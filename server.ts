@@ -671,6 +671,144 @@ async function startServer() {
   // -------------------------------------------------------------------------
   // Backend-Driven Discovery Feed, Viewer Heartbeats, Top Supporters & PK
   // -------------------------------------------------------------------------
+  const reverseGeocodeCache = new Map<
+    string,
+    {
+      city: string;
+      region: string;
+      country: string;
+      countryCode: string;
+      cachedAtMs: number;
+    }
+  >();
+
+  app.get('/api/location/reverse', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const rawLat = Array.isArray(req.query.lat) ? req.query.lat[0] : req.query.lat;
+      const rawLng = Array.isArray(req.query.lng) ? req.query.lng[0] : req.query.lng;
+      const lat = Number(rawLat);
+      const lng = Number(rawLng);
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180
+      ) {
+        res.status(400).json({ error: 'Valid lat and lng query parameters are required.' });
+        return;
+      }
+
+      const cacheKey = `${lat.toFixed(2)},${lng.toFixed(2)}`;
+      const cached = reverseGeocodeCache.get(cacheKey);
+      if (cached && Date.now() - cached.cachedAtMs < 12 * 3_600_000) {
+        discoveryAndPkEngine.updateMemberLocation(identity.uid, {
+          city: cached.city,
+          country: cached.country,
+          lat,
+          lng,
+        });
+        res.json({
+          city: cached.city,
+          region: cached.region,
+          country: cached.country,
+          countryCode: cached.countryCode,
+          lat,
+          lng,
+        });
+        return;
+      }
+
+      let city = '';
+      let region = '';
+      let country = 'Philippines';
+      let countryCode = 'PH';
+
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 4500);
+        const geoRes = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}&zoom=10&addressdetails=1`,
+          {
+            headers: {
+              Accept: 'application/json',
+              'User-Agent': 'HIRAYA-App/1.0',
+            },
+            signal: controller.signal,
+          }
+        );
+        clearTimeout(timeout);
+        if (geoRes.ok) {
+          const json = (await geoRes.json()) as {
+            address?: Record<string, string | undefined>;
+          };
+          const addr = json.address ?? {};
+          city = String(
+            addr.city ||
+              addr.town ||
+              addr.municipality ||
+              addr.suburb ||
+              addr.city_district ||
+              addr.state_district ||
+              addr.province ||
+              addr.state ||
+              ''
+          ).trim();
+          region = String(addr.region || addr.state || '').trim();
+          country = String(addr.country || 'Philippines').trim();
+          countryCode = String(addr.country_code || 'PH').trim().toUpperCase();
+        }
+      } catch {
+        // Fallback smoothly if Nominatim is temporarily unreachable
+      }
+
+      if (!city) {
+        city = region || country || 'Manila';
+      }
+
+      reverseGeocodeCache.set(cacheKey, {
+        city,
+        region,
+        country,
+        countryCode,
+        cachedAtMs: Date.now(),
+      });
+
+      discoveryAndPkEngine.updateMemberLocation(identity.uid, {
+        city,
+        country,
+        lat,
+        lng,
+      });
+
+      res.json({ city, region, country, countryCode, lat, lng });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/location/update', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const identity = await verifyBearerIdentity(req.headers.authorization);
+      const city = typeof req.body?.city === 'string' ? req.body.city.trim().slice(0, 80) : '';
+      const country =
+        typeof req.body?.country === 'string' ? req.body.country.trim().slice(0, 80) : '';
+      const lat = typeof req.body?.lat === 'number' ? req.body.lat : Number(req.body?.lat);
+      const lng = typeof req.body?.lng === 'number' ? req.body.lng : Number(req.body?.lng);
+      discoveryAndPkEngine.updateMemberLocation(identity.uid, {
+        city: city || undefined,
+        country: country || undefined,
+        lat: Number.isFinite(lat) ? lat : undefined,
+        lng: Number.isFinite(lng) ? lng : undefined,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.get('/api/discovery/feed', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const identity = await verifyBearerIdentity(req.headers.authorization);
@@ -679,6 +817,9 @@ async function startServer() {
         category: Array.isArray(req.query.category) ? req.query.category[0] : req.query.category,
         q: Array.isArray(req.query.q) ? req.query.q[0] : req.query.q,
         city: Array.isArray(req.query.city) ? req.query.city[0] : req.query.city,
+        country: Array.isArray(req.query.country) ? req.query.country[0] : req.query.country,
+        lat: Array.isArray(req.query.lat) ? req.query.lat[0] : req.query.lat,
+        lng: Array.isArray(req.query.lng) ? req.query.lng[0] : req.query.lng,
       });
       res.json(result);
     } catch (err) {

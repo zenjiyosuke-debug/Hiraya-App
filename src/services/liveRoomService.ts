@@ -42,6 +42,7 @@ import {
   registerLiveRoomOnServer,
   sendViewerHeartbeatToServer,
 } from './discoveryService';
+import { readCachedGpsLocation } from '../utils/geolocation';
 
 const YOUTUBE_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 export const YOUTUBE_SYNC_PREFIX = '[[YT_SYNC]]';
@@ -801,6 +802,7 @@ export async function createLiveRoom(
     heartCount: 0,
   };
 
+  const cachedGps = readCachedGpsLocation();
   const serverRoomSyncPayload = {
     roomId,
     title: cleanTitle,
@@ -812,6 +814,14 @@ export async function createLiveRoom(
     maxSeats: clampedSeats,
     accessMode,
     isRestricted: Boolean(isRestricted),
+    ...(cachedGps?.city || hostAccount.city
+      ? { city: cachedGps?.city || hostAccount.city }
+      : {}),
+    ...(cachedGps?.country || hostAccount.country
+      ? { country: cachedGps?.country || hostAccount.country }
+      : {}),
+    ...(typeof cachedGps?.lat === 'number' ? { lat: cachedGps.lat } : {}),
+    ...(typeof cachedGps?.lng === 'number' ? { lng: cachedGps.lng } : {}),
   };
 
   const path = `liveRooms/${roomId}`;

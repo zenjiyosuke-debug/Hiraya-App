@@ -1231,7 +1231,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
   // Live Setup state (immediately rendered when Live tab is visible without activeRoom)
   const [newRoomTitle, setNewRoomTitle] = useState('');
-  const [newRoomType, setNewRoomType] = useState<LiveRoomType>('multi_guest');
+  const [newRoomType, setNewRoomType] = useState<LiveRoomType>('standard_live');
   const [newRoomMaxSeats, setNewRoomMaxSeats] = useState<number>(5);
   const [newRoomCategory, setNewRoomCategory] = useState<string>('Just Chatting');
   const [newRoomEventTitle, setNewRoomEventTitle] = useState<string>('');
@@ -1256,7 +1256,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     if (!uid || setupHydratedUid === uid) return;
     const saved = loadPersistedLiveSetup(uid);
     if (saved) {
-      if (saved.roomType) setNewRoomType(saved.roomType);
+      if (saved.roomType && !openSetupTrigger && filterMode === 'all') {
+        setNewRoomType(saved.roomType);
+      }
       if (typeof saved.roomTitle === 'string') setNewRoomTitle(saved.roomTitle);
       if (typeof saved.roomCategory === 'string') setNewRoomCategory(saved.roomCategory);
       if (typeof saved.roomEventTitle === 'string') {
@@ -1265,7 +1267,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       if (typeof saved.roomCoverUrl === 'string') {
         setNewRoomCoverUrl(saved.roomCoverUrl);
       }
-      if (typeof saved.maxSeats === 'number') {
+      if (typeof saved.maxSeats === 'number' && !openSetupTrigger && filterMode === 'all') {
         const needsThreeMin =
           saved.roomType === 'multi_guest' ||
           saved.roomType === 'video' ||
@@ -1682,6 +1684,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const mySeatRef = useRef<LiveRoomSeat | null>(null);
   const seatsRef = useRef<LiveRoomSeat[]>(seats);
   seatsRef.current = seats;
+  const roomViewersRef = useRef<LiveRoomViewer[]>(roomViewers);
+  roomViewersRef.current = roomViewers;
   const hasActivePkRef = useRef(false);
   const seenActiveRoomInFeedRef = useRef(false);
   const myAccountRef = useRef<UserAccount | null>(myAccount);
@@ -7516,15 +7520,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
         [
           room.hostUid,
           me.uid,
-          ...seats.map((s) => s.uid),
-          ...roomViewers.slice(0, 20).map((v) => v.uid),
+          ...seatsRef.current.map((s) => s.uid),
+          ...roomViewersRef.current.slice(0, 20).map((v) => v.uid),
         ].filter(Boolean)
       )
     );
     if (candidateUids.length === 0) return;
     const badges = await fetchUserRankingBadges(candidateUids);
-    setRankingBadgesByUid(badges);
-  }, [seats, roomViewers]);
+    if (activeRoomRef.current?.id === room.id) {
+      setRankingBadgesByUid(badges);
+    }
+  }, []);
 
   useEffect(() => {
     if (!activeRoom?.id || !myAccount?.uid) {
@@ -7533,9 +7539,24 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     }
     const timer = window.setTimeout(() => {
       void refreshRoomRankingBadges();
-    }, 500);
+    }, 450);
     return () => window.clearTimeout(timer);
-  }, [activeRoom?.id, myAccount?.uid, giftTransactions.length, refreshRoomRankingBadges]);
+  }, [
+    activeRoom?.id,
+    myAccount?.uid,
+    giftTransactions.length,
+    seats.length,
+    roomViewers.length,
+    refreshRoomRankingBadges,
+  ]);
+
+  useEffect(() => {
+    if (!activeRoom?.id || !myAccount?.uid) return;
+    const interval = window.setInterval(() => {
+      void refreshRoomRankingBadges();
+    }, 12_000);
+    return () => window.clearInterval(interval);
+  }, [activeRoom?.id, myAccount?.uid, refreshRoomRankingBadges]);
 
   const refreshServerRoomSignals = useCallback(async (roomId: string) => {
     const [battles, supporters] = await Promise.all([
@@ -8999,7 +9020,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   ref={prevPreviewRef}
                   aria-hidden="true"
                   style={{ display: 'none' }}
-                  className="pointer-events-none absolute inset-x-0 bottom-full h-full flex-col items-center justify-center overflow-hidden bg-[#080217] px-6 text-center"
+                  className="pointer-events-none absolute inset-x-0 bottom-full h-full flex-col justify-end overflow-hidden bg-[#1A131E]"
                 >
                   <img
                     src={
@@ -9010,25 +9031,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     alt=""
                     loading="lazy"
                     decoding="async"
-                    className="absolute inset-0 w-full h-full object-cover opacity-35 scale-105"
+                    className="absolute inset-0 w-full h-full object-cover scale-105 blur-md opacity-75"
                   />
-                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(124,58,237,0.35),rgba(8,2,23,0.92)_75%)]" />
-                  <div className="relative z-10 flex flex-col items-center gap-2.5 max-w-xs">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E11D48] text-[10px] font-extrabold text-white shadow">
-                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                      PREVIOUS LIVE
-                    </span>
-                    <img
-                      src={adjacentSwipeRooms.prev.hostAvatar || '/hiraya-emblem.svg'}
-                      alt={adjacentSwipeRooms.prev.hostName}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-20 h-20 rounded-full object-cover ring-2 ring-[#E879F9] shadow-[0_0_24px_rgba(168,85,247,0.6)]"
-                    />
-                    <p className="text-sm font-extrabold text-white truncate max-w-full">
+                  <div className="absolute inset-0 bg-gradient-to-b from-[#6B4A2B]/40 via-black/25 to-black/75" />
+                  <div className="relative z-10 px-4 pb-8 space-y-1">
+                    <p className="text-sm font-bold text-white truncate drop-shadow">
                       {adjacentSwipeRooms.prev.hostName}
                     </p>
-                    <p className="text-xs font-medium text-[#E9D5FF] line-clamp-2">
+                    <p className="text-xs font-medium text-white/85 truncate drop-shadow">
                       {adjacentSwipeRooms.prev.title}
                     </p>
                   </div>
@@ -9041,7 +9051,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   ref={nextPreviewRef}
                   aria-hidden="true"
                   style={{ display: 'none' }}
-                  className="pointer-events-none absolute inset-x-0 top-full h-full flex-col items-center justify-center overflow-hidden bg-[#080217] px-6 text-center"
+                  className="pointer-events-none absolute inset-x-0 top-full h-full flex-col justify-end overflow-hidden bg-[#1A131E]"
                 >
                   <img
                     src={
@@ -9052,25 +9062,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     alt=""
                     loading="lazy"
                     decoding="async"
-                    className="absolute inset-0 w-full h-full object-cover opacity-35 scale-105"
+                    className="absolute inset-0 w-full h-full object-cover scale-105 blur-md opacity-75"
                   />
-                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(124,58,237,0.35),rgba(8,2,23,0.92)_75%)]" />
-                  <div className="relative z-10 flex flex-col items-center gap-2.5 max-w-xs">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E11D48] text-[10px] font-extrabold text-white shadow">
-                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                      NEXT LIVE
-                    </span>
-                    <img
-                      src={adjacentSwipeRooms.next.hostAvatar || '/hiraya-emblem.svg'}
-                      alt={adjacentSwipeRooms.next.hostName}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-20 h-20 rounded-full object-cover ring-2 ring-[#E879F9] shadow-[0_0_24px_rgba(168,85,247,0.6)]"
-                    />
-                    <p className="text-sm font-extrabold text-white truncate max-w-full">
+                  <div className="absolute inset-0 bg-gradient-to-b from-[#6B4A2B]/40 via-black/25 to-black/75" />
+                  <div className="relative z-10 px-4 pb-8 space-y-1">
+                    <p className="text-sm font-bold text-white truncate drop-shadow">
                       {adjacentSwipeRooms.next.hostName}
                     </p>
-                    <p className="text-xs font-medium text-[#E9D5FF] line-clamp-2">
+                    <p className="text-xs font-medium text-white/85 truncate drop-shadow">
                       {adjacentSwipeRooms.next.title}
                     </p>
                   </div>
@@ -10021,17 +10020,17 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             )}
 
             {inviteModalOpen && isHost && (
-              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-3.5 space-y-2.5 max-h-[42vh] overflow-y-auto shadow-[0_-10px_30px_rgba(30,16,60,0.2)]">
+              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-[#221E32] text-[#F8FAFC] border border-white/10 p-3.5 space-y-2.5 max-h-[42vh] overflow-y-auto shadow-[0_-10px_30px_rgba(0,0,0,0.45)]">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-extrabold text-[#1E103C] flex items-center gap-1.5">
-                    <UserPlus size={14} className="text-[#7C3AED]" />
+                  <p className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <UserPlus size={14} className="text-[#C084FC]" />
                     <span>Invite Member to Stage</span>
                   </p>
                   <button
                     type="button"
                     onClick={() => setInviteModalOpen(false)}
                     aria-label="Close invite modal"
-                    className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-500 flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
                   >
                     <X size={14} />
                   </button>
@@ -10066,19 +10065,20 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             setSendingInvites(false);
                           }
                         }}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] hover:border-[#7C3AED] text-left cursor-pointer transition-colors"
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#191627] border border-white/10 hover:border-[#C084FC] text-left cursor-pointer transition-colors"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <img
                             src={m.profilePicture || '/hiraya-emblem.svg'}
                             alt={m.displayName}
-                            className="w-7 h-7 rounded-full object-cover border border-[#DDD6FE] shrink-0"
+                            referrerPolicy="no-referrer"
+                            className="w-7 h-7 rounded-full object-cover border border-white/15 shrink-0"
                           />
-                          <span className="text-xs font-bold text-[#1E103C] truncate">
+                          <span className="text-xs font-bold text-white truncate">
                             {m.displayName}
                           </span>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full bg-[#EDE9FE] text-[10px] font-extrabold text-[#6D28D9] shrink-0">
+                        <span className="px-2.5 py-1 rounded-full bg-[#7C3AED]/25 border border-[#C084FC]/30 text-[10px] font-extrabold text-[#E9D5FF] shrink-0">
                           Invite
                         </span>
                       </button>
@@ -10088,16 +10088,16 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             )}
 
             {activeSheet === 'music' && (
-              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-3.5 space-y-2.5 shadow-[0_-10px_30px_rgba(30,16,60,0.2)]">
+              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-[#221E32] text-[#F8FAFC] border border-white/10 p-3.5 space-y-2.5 shadow-[0_-10px_30px_rgba(0,0,0,0.45)]">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-extrabold text-[#1E103C] flex items-center gap-1.5">
-                    <Music size={14} className="text-[#7C3AED]" />
+                  <p className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <Music size={14} className="text-[#C084FC]" />
                     <span>Room Ambient Music</span>
                   </p>
                   <button
                     type="button"
                     onClick={() => setActiveSheet(null)}
-                    className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-500 flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
                   >
                     <X size={14} />
                   </button>
@@ -10112,8 +10112,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         onClick={() => handleToggleAmbientTrack(track.id)}
                         className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border cursor-pointer ${
                           playing
-                            ? 'bg-gradient-to-r from-[#7C3AED] to-[#9333EA] border-[#7C3AED] text-white'
-                            : 'bg-[#FAF8FE] border-[#EDE9FE] text-[#1E103C] hover:border-[#C084FC]'
+                            ? 'bg-gradient-to-r from-[#7C3AED] to-[#9333EA] border-[#C084FC] text-white'
+                            : 'bg-[#191627] border-white/10 text-[#E2DFF0] hover:border-[#C084FC]/50'
                         }`}
                       >
                         {playing ? '❚❚ ' : '▶ '}
@@ -10126,16 +10126,16 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             )}
 
             {activeSheet === 'effects' && (
-              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-3.5 space-y-2.5 max-h-[42vh] overflow-y-auto shadow-[0_-10px_30px_rgba(30,16,60,0.2)]">
+              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-[#221E32] text-[#F8FAFC] border border-white/10 p-3.5 space-y-2.5 max-h-[42vh] overflow-y-auto shadow-[0_-10px_30px_rgba(0,0,0,0.45)]">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-extrabold text-[#1E103C] flex items-center gap-1.5">
-                    <Wand2 size={14} className="text-[#7C3AED]" />
+                  <p className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <Wand2 size={14} className="text-[#C084FC]" />
                     <span>Stage Filters &amp; Effects</span>
                   </p>
                   <button
                     type="button"
                     onClick={() => setActiveSheet(null)}
-                    className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-500 flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
                   >
                     <X size={14} />
                   </button>
@@ -10162,10 +10162,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             colorFilter: { id: flt.id, intensity },
                           }));
                         }}
-                        className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer whitespace-nowrap ${
                           active
-                            ? 'bg-[#7C3AED] border-[#7C3AED] text-white'
-                            : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600'
+                            ? 'bg-[#7C3AED] border-[#C084FC] text-white'
+                            : 'bg-[#191627] border-white/10 text-[#B8B2CC] hover:text-white'
                         }`}
                       >
                         {flt.label}
@@ -10197,10 +10197,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                           },
                         }));
                       }}
-                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer whitespace-nowrap ${
                         studioSettings.effectId === ef.id
-                          ? 'bg-[#7C3AED] border-[#7C3AED] text-white'
-                          : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600'
+                          ? 'bg-[#7C3AED] border-[#C084FC] text-white'
+                          : 'bg-[#191627] border-white/10 text-[#B8B2CC] hover:text-white'
                       }`}
                     >
                       {ef.label}
@@ -10234,10 +10234,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             },
                           }))
                         }
-                        className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer whitespace-nowrap ${
                           studioSettings.stickerBadge === st.badge
-                            ? 'bg-[#F3EEFF] border-[#7C3AED] text-[#6D28D9]'
-                            : 'bg-[#FAF8FE] border-[#EDE9FE] text-slate-600'
+                            ? 'bg-[#7C3AED]/30 border-[#C084FC] text-white'
+                            : 'bg-[#191627] border-white/10 text-[#B8B2CC] hover:text-white'
                         }`}
                       >
                         {st.label}
@@ -10249,24 +10249,24 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             )}
 
             {activeSheet === 'guests' && (
-              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-3.5 space-y-2.5 max-h-[44vh] overflow-y-auto shadow-[0_-10px_30px_rgba(30,16,60,0.2)]">
+              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-[#221E32] text-[#F8FAFC] border border-white/10 p-3.5 space-y-2.5 max-h-[44vh] overflow-y-auto shadow-[0_-10px_30px_rgba(0,0,0,0.45)]">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-extrabold text-[#1E103C] flex items-center gap-1.5">
-                    <Users size={14} className="text-[#7C3AED]" />
+                  <p className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <Users size={14} className="text-[#C084FC]" />
                     <span>Stage Slots ({seats.length}/{activeRoom.maxSeats} occupied)</span>
                   </p>
                   <button
                     type="button"
                     onClick={() => setActiveSheet(null)}
-                    className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-500 flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
                   >
                     <X size={14} />
                   </button>
                 </div>
 
                 {isHost && (
-                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#F3EEFF] border border-[#DDD6FE]">
-                    <span className="text-[11px] font-bold text-[#1E103C]">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#191627] border border-white/10">
+                    <span className="text-[11px] font-bold text-[#E2DFF0]">
                       Guest Slot Capacity
                     </span>
                     <div className="flex items-center gap-2">
@@ -10294,11 +10294,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             handleAdjustSeatCount(activeRoom.maxSeats - 1);
                           }
                         }}
-                        className="w-6 h-6 rounded-full bg-white border border-[#DDD6FE] text-[#6D28D9] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                        className="w-6 h-6 rounded-full bg-[#221E32] border border-white/15 text-[#E9D5FF] flex items-center justify-center disabled:opacity-35 cursor-pointer"
                       >
                         <Minus size={11} />
                       </button>
-                      <span className="text-xs font-extrabold text-[#6D28D9] tabular-nums">
+                      <span className="text-xs font-extrabold text-[#C084FC] tabular-nums">
                         {activeRoom.maxSeats}
                       </span>
                       <button
@@ -10344,9 +10344,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     return (
                       <div
                         key={idx}
-                        className="px-2.5 py-2 rounded-xl bg-[#FAF8FE] border border-[#EDE9FE] flex items-center justify-between gap-1.5"
+                        className="px-2.5 py-2 rounded-xl bg-[#191627] border border-white/10 flex items-center justify-between gap-1.5"
                       >
-                        <span className="text-[11px] font-semibold text-[#1E103C] truncate">
+                        <span className="text-[11px] font-semibold text-[#E2DFF0] truncate">
                           {seat
                             ? `${idx + 1}. ${seat.displayName}`
                             : locked
@@ -10358,7 +10358,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             <button
                               type="button"
                               onClick={() => handleKickSeat(idx)}
-                              className="text-[10px] font-bold text-rose-600 cursor-pointer"
+                              className="text-[10px] font-bold text-rose-400 cursor-pointer"
                             >
                               Remove
                             </button>
@@ -10368,7 +10368,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                               disabled={updatingLock}
                               onClick={() => void handleToggleLockSeat(idx)}
                               className={`text-[10px] font-bold cursor-pointer ${
-                                locked ? 'text-emerald-600' : 'text-[#6D28D9]'
+                                locked ? 'text-emerald-400' : 'text-[#C084FC]'
                               }`}
                             >
                               {locked ? 'Unlock' : 'Lock'}
@@ -10382,7 +10382,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                               setActiveSheet(null);
                               void handleTakeSeat(idx);
                             }}
-                            className="text-[10px] font-bold text-[#6D28D9] cursor-pointer"
+                            className="text-[10px] font-bold text-[#C084FC] cursor-pointer"
                           >
                             Join
                           </button>
@@ -10395,15 +10395,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             )}
 
             {activeSheet === 'more' && (
-              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-3.5 space-y-2.5 shadow-[0_-10px_30px_rgba(30,16,60,0.2)]">
+              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-[#221E32] text-[#F8FAFC] border border-white/10 p-3.5 space-y-2.5 shadow-[0_-10px_30px_rgba(0,0,0,0.45)]">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-extrabold text-[#1E103C]">
+                  <p className="text-xs font-extrabold text-white">
                     Live Tools &amp; Controls
                   </p>
                   <button
                     type="button"
                     onClick={() => setActiveSheet(null)}
-                    className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-500 flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
                   >
                     <X size={14} />
                   </button>
@@ -10414,18 +10414,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       <button
                         type="button"
                         onClick={handleToggleCamera}
-                        className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] text-[#1E103C] font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                        className="p-2.5 rounded-2xl bg-[#191627] border border-white/10 hover:border-white/20 text-[#E2DFF0] font-semibold flex flex-col items-center gap-1 cursor-pointer"
                       >
-                        {isCameraEnabled ? <Video size={16} className="text-[#7C3AED]" /> : <VideoOff size={16} className="text-rose-500" />}
+                        {isCameraEnabled ? <Video size={16} className="text-[#C084FC]" /> : <VideoOff size={16} className="text-rose-400" />}
                         <span>{isCameraEnabled ? 'Cam On' : 'Cam Off'}</span>
                       </button>
                       <button
                         type="button"
                         disabled={flippingCamera}
                         onClick={handleFlipCamera}
-                        className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] text-[#1E103C] font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                        className="p-2.5 rounded-2xl bg-[#191627] border border-white/10 hover:border-white/20 text-[#E2DFF0] font-semibold flex flex-col items-center gap-1 cursor-pointer"
                       >
-                        <SwitchCamera size={16} className="text-[#6D28D9]" />
+                        <SwitchCamera size={16} className="text-[#C084FC]" />
                         <span>Flip Cam</span>
                       </button>
                     </>
@@ -10434,27 +10434,27 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                   <button
                     type="button"
                     onClick={() => setActiveSheet('effects')}
-                    className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] text-[#1E103C] font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                    className="p-2.5 rounded-2xl bg-[#191627] border border-white/10 hover:border-white/20 text-[#E2DFF0] font-semibold flex flex-col items-center gap-1 cursor-pointer"
                   >
-                    <Wand2 size={16} className="text-[#6D28D9]" />
+                    <Wand2 size={16} className="text-[#C084FC]" />
                     <span>Effects</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setActiveSheet('music')}
-                    className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] text-[#1E103C] font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                    className="p-2.5 rounded-2xl bg-[#191627] border border-white/10 hover:border-white/20 text-[#E2DFF0] font-semibold flex flex-col items-center gap-1 cursor-pointer"
                   >
-                    <Music size={16} className="text-[#6D28D9]" />
+                    <Music size={16} className="text-[#C084FC]" />
                     <span>Music</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setActiveSheet('guests')}
-                    className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] text-[#1E103C] font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                    className="p-2.5 rounded-2xl bg-[#191627] border border-white/10 hover:border-white/20 text-[#E2DFF0] font-semibold flex flex-col items-center gap-1 cursor-pointer"
                   >
-                    <Users size={16} className="text-[#6D28D9]" />
+                    <Users size={16} className="text-[#C084FC]" />
                     <span>Guests</span>
                   </button>
 
@@ -10466,9 +10466,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                           setActiveSheet(null);
                           setInviteModalOpen(true);
                         }}
-                        className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] text-[#1E103C] font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                        className="p-2.5 rounded-2xl bg-[#191627] border border-white/10 hover:border-white/20 text-[#E2DFF0] font-semibold flex flex-col items-center gap-1 cursor-pointer"
                       >
-                        <UserPlus size={16} className="text-[#6D28D9]" />
+                        <UserPlus size={16} className="text-[#C084FC]" />
                         <span>Invite</span>
                       </button>
                       <button
@@ -10477,9 +10477,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                           setActiveSheet(null);
                           setPkModalOpen(true);
                         }}
-                        className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] text-[#1E103C] font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                        className="p-2.5 rounded-2xl bg-[#191627] border border-white/10 hover:border-white/20 text-[#E2DFF0] font-semibold flex flex-col items-center gap-1 cursor-pointer"
                       >
-                        <Swords size={16} className="text-[#6D28D9]" />
+                        <Swords size={16} className="text-[#C084FC]" />
                         <span>PK Battle</span>
                       </button>
                     </>
@@ -10489,9 +10489,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     <button
                       type="button"
                       onClick={() => void handleToggleScreenShare()}
-                      className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] text-[#1E103C] font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                      className="p-2.5 rounded-2xl bg-[#191627] border border-white/10 hover:border-white/20 text-[#E2DFF0] font-semibold flex flex-col items-center gap-1 cursor-pointer"
                     >
-                      {isScreenSharing ? <MonitorOff size={16} className="text-rose-500" /> : <Monitor size={16} className="text-[#6D28D9]" />}
+                      {isScreenSharing ? <MonitorOff size={16} className="text-rose-400" /> : <Monitor size={16} className="text-[#C084FC]" />}
                       <span>{isScreenSharing ? 'Stop Share' : 'Share Screen'}</span>
                     </button>
                   )}
@@ -10502,9 +10502,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       setActiveSheet(null);
                       onMinimize();
                     }}
-                    className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] text-[#1E103C] font-semibold flex flex-col items-center gap-1 cursor-pointer"
+                    className="p-2.5 rounded-2xl bg-[#191627] border border-white/10 hover:border-white/20 text-[#E2DFF0] font-semibold flex flex-col items-center gap-1 cursor-pointer"
                   >
-                    <Minimize2 size={16} className="text-[#6D28D9]" />
+                    <Minimize2 size={16} className="text-[#C084FC]" />
                     <span>Minimize</span>
                   </button>
                 </div>
@@ -10512,16 +10512,16 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             )}
 
             {activeSheet === 'ranking' && (
-              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-3.5 space-y-2.5 max-h-[42vh] overflow-y-auto shadow-[0_-10px_30px_rgba(30,16,60,0.2)]">
+              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-[#221E32] text-[#F8FAFC] border border-white/10 p-3.5 space-y-2.5 max-h-[42vh] overflow-y-auto shadow-[0_-10px_30px_rgba(0,0,0,0.45)]">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-extrabold text-[#1E103C] flex items-center gap-1.5">
-                    <Flame size={14} className="text-[#7C3AED]" />
+                  <p className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <Flame size={14} className="text-[#C084FC]" />
                     <span>HIRAYA Hourly Ranking</span>
                   </p>
                   <button
                     type="button"
                     onClick={() => setActiveSheet(null)}
-                    className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-500 flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
                   >
                     <X size={14} />
                   </button>
@@ -10535,24 +10535,25 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                         key={r.id}
                         className={`flex items-center justify-between gap-2 px-3 py-2 rounded-2xl border ${
                           r.id === activeRoom.id
-                            ? 'bg-[#F3EEFF] border-[#7C3AED]'
-                            : 'bg-[#FAF8FE] border-[#EDE9FE]'
+                            ? 'bg-[#7C3AED]/25 border-[#C084FC]'
+                            : 'bg-[#191627] border-white/10'
                         }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[11px] font-extrabold text-[#6D28D9] w-4">
+                          <span className="text-[11px] font-extrabold text-[#C084FC] w-4">
                             #{rankIdx + 1}
                           </span>
                           <img
                             src={r.hostAvatar || '/hiraya-emblem.svg'}
                             alt={r.hostName}
-                            className="w-7 h-7 rounded-full object-cover border border-[#DDD6FE]"
+                            referrerPolicy="no-referrer"
+                            className="w-7 h-7 rounded-full object-cover border border-white/15"
                           />
-                          <span className="text-xs font-bold text-[#1E103C] truncate">
+                          <span className="text-xs font-bold text-white truncate">
                             {r.hostName}
                           </span>
                         </div>
-                        <span className="text-[11px] font-extrabold text-[#6D28D9] tabular-nums">
+                        <span className="text-[11px] font-extrabold text-[#C084FC] tabular-nums">
                           {(r.diamondScore ?? 0).toLocaleString()} 💎
                         </span>
                       </div>
@@ -10562,14 +10563,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             )}
 
             {giftDrawerOpen && (
-              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-3.5 space-y-2.5 max-h-[46vh] overflow-y-auto shadow-[0_-10px_30px_rgba(30,16,60,0.2)]">
+              <div className="relative z-30 mx-3 mb-2 rounded-3xl bg-[#221E32] text-[#F8FAFC] border border-white/10 p-3.5 space-y-2.5 max-h-[46vh] overflow-y-auto shadow-[0_-10px_30px_rgba(0,0,0,0.45)]">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <Gift size={15} className="text-[#7C3AED]" />
-                    <span className="text-xs font-extrabold text-[#1E103C]">
+                    <Gift size={15} className="text-[#C084FC]" />
+                    <span className="text-xs font-extrabold text-white">
                       Send Virtual Gift
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#F3EEFF] text-[10.5px] font-extrabold text-[#6D28D9] tabular-nums">
+                    <span className="px-2 py-0.5 rounded-full bg-[#7C3AED]/25 border border-[#C084FC]/30 text-[10.5px] font-extrabold text-[#E9D5FF] tabular-nums">
                       {(wallet?.diamondBalance ?? 0).toLocaleString()} 💎
                     </span>
                   </div>
@@ -10588,7 +10589,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                       type="button"
                       onClick={() => setGiftDrawerOpen(false)}
                       aria-label="Close gift drawer"
-                      className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-500 flex items-center justify-center cursor-pointer"
+                      className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
                     >
                       <X size={14} />
                     </button>
@@ -10598,7 +10599,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 {giftRecipientCandidates.length > 0 ? (
                   <>
                     <div className="flex items-center gap-2 text-[11px]">
-                      <span className="font-semibold text-slate-500">Send to:</span>
+                      <span className="font-semibold text-[#B8B2CC]">Send to:</span>
                       <select
                         value={
                           giftRecipientCandidates.some((c) => c.uid === giftReceiverUid)
@@ -10606,10 +10607,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                             : giftRecipientCandidates[0]?.uid
                         }
                         onChange={(e) => setGiftReceiverUid(e.target.value)}
-                        className="px-2.5 py-1 rounded-xl bg-[#FAF8FE] border border-[#DDD6FE] text-xs font-bold text-[#1E103C]"
+                        className="px-2.5 py-1 rounded-xl bg-[#191627] border border-white/15 text-xs font-bold text-white"
                       >
                         {giftRecipientCandidates.map((c) => (
-                          <option key={c.uid} value={c.uid}>
+                          <option key={c.uid} value={c.uid} className="bg-[#161423] text-white">
                             {c.label}
                           </option>
                         ))}
@@ -10623,16 +10624,16 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                           type="button"
                           disabled={sendingGift}
                           onClick={() => void handleSendGift(gift)}
-                          className="p-2.5 rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] hover:border-[#7C3AED] hover:bg-[#F3EEFF] flex flex-col items-center gap-1 text-center cursor-pointer disabled:opacity-50 transition-colors touch-manipulation"
+                          className="p-2.5 rounded-2xl bg-[#191627] border border-white/10 hover:border-[#C084FC] hover:bg-[#7C3AED]/15 flex flex-col items-center gap-1 text-center cursor-pointer disabled:opacity-50 transition-colors touch-manipulation"
                         >
                           <span className="text-xl">{gift.icon}</span>
-                          <span className="text-[10.5px] font-bold text-[#1E103C] truncate w-full">
+                          <span className="text-[10.5px] font-bold text-white truncate w-full">
                             {gift.name}
                           </span>
-                          <span className="text-[10px] font-extrabold text-[#6D28D9] tabular-nums">
+                          <span className="text-[10px] font-extrabold text-[#C084FC] tabular-nums">
                             {gift.diamonds} 💎
                           </span>
-                          <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-amber-600 tabular-nums">
+                          <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-amber-400 tabular-nums">
                             +{gift.creatorShare} <BeanIcon size={9} />
                           </span>
                         </button>
@@ -10640,7 +10641,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     </div>
                   </>
                 ) : (
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-[#9B95B0]">
                     Invite a guest or wait for viewers to join to send gifts.
                   </p>
                 )}
@@ -11196,9 +11197,9 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       {/* Setup / Connecting Screen when no activeRoom is open */}
       {isStageVisible && !activeRoom && (
         (joiningRoomId || initialJoinRoomId) ? (
-          <section className="fixed inset-0 z-50 bg-[#080217]/88 flex items-center justify-center px-6">
-            <div className="rounded-3xl bg-white border border-[#EDE9FE] px-6 py-5 flex items-center gap-3 text-sm font-extrabold text-[#1E103C] shadow-[0_18px_40px_rgba(30,16,60,0.22)]">
-              <Loader2 size={18} className="animate-spin text-[#7C3AED]" />
+          <section className="fixed inset-0 z-50 bg-[#161423]/90 flex items-center justify-center px-6">
+            <div className="rounded-3xl bg-[#221E32] border border-white/10 px-6 py-5 flex items-center gap-3 text-sm font-extrabold text-white shadow-[0_18px_40px_rgba(0,0,0,0.45)]">
+              <Loader2 size={18} className="animate-spin text-[#C084FC]" />
               <span>Connecting to Live Stage...</span>
             </div>
           </section>

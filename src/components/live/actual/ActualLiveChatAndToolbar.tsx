@@ -1417,21 +1417,21 @@ export const LeaveLiveConfirmationDialog = memo(function LeaveLiveConfirmationDi
       role="dialog"
       aria-modal="true"
       aria-label="Confirm Leave Live Room"
-      className="fixed inset-0 z-[110] bg-black/55 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[110] bg-black/65 flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-xs rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-5 space-y-4 shadow-[0_20px_50px_rgba(30,16,60,0.22)]">
+      <div className="w-full max-w-xs rounded-3xl bg-[#221E32] text-[#F8FAFC] border border-white/10 p-5 space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-extrabold text-[#1E103C]">Leave Live Room?</h3>
+          <h3 className="text-sm font-extrabold text-white">Leave Live Room?</h3>
           <button
             type="button"
             onClick={onCancel}
             aria-label="Cancel"
-            className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-500 flex items-center justify-center cursor-pointer"
+            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
           >
             <X size={14} />
           </button>
         </div>
-        <p className="text-xs text-slate-600 leading-relaxed">
+        <p className="text-xs text-[#B8B2CC] leading-relaxed">
           Are you sure you want to leave this live room?
         </p>
         <div className="flex items-center gap-2">
@@ -1439,7 +1439,7 @@ export const LeaveLiveConfirmationDialog = memo(function LeaveLiveConfirmationDi
             type="button"
             disabled={leaving}
             onClick={onCancel}
-            className="flex-1 h-10 rounded-2xl bg-[#F5F2FA] hover:bg-[#EDE9FE] text-xs font-bold text-[#1E103C] cursor-pointer"
+            className="flex-1 h-10 rounded-2xl bg-[#191627] hover:bg-white/10 border border-white/10 text-xs font-bold text-[#E2DFF0] cursor-pointer"
           >
             Stay
           </button>
@@ -1474,20 +1474,20 @@ export const EndLiveConfirmationDialog = memo(function EndLiveConfirmationDialog
       role="dialog"
       aria-modal="true"
       aria-label="Confirm End Live"
-      className="fixed inset-0 z-[110] bg-black/55 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[110] bg-black/65 flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-xs rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-5 space-y-4 shadow-[0_20px_50px_rgba(30,16,60,0.22)]">
+      <div className="w-full max-w-xs rounded-3xl bg-[#221E32] text-[#F8FAFC] border border-white/10 p-5 space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-extrabold text-[#1E103C]">End Live Broadcast?</h3>
+          <h3 className="text-sm font-extrabold text-white">End Live Broadcast?</h3>
           <button
             type="button"
             onClick={onCancel}
-            className="w-7 h-7 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-slate-500 flex items-center justify-center cursor-pointer"
+            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer"
           >
             <X size={14} />
           </button>
         </div>
-        <p className="text-xs text-slate-600 leading-relaxed">
+        <p className="text-xs text-[#B8B2CC] leading-relaxed">
           Ending this LIVE will disconnect all guests and viewers immediately and save your session summary.
         </p>
         <div className="flex items-center gap-2">
@@ -1495,7 +1495,7 @@ export const EndLiveConfirmationDialog = memo(function EndLiveConfirmationDialog
             type="button"
             disabled={ending}
             onClick={onCancel}
-            className="flex-1 h-10 rounded-2xl bg-[#F5F2FA] hover:bg-[#EDE9FE] text-xs font-bold text-[#1E103C] cursor-pointer"
+            className="flex-1 h-10 rounded-2xl bg-[#191627] hover:bg-white/10 border border-white/10 text-xs font-bold text-[#E2DFF0] cursor-pointer"
           >
             Cancel
           </button>
@@ -1526,56 +1526,56 @@ export const PostLiveSummaryModal = memo(function PostLiveSummaryModal({
       role="dialog"
       aria-modal="true"
       aria-label="Live Session Summary"
-      className="fixed inset-0 z-[95] bg-[#1E103C]/65 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[95] bg-[#161423]/80 flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-sm rounded-3xl bg-white text-[#1E103C] border border-[#EDE9FE] p-6 space-y-4 shadow-[0_24px_60px_rgba(30,16,60,0.25)]">
+      <div className="w-full max-w-sm rounded-3xl bg-[#221E32] text-[#F8FAFC] border border-white/10 p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.45)]">
         <div className="text-center space-y-1">
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F3EEFF] text-[10px] font-extrabold text-[#6D28D9]">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#7C3AED]/25 border border-[#C084FC]/30 text-[10px] font-extrabold text-[#E9D5FF]">
             <Trophy size={11} />
             LIVE ENDED
           </span>
-          <h3 className="text-base font-extrabold text-[#1E103C] truncate">
+          <h3 className="text-base font-extrabold text-white truncate">
             {summary.roomTitle}
           </h3>
-          <p className="text-[11px] text-slate-500 font-semibold">
+          <p className="text-[11px] text-[#9B95B0] font-semibold">
             Stream Duration: {formatDuration(summary.durationSec)}
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 text-center">
-          <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3">
-            <Users size={14} className="text-[#7C3AED] mx-auto mb-1" />
-            <p className="text-sm font-extrabold text-[#1E103C] tabular-nums">
+          <div className="rounded-2xl bg-[#191627] border border-white/10 p-3">
+            <Users size={14} className="text-[#C084FC] mx-auto mb-1" />
+            <p className="text-sm font-extrabold text-white tabular-nums">
               {summary.peakViewers.toLocaleString()}
             </p>
-            <p className="text-[10px] text-slate-500 font-semibold">Peak Viewers</p>
+            <p className="text-[10px] text-[#9B95B0] font-semibold">Peak Viewers</p>
           </div>
-          <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3">
-            <Sparkles size={14} className="text-emerald-600 mx-auto mb-1" />
-            <p className="text-sm font-extrabold text-[#1E103C] tabular-nums">
+          <div className="rounded-2xl bg-[#191627] border border-white/10 p-3">
+            <Sparkles size={14} className="text-emerald-400 mx-auto mb-1" />
+            <p className="text-sm font-extrabold text-white tabular-nums">
               {summary.totalViewers.toLocaleString()}
             </p>
-            <p className="text-[10px] text-slate-500 font-semibold">Total Viewers</p>
+            <p className="text-[10px] text-[#9B95B0] font-semibold">Total Viewers</p>
           </div>
-          <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3">
-            <Heart size={14} className="text-rose-500 mx-auto mb-1" />
-            <p className="text-sm font-extrabold text-[#1E103C] tabular-nums">
+          <div className="rounded-2xl bg-[#191627] border border-white/10 p-3">
+            <Heart size={14} className="text-rose-400 mx-auto mb-1" />
+            <p className="text-sm font-extrabold text-white tabular-nums">
               {summary.hearts.toLocaleString()}
             </p>
-            <p className="text-[10px] text-slate-500 font-semibold">Hearts Received</p>
+            <p className="text-[10px] text-[#9B95B0] font-semibold">Hearts Received</p>
           </div>
-          <div className="rounded-2xl bg-[#FAF8FE] border border-[#EDE9FE] p-3">
-            <Gem size={14} className="text-amber-500 mx-auto mb-1" />
-            <p className="text-sm font-extrabold text-[#6D28D9] tabular-nums">
+          <div className="rounded-2xl bg-[#191627] border border-white/10 p-3">
+            <Gem size={14} className="text-amber-400 mx-auto mb-1" />
+            <p className="text-sm font-extrabold text-[#C084FC] tabular-nums">
               {summary.diamondsEarned.toLocaleString()}
             </p>
-            <p className="text-[10px] text-slate-500 font-semibold">Beans Earned</p>
+            <p className="text-[10px] text-[#9B95B0] font-semibold">Beans Earned</p>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#F3EEFF] border border-[#DDD6FE] px-3 py-2.5 flex items-center justify-between text-xs">
-          <span className="text-[#1E103C] font-semibold">New Followers During Stream</span>
-          <span className="font-extrabold text-emerald-600 tabular-nums">
+        <div className="rounded-2xl bg-[#7C3AED]/20 border border-[#C084FC]/30 px-3 py-2.5 flex items-center justify-between text-xs">
+          <span className="text-white font-semibold">New Followers During Stream</span>
+          <span className="font-extrabold text-emerald-400 tabular-nums">
             +{summary.newFollowers}
           </span>
         </div>

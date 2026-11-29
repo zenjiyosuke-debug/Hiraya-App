@@ -525,6 +525,54 @@ export async function updateOwnMemberProfile(
   }
 }
 
+export async function syncOwnMemberLocation(
+  uid: string,
+  cityInput: string,
+  countryInput: string
+): Promise<void> {
+  if (!uid || !isFirebaseClientConfigured()) return;
+  const cleanCity = cityInput.trim().slice(0, 80);
+  const cleanCountry = (countryInput || 'Philippines').trim().slice(0, 80);
+  if (!cleanCity && !cleanCountry) return;
+
+  try {
+    const userRef = doc(db, 'users', uid);
+    const dirRef = doc(db, 'memberDirectory', uid);
+    const [userSnap, dirSnap] = await Promise.all([
+      getDoc(userRef),
+      getDoc(dirRef).catch(() => null),
+    ]);
+    if (!userSnap.exists() || !dirSnap?.exists()) return;
+
+    const userData = userSnap.data();
+    const dirData = dirSnap.data();
+    const currCity = String(userData.city || '').trim();
+    const currCountry = String(userData.country || '').trim();
+    if (currCity === cleanCity && currCountry === cleanCountry) return;
+
+    const batch = writeBatch(db);
+    batch.update(userRef, {
+      city: cleanCity,
+      country: cleanCountry,
+      updatedAt: serverTimestamp(),
+      lastActive: serverTimestamp(),
+    });
+    const dirPatch: Record<string, unknown> = {
+      city: cleanCity,
+      country: cleanCountry,
+      updatedAt: serverTimestamp(),
+      lastActive: serverTimestamp(),
+    };
+    if (typeof dirData?.isOnline !== 'boolean') {
+      dirPatch.isOnline = true;
+    }
+    batch.update(dirRef, dirPatch);
+    await batch.commit();
+  } catch {
+    // Non-fatal location profile sync
+  }
+}
+
 // -----------------------------------------------------------------------------
 // Group Chat (Shared Approved Family Chat)
 // -----------------------------------------------------------------------------

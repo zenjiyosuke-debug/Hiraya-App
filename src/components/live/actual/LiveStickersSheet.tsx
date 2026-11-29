@@ -45,19 +45,19 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="hiraya-sheet-in w-full max-w-[540px] rounded-t-3xl bg-white text-[#1E103C] border-t border-[#EDE9FE] shadow-[0_-12px_40px_rgba(30,16,60,0.22)] flex flex-col max-h-[68vh] overflow-hidden pb-[max(0.9rem,env(safe-area-inset-bottom))]"
+        className="hiraya-sheet-in w-full max-w-[540px] rounded-t-3xl bg-[#221E32] text-[#F8FAFC] border-t border-white/10 shadow-[0_-12px_40px_rgba(0,0,0,0.45)] flex flex-col max-h-[68vh] overflow-hidden pb-[max(0.9rem,env(safe-area-inset-bottom))]"
       >
         {/* Header */}
-        <div className="px-4 pt-3.5 pb-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0 bg-white">
+        <div className="px-4 pt-3.5 pb-2.5 border-b border-white/10 flex items-center justify-between gap-2 shrink-0 bg-[#221E32]">
           <div className="flex items-center gap-2">
-            <span className="w-7 h-7 rounded-full bg-[#F3EEFF] text-[#7C3AED] flex items-center justify-center">
+            <span className="w-7 h-7 rounded-full bg-[#7C3AED]/25 text-[#C084FC] flex items-center justify-center">
               <Sparkles size={14} />
             </span>
             <div>
-              <h3 className="text-[14px] font-extrabold text-[#1E103C] leading-tight">
+              <h3 className="text-[14px] font-extrabold text-white leading-tight">
                 Stickers
               </h3>
-              <p className="text-[10.5px] font-medium text-slate-500">
+              <p className="text-[10.5px] font-medium text-[#9B95B0]">
                 Tap any sticker — tap a seat box to send directly to a guest
               </p>
             </div>
@@ -67,14 +67,14 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
             type="button"
             onClick={onClose}
             aria-label="Close stickers"
-            className="w-8 h-8 rounded-full bg-[#F5F2FA] hover:bg-[#EDE9FE] text-[#6D28D9] flex items-center justify-center cursor-pointer transition-colors"
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-[#E2DFF0] flex items-center justify-center cursor-pointer transition-colors"
           >
             <X size={15} />
           </button>
         </div>
 
         {/* Category Icon Tabs */}
-        <div className="px-4 pt-2 border-b border-slate-100 flex items-center gap-4 overflow-x-auto no-scrollbar shrink-0 bg-white">
+        <div className="px-4 pt-2 border-b border-white/10 flex items-center gap-4 overflow-x-auto no-scrollbar shrink-0 bg-[#221E32]">
           {STICKER_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = category === tab.id;
@@ -85,30 +85,30 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
                 onClick={() => setCategory(tab.id)}
                 className={`relative pb-2.5 inline-flex items-center gap-1.5 min-h-[38px] text-[11.5px] whitespace-nowrap cursor-pointer transition-colors ${
                   active
-                    ? 'font-extrabold text-[#6D28D9]'
-                    : 'font-semibold text-slate-500 hover:text-[#1E103C]'
+                    ? 'font-extrabold text-[#C084FC]'
+                    : 'font-semibold text-[#9B95B0] hover:text-white'
                 }`}
               >
                 <span
                   className={`w-6 h-6 rounded-full flex items-center justify-center ${
                     active
-                      ? 'bg-[#EDE9FE] text-[#7C3AED]'
-                      : 'bg-slate-100 text-slate-500'
+                      ? 'bg-[#7C3AED]/30 text-[#C084FC]'
+                      : 'bg-white/10 text-[#9B95B0]'
                   }`}
                 >
                   <Icon size={12} />
                 </span>
                 <span>{tab.label}</span>
                 {active && (
-                  <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[2.5px] rounded-full bg-[#7C3AED]" />
+                  <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[2.5px] rounded-full bg-[#C084FC]" />
                 )}
               </button>
             );
           })}
         </div>
 
-        {/* Clean White Sticker Grid */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 grid grid-cols-4 gap-2.5 bg-white">
+        {/* Sticker Grid */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 grid grid-cols-4 gap-2.5 bg-[#161423]">
           {items.map((item) => (
             <button
               key={item.id}
@@ -117,7 +117,7 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
                 onPickSticker(item);
                 onClose();
               }}
-              className="p-2.5 rounded-2xl border border-[#EDE9FE] bg-[#FAF8FE] hover:bg-[#F3EEFF] hover:border-[#C4B5FD] flex flex-col items-center gap-1 cursor-pointer active:opacity-80"
+              className="p-2.5 rounded-2xl border border-white/10 bg-[#221E32] hover:bg-[#7C3AED]/20 hover:border-[#C084FC]/50 flex flex-col items-center gap-1 cursor-pointer active:opacity-80"
             >
               <AnimatedStickerArt
                 stickerId={item.id}
@@ -125,7 +125,7 @@ const LiveStickersSheetContent = memo(function LiveStickersSheetContent({
                 animate={false}
                 className="w-10 h-10"
               />
-              <span className="text-[10px] font-bold text-[#3B2667] truncate w-full text-center">
+              <span className="text-[10px] font-bold text-[#E2DFF0] truncate w-full text-center">
                 {item.label}
               </span>
             </button>
