@@ -347,14 +347,14 @@ export const MembersSection = memo(function MembersSection({
       <div className="max-w-[1040px] mx-auto px-3 sm:px-5 space-y-4 sm:space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
           <div className="space-y-1.5 max-w-2xl">
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#C084FC]">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#7C3AED]">
               <UserCheck size={13} aria-hidden="true" />
               <span>{t.membersPage.eyebrow}</span>
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight tno-gold-shimmer">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight hiraya-brand-gradient-text">
               {t.membersPage.heading}
             </h1>
-            <p className="text-xs sm:text-sm text-[#DDD4F0] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#5B4B7A] leading-relaxed">
               {t.membersPage.subtitle}
             </p>
           </div>
@@ -366,7 +366,7 @@ export const MembersSection = memo(function MembersSection({
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer ${
                 directoryTab === 'roster'
                   ? 'tno-nav-active text-white'
-                  : 'bg-[#100626] border border-[#F4D06F]/40 text-[#F4D06F]'
+                  : 'bg-white border border-[#DDD6FE] text-[#6D28D9]'
               }`}
             >
               <Users size={13} />
@@ -378,7 +378,7 @@ export const MembersSection = memo(function MembersSection({
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer ${
                 directoryTab === 'community'
                   ? 'tno-nav-active text-white'
-                  : 'bg-[#100626] border border-[#F4D06F]/40 text-[#F4D06F]'
+                  : 'bg-white border border-[#DDD6FE] text-[#6D28D9]'
               }`}
             >
               <ShieldCheck size={13} />

@@ -11,7 +11,6 @@ import {
   Check,
   Crown,
   Download,
-  Globe,
   Loader2,
   LogOut,
   ShieldAlert,
@@ -20,11 +19,9 @@ import {
 } from 'lucide-react';
 import type { Language } from '../data/translations';
 import {
-  checkBigoIdAvailability,
   checkUsernameAvailability,
   completeMissingMemberProfile,
   logoutMemberAccount,
-  validateBigoIdFormat,
   validateUsernameFormat,
 } from '../services/authService';
 import { AuthFormContent, type AuthModalTab } from './AuthModal';
@@ -71,12 +68,12 @@ function HirayaCrownBadge() {
 
 export function AuthGateScreen({
   language,
-  onChangeLanguage,
+  onChangeLanguage: _onChangeLanguage,
   canInstall,
   onInstallClick,
   initialTab = 'login',
 }: AuthGateScreenProps) {
-  const isTl = language === 'tl';
+  const isTl = false;
 
   return (
     <div className="min-h-screen bg-[#070215] text-[#F8F5FF] flex flex-col relative overflow-x-hidden">
@@ -119,7 +116,7 @@ export function AuthGateScreen({
         </svg>
       </div>
 
-      {/* Subtle Floating Top-Right Language & Install Controls */}
+      {/* Subtle Floating Top-Right Install Control */}
       <div className="fixed top-2.5 right-2.5 z-30 flex items-center gap-1.5">
         {canInstall && (
           <button
@@ -131,14 +128,6 @@ export function AuthGateScreen({
             <span>Install</span>
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => onChangeLanguage(isTl ? 'en' : 'tl')}
-          className="inline-flex items-center gap-1 px-2.5 py-1 min-h-[32px] rounded-full bg-[#150630]/85 border border-[#A855F7]/55 hover:border-[#F4D06F] text-[11px] font-semibold text-[#F8F5FF] whitespace-nowrap cursor-pointer"
-        >
-          <Globe size={12} className="text-[#F4D06F]" aria-hidden="true" />
-          <span>{isTl ? 'TL' : 'EN'}</span>
-        </button>
       </div>
 
       {/* MOBILE / PORTRAIT VIEW — Exact Match to HIRAYA Login Screenshot */}
@@ -277,13 +266,9 @@ export function CompleteProfileGateScreen({
 }: CompleteProfileGateScreenProps) {
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [username, setUsername] = useState('');
-  const [bigoId, setBigoId] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState(initialPhotoUrl);
   const [usernameStatus, setUsernameStatus] = useState<
-    'idle' | 'checking' | 'available' | 'taken' | 'invalid'
-  >('idle');
-  const [bigoStatus, setBigoStatus] = useState<
     'idle' | 'checking' | 'available' | 'taken' | 'invalid'
   >('idle');
   const [loading, setLoading] = useState(false);
@@ -312,27 +297,6 @@ export function CompleteProfileGateScreen({
   }, [username]);
 
   useEffect(() => {
-    if (!bigoId.trim()) {
-      setBigoStatus('idle');
-      return;
-    }
-    if (validateBigoIdFormat(bigoId) !== null) {
-      setBigoStatus('invalid');
-      return;
-    }
-    setBigoStatus('checking');
-    const timer = window.setTimeout(async () => {
-      try {
-        const free = await checkBigoIdAvailability(bigoId);
-        setBigoStatus(free ? 'available' : 'taken');
-      } catch {
-        setBigoStatus('idle');
-      }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [bigoId]);
-
-  useEffect(() => {
     return () => {
       if (photoPreview && photoPreview.startsWith('blob:')) {
         URL.revokeObjectURL(photoPreview);
@@ -357,16 +321,11 @@ export function CompleteProfileGateScreen({
       setErrorMsg('That username is already taken.');
       return;
     }
-    if (bigoStatus === 'taken') {
-      setErrorMsg('That Member ID / Bigo ID is already registered to another account.');
-      return;
-    }
     setLoading(true);
     try {
       await completeMissingMemberProfile({
         displayName,
         username,
-        bigoId,
         profilePhotoFile: photoFile,
       });
     } catch (err) {
@@ -500,36 +459,9 @@ export function CompleteProfileGateScreen({
                 3–32 chars: a-z, 0-9, _ or .
               </p>
             )}
-          </div>
-
-          <div className="space-y-1">
-            <label className="block text-xs font-semibold text-[#F4D06F]">
-              Unique Bigo / HIRAYA ID *
-            </label>
-            <input
-              {...NO_AUTOFILL_TEXT_INPUT_PROPS}
-              name="hiraya_gate_bigo_id"
-              required
-              value={bigoId}
-              onChange={(e) => setBigoId(e.target.value)}
-              placeholder="e.g. MiyuOfficial"
-              className="w-full px-3 py-2.5 text-xs rounded-xl bg-[#0D0521] border border-[#D4AF37]/50 text-[#F8F5FF]"
-            />
-            {bigoStatus === 'available' && (
-              <p className="text-[11px] text-[#34D399] flex items-center gap-1">
-                <Check size={11} aria-hidden="true" /> Unique ID available
-              </p>
-            )}
-            {bigoStatus === 'taken' && (
-              <p className="text-[11px] text-[#F87171]">
-                ID already registered
-              </p>
-            )}
-            {bigoStatus === 'invalid' && (
-              <p className="text-[11px] text-[#F87171]">
-                2–64 chars: letters, numbers, . _ -
-              </p>
-            )}
+            <p className="text-[10.5px] text-[#C4B5FD]">
+              Your unique Hiraya ID will be generated automatically.
+            </p>
           </div>
 
           <button

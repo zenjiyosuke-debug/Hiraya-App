@@ -139,7 +139,7 @@ export function mapUserDocToAccount(
 export interface RegisterPayload {
   displayName: string;
   username: string;
-  bigoId: string;
+  bigoId?: string;
   email: string;
   password: string;
   profilePhotoFile?: File | null;
@@ -196,6 +196,30 @@ export async function checkBigoIdAvailability(
 
   const snap = await getDoc(doc(db, 'bigoIds', key));
   return !snap.exists();
+}
+
+function randomDigits8(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    const num = 10000000 + (arr[0] % 90000000);
+    return String(num);
+  }
+  return String(10000000 + Math.floor(Math.random() * 90000000));
+}
+
+export async function generateUniqueBigoId(): Promise<string> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const candidate = randomDigits8();
+    try {
+      const available = await checkBigoIdAvailability(candidate);
+      if (available) return candidate;
+    } catch {
+      return candidate;
+    }
+  }
+  const fallback = `${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`;
+  return fallback;
 }
 
 function mapFirebaseAuthError(err: unknown): string {
@@ -360,7 +384,8 @@ export async function registerMemberAccount(
   const displayName = payload.displayName.trim();
   const username = payload.username.trim();
   const usernameLower = normalizeUsernameKey(username);
-  const bigoId = payload.bigoId.trim();
+  const manualBigoId = (payload.bigoId ?? '').trim();
+  const bigoId = manualBigoId || (await generateUniqueBigoId());
   const bigoIdLower = normalizeBigoIdKey(bigoId);
   const email = payload.email.trim().toLowerCase();
 
@@ -384,7 +409,7 @@ export async function registerMemberAccount(
 
   const [isUsernameFree, isBigoFree] = await Promise.all([
     checkUsernameAvailability(usernameLower),
-    checkBigoIdAvailability(bigoIdLower),
+    manualBigoId ? checkBigoIdAvailability(bigoIdLower) : Promise.resolve(true),
   ]);
 
   if (!isUsernameFree) {
@@ -394,7 +419,7 @@ export async function registerMemberAccount(
   }
   if (!isBigoFree) {
     throw new Error(
-      `The HIRAYA / Bigo ID "${bigoId}" is already registered to another HIRAYA account.`
+      `The HIRAYA ID "${bigoId}" is already registered to another HIRAYA account.`
     );
   }
 
@@ -445,7 +470,7 @@ export async function registerMemberAccount(
 export async function completeMissingMemberProfile(payload: {
   displayName: string;
   username: string;
-  bigoId: string;
+  bigoId?: string;
   profilePhotoFile?: File | null;
 }): Promise<UserAccount> {
   const user = auth.currentUser;
@@ -456,7 +481,8 @@ export async function completeMissingMemberProfile(payload: {
   const displayName = payload.displayName.trim();
   const username = payload.username.trim();
   const usernameLower = normalizeUsernameKey(username);
-  const bigoId = payload.bigoId.trim();
+  const manualBigoId = (payload.bigoId ?? '').trim();
+  const bigoId = manualBigoId || (await generateUniqueBigoId());
   const bigoIdLower = normalizeBigoIdKey(bigoId);
   const email = user.email.trim().toLowerCase();
 
@@ -470,7 +496,7 @@ export async function completeMissingMemberProfile(payload: {
 
   const [isUsernameFree, isBigoFree] = await Promise.all([
     checkUsernameAvailability(usernameLower),
-    checkBigoIdAvailability(bigoIdLower),
+    manualBigoId ? checkBigoIdAvailability(bigoIdLower) : Promise.resolve(true),
   ]);
   if (!isUsernameFree) {
     throw new Error(
@@ -479,7 +505,7 @@ export async function completeMissingMemberProfile(payload: {
   }
   if (!isBigoFree) {
     throw new Error(
-      `The HIRAYA / Bigo ID "${bigoId}" is already registered to another HIRAYA account.`
+      `The HIRAYA ID "${bigoId}" is already registered to another HIRAYA account.`
     );
   }
 

@@ -6,10 +6,12 @@ import {
   Check,
   Copy,
   Crown,
+  Download,
   ExternalLink,
   Film,
   Gem,
   Gift,
+  Globe,
   Heart,
   Loader2,
   LogOut,
@@ -65,6 +67,10 @@ export const MyProfileSection = memo(function MyProfileSection({
   liveRooms = [],
   giftTransactions = [],
   wallet,
+  language = 'en',
+  onToggleLanguage,
+  canInstall = false,
+  onInstallClick,
   onOpenSettings,
   onOpenChat,
   onOpenAdmin,
@@ -81,6 +87,10 @@ export const MyProfileSection = memo(function MyProfileSection({
   liveRooms?: LiveRoom[];
   giftTransactions?: GiftTransaction[];
   wallet?: WalletAccount;
+  language?: 'en' | 'tl';
+  onToggleLanguage?: () => void;
+  canInstall?: boolean;
+  onInstallClick?: () => void;
   onOpenSettings: () => void;
   onOpenChat: () => void;
   onOpenAdmin?: () => void;
@@ -168,13 +178,11 @@ export const MyProfileSection = memo(function MyProfileSection({
   };
 
   return (
-    <section id="my-profile" className="py-5 sm:py-8">
+    <section id="my-profile" className="bg-white py-4 sm:py-7">
       <div className="max-w-[960px] mx-auto px-3 sm:px-5 space-y-5">
-        <div className="tno-card-owner-glow overflow-hidden">
-          <NeonCorners tone="gold" />
-
+        <div className="rounded-2xl bg-white border border-[#EDE9FE] shadow-[0_8px_28px_rgba(109,40,217,0.08)] overflow-hidden">
           {/* Cover Photo */}
-          <div className="relative h-40 sm:h-52 bg-[#120729] border-b border-[#F4D06F]/30 overflow-hidden">
+          <div className="relative h-40 sm:h-52 bg-[#F5F3FF] border-b border-[#EDE9FE] overflow-hidden">
             {myAccount.coverPhoto ? (
               <button
                 type="button"
@@ -195,7 +203,7 @@ export const MyProfileSection = memo(function MyProfileSection({
                 />
               </button>
             ) : (
-              <div className="w-full h-full bg-[radial-gradient(ellipse_at_center,rgba(124,58,237,0.42),#090318_75%)]" />
+              <div className="w-full h-full bg-gradient-to-r from-[#7C3AED] via-[#DB2777] to-[#F59E0B] opacity-90" />
             )}
           </div>
 
@@ -211,54 +219,54 @@ export const MyProfileSection = memo(function MyProfileSection({
                       subtitle: `@${myAccount.username} · ID: ${myAccount.bigoId}`,
                     })
                   }
-                  className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl p-[2px] bg-gradient-to-b from-[#FFF7D6] via-[#F4D06F] to-[#7C3AED] shrink-0 cursor-zoom-in shadow-[0_0_24px_rgba(124,58,237,0.45)]"
+                  className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl p-[2.5px] bg-gradient-to-tr from-[#7C3AED] via-[#EC4899] to-[#F59E0B] shrink-0 cursor-zoom-in shadow-[0_10px_24px_rgba(124,58,237,0.28)]"
                 >
                   <img
                     src={avatar}
                     alt={myAccount.displayName}
                     decoding="async"
-                    className="w-full h-full rounded-[14px] object-cover bg-[#090318]"
+                    className="w-full h-full rounded-[13px] object-cover bg-white"
                   />
-                  <span className="absolute bottom-1 right-1 w-3.5 h-3.5 rounded-full bg-[#34D399] border-2 border-[#090318]" />
+                  <span className="absolute bottom-1 right-1 w-3.5 h-3.5 rounded-full bg-[#10B981] border-2 border-white" />
                 </button>
 
                 <div className="pb-1 space-y-1.5 min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <h1 className="text-xl sm:text-2xl font-extrabold tno-gold-shimmer truncate">
+                    <h1 className="text-xl sm:text-2xl font-extrabold hiraya-brand-gradient-text truncate">
                       {myAccount.displayName}
                     </h1>
                     {myAccount.isVerifiedBadge && (
                       <span
                         title="Verified HIRAYA Member"
-                        className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#1D4ED8]/25 border border-[#60A5FA]/55 text-[10px] font-bold text-[#93C5FD]"
+                        className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[10px] font-bold text-[#1D4ED8]"
                       >
                         <BadgeCheck size={11} /> Verified
                       </span>
                     )}
                     {myAccount.isCreatorBadge && (
-                      <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED]/50 to-[#D4AF37]/30 border border-[#F4D06F]/55 text-[10px] font-bold text-[#FFF7D6]">
+                      <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#F5F3FF] border border-[#DDD6FE] text-[10px] font-bold text-[#6D28D9]">
                         <Sparkles size={10} /> Creator
                       </span>
                     )}
                   </div>
 
                   <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-                    <span className="text-[#DDD4F0]">@{myAccount.username}</span>
+                    <span className="font-semibold text-[#5B4B7A]">@{myAccount.username}</span>
                     {myAccount.familyName?.trim() ? (
-                      <span className="px-2 py-0.5 rounded-full bg-[#24104A] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F]">
+                      <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] border border-[#FDE68A] text-[10px] font-bold text-[#B45309]">
                         {myAccount.familyName.trim()}
                       </span>
                     ) : myAccount.familyRole !== 'Member' ? (
-                      <span className="px-2 py-0.5 rounded-full bg-[#24104A] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F]">
+                      <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] border border-[#FDE68A] text-[10px] font-bold text-[#B45309]">
                         {myAccount.familyRole}
                       </span>
                     ) : null}
                     {vipLevel > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#31135E] border border-[#A855F7]/50 text-[10px] font-bold text-[#E9D5FF] tabular-nums">
+                      <span className="px-2 py-0.5 rounded-full bg-[#F3E8FF] border border-[#DDD6FE] text-[10px] font-bold text-[#6D28D9] tabular-nums">
                         VIP {vipLevel}
                       </span>
                     )}
-                    <span className="px-2 py-0.5 rounded-full bg-[#190B36] border border-[#F4D06F]/35 text-[10px] font-bold text-[#FDE68A] tabular-nums">
+                    <span className="px-2 py-0.5 rounded-full bg-[#FAF8FF] border border-[#EDE9FE] text-[10px] font-bold text-[#4C1D95] tabular-nums">
                       Lv.{userLevel}
                     </span>
                     {myRankBadges.slice(0, 4).map((badge) => (
@@ -267,10 +275,10 @@ export const MyProfileSection = memo(function MyProfileSection({
                         title={badge.label}
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                           badge.rank === 1
-                            ? 'bg-amber-400/20 border-amber-300/60 text-amber-200'
+                            ? 'bg-[#FEF3C7] border-[#FDE68A] text-[#B45309]'
                             : badge.rank === 2
-                              ? 'bg-slate-200/15 border-slate-300/45 text-slate-200'
-                              : 'bg-orange-400/20 border-orange-300/50 text-orange-200'
+                              ? 'bg-[#F1F5F9] border-[#CBD5E1] text-[#334155]'
+                              : 'bg-[#FFEDD5] border-[#FED7AA] text-[#C2410C]'
                         }`}
                       >
                         <Trophy size={10} />
@@ -280,8 +288,8 @@ export const MyProfileSection = memo(function MyProfileSection({
                   </div>
 
                   {(myAccount.country || myAccount.city) && (
-                    <p className="text-[11px] text-[#C4B5FD] flex items-center gap-1">
-                      <MapPin size={11} className="text-[#F4D06F]" />
+                    <p className="text-[11px] text-[#5B4B7A] flex items-center gap-1">
+                      <MapPin size={11} className="text-[#DB2777]" />
                       <span>
                         {[myAccount.country || 'Philippines', myAccount.city]
                           .filter(Boolean)
@@ -297,16 +305,16 @@ export const MyProfileSection = memo(function MyProfileSection({
                   <button
                     type="button"
                     onClick={onNavigateWallet}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#1C0B3B] border border-[#F4D06F]/50 text-xs font-bold text-[#F4D06F] hover:border-[#FFF7D6] whitespace-nowrap cursor-pointer tabular-nums"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#F0F9FF] border border-[#BAE6FD] text-xs font-bold text-[#0369A1] hover:border-[#0EA5E9] whitespace-nowrap cursor-pointer tabular-nums"
                   >
-                    <Gem size={13} />
+                    <Gem size={13} className="text-[#0EA5E9]" />
                     <span>{(wallet?.diamondBalance ?? 0).toLocaleString()}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={onOpenChat}
-                  className="tno-btn-gold-outline inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-semibold text-[#F4D06F] whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#FAF8FF] border border-[#DDD6FE] text-xs font-semibold text-[#5B21B6] hover:border-[#7C3AED] whitespace-nowrap cursor-pointer"
                 >
                   <MessageSquare size={13} />
                   <span>Messages</span>
@@ -315,17 +323,37 @@ export const MyProfileSection = memo(function MyProfileSection({
                   <button
                     type="button"
                     onClick={onNavigateEvents}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#1E0C42] border border-[#8B5CF6]/55 text-xs font-semibold text-[#E9D5FF] whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#FAF8FF] border border-[#DDD6FE] text-xs font-semibold text-[#6D28D9] hover:border-[#7C3AED] whitespace-nowrap cursor-pointer"
                   >
-                    <Award size={13} />
+                    <Award size={13} className="text-[#D97706]" />
                     <span>Events</span>
+                  </button>
+                )}
+                {onToggleLanguage && (
+                  <button
+                    type="button"
+                    onClick={onToggleLanguage}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#FAF8FF] border border-[#DDD6FE] text-xs font-semibold text-[#4C1D95] hover:border-[#7C3AED] whitespace-nowrap cursor-pointer"
+                  >
+                    <Globe size={13} className="text-[#7C3AED]" />
+                    <span>{language === 'en' ? 'EN' : 'TL'}</span>
+                  </button>
+                )}
+                {canInstall && onInstallClick && (
+                  <button
+                    type="button"
+                    onClick={onInstallClick}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#FEF3C7] border border-[#FDE68A] text-xs font-bold text-[#B45309] whitespace-nowrap cursor-pointer"
+                  >
+                    <Download size={13} />
+                    <span>Install</span>
                   </button>
                 )}
                 {isAdmin && onOpenAdmin && (
                   <button
                     type="button"
                     onClick={onOpenAdmin}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#24104A] border border-[#F4D06F]/55 text-xs font-semibold text-[#F4D06F] whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#FDF2F8] border border-[#FBCFE8] text-xs font-bold text-[#BE185D] whitespace-nowrap cursor-pointer"
                   >
                     <ShieldCheck size={13} />
                     <span>Admin</span>
@@ -334,7 +362,7 @@ export const MyProfileSection = memo(function MyProfileSection({
                 <button
                   type="button"
                   onClick={onOpenSettings}
-                  className="tno-nav-active inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+                  className="bg-gradient-to-r from-[#7C3AED] to-[#EC4899] inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full text-xs font-bold text-white whitespace-nowrap cursor-pointer shadow-sm"
                 >
                   <Settings size={13} />
                   <span>Edit Profile</span>
@@ -343,7 +371,7 @@ export const MyProfileSection = memo(function MyProfileSection({
                   <button
                     type="button"
                     onClick={onSignOut}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#240B29] border border-[#EF4444]/45 text-xs font-semibold text-[#FCA5A5] hover:bg-[#381036] whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2] whitespace-nowrap cursor-pointer"
                   >
                     <LogOut size={13} />
                     <span>Sign Out</span>
@@ -353,28 +381,28 @@ export const MyProfileSection = memo(function MyProfileSection({
             </div>
 
             {/* Social Counters Row (Followers · Following · Likes) */}
-            <div className="mt-5 grid grid-cols-3 gap-2.5 p-3 rounded-2xl bg-[#100626] border border-[#3B1768]">
+            <div className="mt-5 grid grid-cols-3 gap-2.5 p-3 rounded-2xl bg-[#FAF8FF] border border-[#EDE9FE]">
               <div className="text-center">
-                <p className="text-base sm:text-lg font-extrabold text-[#FFF7D6] tabular-nums">
+                <p className="text-base sm:text-lg font-extrabold text-[#1E1038] tabular-nums">
                   {stats.followers.toLocaleString()}
                 </p>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#B8A7D9]">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#5B4B7A]">
                   Followers
                 </p>
               </div>
-              <div className="text-center border-x border-[#3B1768]">
-                <p className="text-base sm:text-lg font-extrabold text-[#FFF7D6] tabular-nums">
+              <div className="text-center border-x border-[#EDE9FE]">
+                <p className="text-base sm:text-lg font-extrabold text-[#1E1038] tabular-nums">
                   {stats.following.toLocaleString()}
                 </p>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#B8A7D9]">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#5B4B7A]">
                   Following
                 </p>
               </div>
               <div className="text-center">
-                <p className="text-base sm:text-lg font-extrabold text-[#F4D06F] tabular-nums">
+                <p className="text-base sm:text-lg font-extrabold text-[#D97706] tabular-nums">
                   {stats.likes.toLocaleString()}
                 </p>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#B8A7D9]">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#5B4B7A]">
                   Likes
                 </p>
               </div>
@@ -382,18 +410,18 @@ export const MyProfileSection = memo(function MyProfileSection({
 
             {/* IDs & Details */}
             <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#B8A7D9]">
-                  HIRAYA / Bigo ID
+              <div className="p-3.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#5B4B7A]">
+                  Hiraya ID
                 </p>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-sm font-bold text-[#F4D06F] truncate">
+                  <span className="font-mono text-sm font-bold text-[#6D28D9] truncate">
                     {myAccount.bigoId}
                   </span>
                   <button
                     type="button"
                     onClick={copyBigoId}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#1C0B3B] border border-[#F4D06F]/35 text-[10px] text-[#F4D06F] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#DDD6FE] text-[10px] font-bold text-[#6D28D9] cursor-pointer"
                   >
                     {copied ? <Check size={10} /> : <Copy size={10} />}
                     <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -401,18 +429,18 @@ export const MyProfileSection = memo(function MyProfileSection({
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#B8A7D9]">
+              <div className="p-3.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#5B4B7A]">
                   Unique User UID
                 </p>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold text-[#E9D5FF] truncate">
+                  <span className="font-mono text-xs font-semibold text-[#1E1038] truncate">
                     {myAccount.uid}
                   </span>
                   <button
                     type="button"
                     onClick={copyUid}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#1C0B3B] border border-[#F4D06F]/35 text-[10px] text-[#F4D06F] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#DDD6FE] text-[10px] font-bold text-[#6D28D9] cursor-pointer"
                   >
                     {copiedUid ? <Check size={10} /> : <Copy size={10} />}
                     <span>{copiedUid ? 'Copied' : 'Copy'}</span>
@@ -420,12 +448,12 @@ export const MyProfileSection = memo(function MyProfileSection({
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#B8A7D9]">
+              <div className="p-3.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#5B4B7A]">
                   Member Since
                 </p>
-                <p className="text-sm font-semibold text-[#F7F2FF] flex items-center gap-1.5">
-                  <Calendar size={14} className="text-[#F4D06F]" />
+                <p className="text-sm font-semibold text-[#1E1038] flex items-center gap-1.5">
+                  <Calendar size={14} className="text-[#D97706]" />
                   <span>
                     {myAccount.createdAt
                       ? myAccount.createdAt.toDate().toLocaleDateString()
@@ -435,11 +463,11 @@ export const MyProfileSection = memo(function MyProfileSection({
               </div>
             </div>
 
-            <div className="mt-4 p-4 rounded-xl bg-[#100626] border border-[#3B1768] space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#F4D06F]">
+            <div className="mt-4 p-4 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#6D28D9]">
                 Bio &amp; Creator Stage Intro
               </p>
-              <p className="text-xs sm:text-sm text-[#DDD4F0] leading-relaxed whitespace-pre-wrap">
+              <p className="text-xs sm:text-sm text-[#1E1038] leading-relaxed whitespace-pre-wrap">
                 {myAccount.bio ||
                   'No bio added yet. Open Edit Profile to introduce yourself to the HIRAYA community.'}
               </p>
@@ -449,42 +477,42 @@ export const MyProfileSection = memo(function MyProfileSection({
                 myAccount.height ||
                 myAccount.weight ||
                 (myAccount.hobbies && myAccount.hobbies.length > 0)) && (
-                <div className="pt-2.5 border-t border-[#3B1768] space-y-2">
+                <div className="pt-2.5 border-t border-[#EDE9FE] space-y-2">
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                     {myAccount.gender && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-[#180A36] border border-[#3B1768]">
-                        <p className="text-[9.5px] uppercase text-[#B8A7D9]">Gender</p>
-                        <p className="font-bold text-[#FFF7D6]">{myAccount.gender}</p>
+                      <div className="px-2.5 py-1.5 rounded-lg bg-white border border-[#EDE9FE]">
+                        <p className="text-[9.5px] uppercase text-[#5B4B7A]">Gender</p>
+                        <p className="font-bold text-[#1E1038]">{myAccount.gender}</p>
                       </div>
                     )}
                     {typeof myAccount.age === 'number' && myAccount.age > 0 && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-[#180A36] border border-[#3B1768]">
-                        <p className="text-[9.5px] uppercase text-[#B8A7D9]">Age</p>
-                        <p className="font-bold text-[#FFF7D6]">{myAccount.age} yrs</p>
+                      <div className="px-2.5 py-1.5 rounded-lg bg-white border border-[#EDE9FE]">
+                        <p className="text-[9.5px] uppercase text-[#5B4B7A]">Age</p>
+                        <p className="font-bold text-[#1E1038]">{myAccount.age} yrs</p>
                       </div>
                     )}
                     {myAccount.height && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-[#180A36] border border-[#3B1768]">
-                        <p className="text-[9.5px] uppercase text-[#B8A7D9]">Height</p>
-                        <p className="font-bold text-[#FFF7D6]">{myAccount.height}</p>
+                      <div className="px-2.5 py-1.5 rounded-lg bg-white border border-[#EDE9FE]">
+                        <p className="text-[9.5px] uppercase text-[#5B4B7A]">Height</p>
+                        <p className="font-bold text-[#1E1038]">{myAccount.height}</p>
                       </div>
                     )}
                     {myAccount.weight && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-[#180A36] border border-[#3B1768]">
-                        <p className="text-[9.5px] uppercase text-[#B8A7D9]">Weight</p>
-                        <p className="font-bold text-[#FFF7D6]">{myAccount.weight}</p>
+                      <div className="px-2.5 py-1.5 rounded-lg bg-white border border-[#EDE9FE]">
+                        <p className="text-[9.5px] uppercase text-[#5B4B7A]">Weight</p>
+                        <p className="font-bold text-[#1E1038]">{myAccount.weight}</p>
                       </div>
                     )}
                   </div>
                   {myAccount.hobbies && myAccount.hobbies.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] font-bold uppercase text-[#B8A7D9] mr-1">
+                      <span className="text-[10px] font-bold uppercase text-[#5B4B7A] mr-1">
                         Hobbies:
                       </span>
                       {myAccount.hobbies.map((hobby) => (
                         <span
                           key={hobby}
-                          className="px-2.5 py-0.5 rounded-full bg-[#24104A] border border-[#F4D06F]/35 text-[11px] font-semibold text-[#FDE68A]"
+                          className="px-2.5 py-0.5 rounded-full bg-white border border-[#DDD6FE] text-[11px] font-semibold text-[#6D28D9]"
                         >
                           {hobby}
                         </span>
@@ -498,8 +526,7 @@ export const MyProfileSection = memo(function MyProfileSection({
         </div>
 
         {/* Profile Sub-Tabs (Posts · Live History · Rooms · Gifts) */}
-        <div className="tno-card-role-frame p-4 sm:p-5 space-y-4">
-          <NeonCorners tone="crimson" />
+        <div className="rounded-2xl bg-white border border-[#EDE9FE] shadow-[0_6px_22px_rgba(109,40,217,0.06)] p-4 sm:p-5 space-y-4">
           <div className="relative z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
             {(
               [
@@ -515,10 +542,10 @@ export const MyProfileSection = memo(function MyProfileSection({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-semibold whitespace-nowrap active:scale-95 transition-transform duration-75 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-bold whitespace-nowrap active:scale-95 transition-transform duration-75 cursor-pointer ${
                     activeTab === item.id
-                      ? 'tno-nav-active text-white'
-                      : 'bg-[#100626] border border-[#3B1768] text-[#DDD4F0] hover:border-[#F4D06F]/55'
+                      ? 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white shadow-sm'
+                      : 'bg-[#FAF8FF] border border-[#EDE9FE] text-[#5B4B7A] hover:border-[#7C3AED]'
                   }`}
                 >
                   <Icon size={13} />
@@ -535,7 +562,7 @@ export const MyProfileSection = memo(function MyProfileSection({
                   {myPosts.map((post) => (
                     <div
                       key={post.id}
-                      className="rounded-xl overflow-hidden bg-[#100626] border border-[#3B1768] flex flex-col"
+                      className="rounded-xl overflow-hidden bg-[#FAF8FF] border border-[#EDE9FE] flex flex-col"
                     >
                       {post.imageUrl ? (
                         <button
@@ -547,7 +574,7 @@ export const MyProfileSection = memo(function MyProfileSection({
                               subtitle: post.caption || 'HIRAYA Post',
                             })
                           }
-                          className="h-32 bg-[#070312] overflow-hidden cursor-zoom-in"
+                          className="h-32 bg-[#F5F3FF] overflow-hidden cursor-zoom-in"
                         >
                           <img
                             src={post.imageUrl}
@@ -558,15 +585,15 @@ export const MyProfileSection = memo(function MyProfileSection({
                           />
                         </button>
                       ) : (
-                        <div className="h-32 p-3 bg-gradient-to-br from-[#230E48] to-[#0D0520] flex items-center justify-center text-center">
-                          <p className="text-xs text-[#E9D5FF] line-clamp-4">
+                        <div className="h-32 p-3 bg-gradient-to-br from-[#F5F3FF] to-[#FDF2F8] flex items-center justify-center text-center">
+                          <p className="text-xs text-[#4C1D95] line-clamp-4 font-medium">
                             {post.caption || 'HIRAYA update'}
                           </p>
                         </div>
                       )}
-                      <div className="p-2 flex items-center justify-between text-[10px] text-[#B8A7D9] tabular-nums">
+                      <div className="p-2 flex items-center justify-between text-[10px] text-[#5B4B7A] tabular-nums bg-white">
                         <span className="truncate flex-1">{post.caption || 'Media'}</span>
-                        <span className="inline-flex items-center gap-1 text-[#F4D06F] ml-1.5">
+                        <span className="inline-flex items-center gap-1 text-[#DB2777] font-bold ml-1.5">
                           <Heart size={10} />
                           {Object.keys(post.reactions ?? {}).length}
                         </span>
@@ -575,8 +602,8 @@ export const MyProfileSection = memo(function MyProfileSection({
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[#B8A7D9] text-center py-6">
-                  You haven&apos;t posted in HIRAYA Community yet.
+                <p className="text-xs text-[#5B4B7A] text-center py-6">
+                  You haven&apos;t posted in HIRAYA Media yet.
                 </p>
               ))}
 
@@ -586,15 +613,15 @@ export const MyProfileSection = memo(function MyProfileSection({
                   {myRooms.map((room) => (
                     <div
                       key={room.id}
-                      className="p-3.5 rounded-xl bg-[#100626] border border-[#4C1D95] flex items-center justify-between gap-3"
+                      className="p-3.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#FFF7D6] truncate">
+                        <p className="text-sm font-bold text-[#1E1038] truncate">
                           {room.title}
                         </p>
-                        <p className="text-[11px] text-[#C4B5FD]">
+                        <p className="text-[11px] text-[#5B4B7A]">
                           {room.roomType.replace('_', ' ')} ·{' '}
-                          <span className="text-[#F4D06F] tabular-nums">
+                          <span className="text-[#0369A1] font-bold tabular-nums">
                             {(room.diamondScore ?? 0).toLocaleString()} 💎
                           </span>
                         </p>
@@ -603,7 +630,7 @@ export const MyProfileSection = memo(function MyProfileSection({
                         <button
                           type="button"
                           onClick={() => onOpenRoom(room.id)}
-                          className="hiraya-btn-gold px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer"
+                          className="bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer shadow-sm"
                         >
                           Enter Room
                         </button>
@@ -612,36 +639,36 @@ export const MyProfileSection = memo(function MyProfileSection({
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[#B8A7D9] text-center py-6">
+                <p className="text-xs text-[#5B4B7A] text-center py-6">
                   No active live rooms under your account right now.
                 </p>
               ))}
 
             {activeTab === 'rooms' && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
-                  <p className="text-[10px] font-bold uppercase text-[#B8A7D9]">
+                <div className="p-3.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] space-y-1">
+                  <p className="text-[10px] font-bold uppercase text-[#5B4B7A]">
                     Earned Beans
                   </p>
-                  <p className="text-lg font-extrabold text-[#FDE68A] tabular-nums flex items-center gap-1.5">
+                  <p className="text-lg font-extrabold text-[#D97706] tabular-nums flex items-center gap-1.5">
                     <BeanIcon size={16} />
                     {(wallet?.earningsDiamonds ?? 0).toLocaleString()}
                   </p>
                 </div>
-                <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
-                  <p className="text-[10px] font-bold uppercase text-[#B8A7D9]">
+                <div className="p-3.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] space-y-1">
+                  <p className="text-[10px] font-bold uppercase text-[#5B4B7A]">
                     Wallet Balance
                   </p>
-                  <p className="text-lg font-extrabold text-[#E9D5FF] tabular-nums flex items-center gap-1.5">
-                    <Gem size={15} className="text-[#C084FC]" />
+                  <p className="text-lg font-extrabold text-[#6D28D9] tabular-nums flex items-center gap-1.5">
+                    <Gem size={15} className="text-[#0EA5E9]" />
                     {(wallet?.diamondBalance ?? 0).toLocaleString()}
                   </p>
                 </div>
-                <div className="p-3.5 rounded-xl bg-[#100626] border border-[#3B1768] space-y-1">
-                  <p className="text-[10px] font-bold uppercase text-[#B8A7D9]">
+                <div className="p-3.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] space-y-1">
+                  <p className="text-[10px] font-bold uppercase text-[#5B4B7A]">
                     Account Standing
                   </p>
-                  <p className="text-sm font-bold text-[#34D399] capitalize flex items-center gap-1.5">
+                  <p className="text-sm font-bold text-[#059669] capitalize flex items-center gap-1.5">
                     <ShieldCheck size={15} />
                     {myAccount.accountStatus}
                   </p>
@@ -655,22 +682,22 @@ export const MyProfileSection = memo(function MyProfileSection({
                   {myGiftsReceived.map((g) => (
                     <div
                       key={g.id}
-                      className="p-3 rounded-xl bg-[#100626] border border-[#3B1768] flex items-center justify-between gap-2 text-xs"
+                      className="p-3 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-lg">{g.giftIcon}</span>
                         <div className="min-w-0">
-                          <p className="font-bold text-[#F7F2FF] truncate">
+                          <p className="font-bold text-[#1E1038] truncate">
                             {g.giftName} from {g.senderName}
                           </p>
-                          <p className="text-[10px] text-[#B8A7D9]">
+                          <p className="text-[10px] text-[#5B4B7A]">
                             {g.createdAtIso
                               ? new Date(g.createdAtIso).toLocaleString()
                               : 'Recent'}
                           </p>
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-1 font-bold text-[#FDE68A] tabular-nums shrink-0">
+                      <span className="inline-flex items-center gap-1 font-bold text-[#D97706] tabular-nums shrink-0">
                         <BeanIcon size={12} />
                         +{g.creatorShare} Beans
                       </span>
@@ -678,7 +705,7 @@ export const MyProfileSection = memo(function MyProfileSection({
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[#B8A7D9] text-center py-6">
+                <p className="text-xs text-[#5B4B7A] text-center py-6">
                   No virtual gifts received yet. Go Live to shine on HIRAYA!
                 </p>
               ))}

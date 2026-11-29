@@ -728,6 +728,10 @@ export async function runFirestoreCollectionQuery(
     orderByField?: string;
     direction?: 'ASCENDING' | 'DESCENDING';
     limit?: number;
+    whereEqual?: {
+      fieldPath: string;
+      value: string | boolean | number;
+    };
   }
 ): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
   const { projectId, firestoreDatabaseId } = getFirebaseServerConfig();
@@ -741,6 +745,15 @@ export async function runFirestoreCollectionQuery(
     from: [{ collectionId }],
     limit: options?.limit ?? 200,
   };
+  if (options?.whereEqual) {
+    structuredQuery.where = {
+      fieldFilter: {
+        field: { fieldPath: options.whereEqual.fieldPath },
+        op: 'EQUAL',
+        value: jsToFirestoreValue(options.whereEqual.value),
+      },
+    };
+  }
   if (options?.orderByField) {
     structuredQuery.orderBy = [
       {

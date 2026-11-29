@@ -420,7 +420,7 @@ const VirtualRankList = memo(function VirtualRankList({
                   )}
                   <span className="text-[13px] font-semibold text-[#EAB308]">
                     {isRoomEntry || category === 'popularity'
-                      ? formatBeanCount(item.beansEarned ?? item.score)
+                      ? formatBeanCount(item.score)
                       : formatCompactScore(item.score)}
                   </span>
                 </div>
@@ -1221,7 +1221,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                                 <BeanIcon size={10} />
                                 <span>
                                   {isRoomWinner
-                                    ? formatBeanCount(w.beansEarned ?? w.score)
+                                    ? formatBeanCount(w.score)
                                     : formatCompactScore(w.score)}{' '}
                                   {scoreUnitLabel}
                                 </span>
@@ -1433,7 +1433,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                             )}
                             <span className="text-[12.5px] font-semibold text-[#EAB308]">
                               {isRoomEntry || category === 'popularity'
-                                ? formatBeanCount(item.beansEarned ?? item.score)
+                                ? formatBeanCount(item.score)
                                 : formatCompactScore(item.score)}
                             </span>
                           </div>

@@ -383,11 +383,11 @@ export function AdminDashboardSection({
       <div className="max-w-[1160px] mx-auto px-3 sm:px-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#F4D06F]">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7C3AED]">
               <ShieldCheck size={13} />
               <span>HIRAYA Governance &amp; Creator Economy</span>
             </p>
-            <h1 className="text-xl sm:text-2xl font-bold tno-gold-shimmer">
+            <h1 className="text-xl sm:text-2xl font-bold hiraya-brand-gradient-text">
               HIRAYA Admin Dashboard
             </h1>
           </div>

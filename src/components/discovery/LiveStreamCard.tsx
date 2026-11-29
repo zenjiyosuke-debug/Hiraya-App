@@ -26,23 +26,23 @@ function getBadgeStyle(badge: DiscoveryBadgeType): {
   switch (badge) {
     case 'Hour Top 1':
       return {
-        cls: 'bg-gradient-to-r from-[#F59E0B] to-[#FBBF24] text-[#1A0836] border-[#FEF08A]/80',
+        cls: 'bg-gradient-to-r from-[#F59E0B] to-[#FBBF24] text-[#1A0836]',
         Icon: Trophy,
       };
     case 'Room PK':
       return {
-        cls: 'bg-gradient-to-r from-[#E11D48] to-[#9333EA] text-white border-[#F472B6]/60',
+        cls: 'bg-gradient-to-r from-[#E11D48] to-[#9333EA] text-white',
         Icon: Swords,
       };
     case 'Trending':
       return {
-        cls: 'bg-gradient-to-r from-[#EA580C] to-[#EC4899] text-white border-[#FDBA74]/50',
+        cls: 'bg-gradient-to-r from-[#EA580C] to-[#EC4899] text-white',
         Icon: Flame,
       };
     case 'New':
     default:
       return {
-        cls: 'bg-gradient-to-r from-[#10B981] to-[#06B6D4] text-[#042F2E] border-[#A7F3D0]/70',
+        cls: 'bg-gradient-to-r from-[#10B981] to-[#06B6D4] text-[#042F2E]',
         Icon: Sparkles,
       };
   }
@@ -97,7 +97,7 @@ export const LiveStreamCard = memo(function LiveStreamCard({
           onOpenRoom(room.id);
         }
       }}
-      className={`group relative snap-start rounded-[15px] overflow-hidden bg-[#12042B] border border-[#C084FC]/65 hover:border-[#F4D06F]/85 shadow-[0_0_14px_rgba(168,85,247,0.28)] active:scale-[0.98] transition-transform duration-75 cursor-pointer font-sans [contain:layout_paint] ${
+      className={`group relative snap-start rounded-2xl overflow-hidden border-0 bg-[#12042B] shadow-[0_8px_20px_rgba(20,8,45,0.18)] active:scale-[0.98] transition-transform duration-75 cursor-pointer font-sans [contain:layout_paint] ${
         gridMode
           ? 'w-full aspect-[4/4.7]'
           : 'min-w-[132px] w-[132px] sm:w-auto sm:min-w-0 aspect-[10/11.5] shrink-0'
@@ -129,7 +129,7 @@ export const LiveStreamCard = memo(function LiveStreamCard({
               return (
                 <span
                   key={badge}
-                  className={`inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-[5px] border text-[8.5px] font-black uppercase tracking-wide shadow whitespace-nowrap ${cls}`}
+                  className={`inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-[5px] text-[8.5px] font-black uppercase tracking-wide shadow whitespace-nowrap ${cls}`}
                 >
                   <Icon size={8.5} aria-hidden="true" />
                   <span>{badge}</span>
@@ -144,7 +144,7 @@ export const LiveStreamCard = memo(function LiveStreamCard({
           )}
         </div>
 
-        <span className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full bg-black/72 border border-white/15 text-[9px] font-bold text-white tabular-nums shrink-0 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full bg-black/72 text-[9px] font-bold text-white tabular-nums shrink-0 whitespace-nowrap">
           <Eye size={9} className="text-[#34D399]" aria-hidden="true" />
           {displayViewers}
         </span>
@@ -153,10 +153,10 @@ export const LiveStreamCard = memo(function LiveStreamCard({
       {/* Bottom room type, title, host info & Follow button */}
       <div className="absolute inset-x-0 bottom-0 p-2 space-y-1">
         <div className="flex items-center justify-between gap-1">
-          <span className="inline-flex items-center px-1.5 py-[1px] rounded-[5px] bg-white/14 backdrop-blur-[2px] border border-white/15 text-[8.5px] font-bold text-[#F3E8FF] whitespace-nowrap">
+          <span className="inline-flex items-center px-1.5 py-[1px] rounded-[5px] bg-white/14 backdrop-blur-[2px] text-[8.5px] font-bold text-[#F3E8FF] whitespace-nowrap">
             {roomTypeLabel}
           </span>
-          <span className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full bg-black/55 border border-white/12 text-[8.5px] font-bold text-[#BAE6FD] tabular-nums shrink-0 whitespace-nowrap">
+          <span className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full bg-black/55 text-[8.5px] font-bold text-[#BAE6FD] tabular-nums shrink-0 whitespace-nowrap">
             <Gem size={8.5} className="text-[#60A5FA]" aria-hidden="true" />
             {compactCountText}
           </span>

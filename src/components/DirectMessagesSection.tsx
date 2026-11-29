@@ -121,7 +121,7 @@ const DirectMessageRow = memo(function DirectMessageRow({
             alt={otherParticipant.displayName}
             loading="lazy"
             decoding="async"
-            className="w-7 h-7 rounded-full object-cover border border-[#F4D06F]/40 shrink-0 mb-0.5"
+            className="w-7 h-7 rounded-full object-cover border border-[#DDD6FE] shrink-0 mb-0.5"
           />
         ) : (
           <div className="w-7 shrink-0" aria-hidden="true" />
@@ -135,8 +135,8 @@ const DirectMessageRow = memo(function DirectMessageRow({
         <div
           className={`px-3 py-1.5 ${bubbleRadiusClass} ${
             isMine
-              ? 'bg-gradient-to-br from-[#8B5CF6] to-[#5B21B6] text-white'
-              : 'bg-[#180A34] border border-[#3B1768] text-[#F8F5FF]'
+              ? 'bg-gradient-to-br from-[#7C3AED] to-[#EC4899] text-white shadow-sm'
+              : 'bg-[#FAF8FF] border border-[#EDE9FE] text-[#1E1038]'
           }`}
         >
           {msg.isDeleted ? (
@@ -182,7 +182,7 @@ const DirectMessageRow = memo(function DirectMessageRow({
         </div>
 
         {(isLastInGroup || (isMine && !msg.isDeleted)) && (
-          <div className="flex items-center gap-2 px-1 mt-0.5 text-[9px] text-[#8E7A73]">
+          <div className="flex items-center gap-2 px-1 mt-0.5 text-[9px] text-[#6B5A8E]">
             {isLastInGroup && msg.createdAt && (
               <span>
                 {msg.createdAt.toDate().toLocaleTimeString([], {
@@ -197,7 +197,7 @@ const DirectMessageRow = memo(function DirectMessageRow({
                 onClick={() =>
                   softDeleteDirectMessage(activeConversationId, msg.id)
                 }
-                className="hover:text-[#F87171] cursor-pointer"
+                className="hover:text-[#DC2626] cursor-pointer"
                 aria-label="Delete message"
               >
                 <Trash2 size={9} />
@@ -336,10 +336,10 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
   const activeError = localError || externalError;
 
   return (
-    <div className="border-t border-[#2D1354] px-3 py-2 space-y-1.5 bg-[#0F0522] shrink-0">
-      {activeError && <p className="text-[11px] text-[#FCA5A5]">{activeError}</p>}
+    <div className="border-t border-[#EDE9FE] px-3 py-2 space-y-1.5 bg-white shrink-0">
+      {activeError && <p className="text-[11px] text-[#DC2626]">{activeError}</p>}
       {externalNotice && (
-        <p className="text-[11px] text-[#A7F3D0]">{externalNotice}</p>
+        <p className="text-[11px] text-[#059669]">{externalNotice}</p>
       )}
 
       {imagePreview && (
@@ -347,7 +347,7 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
           <img
             src={imagePreview}
             alt="Preview"
-            className="h-16 rounded-xl border border-[#F4D06F]/45 object-cover"
+            className="h-16 rounded-xl border border-[#DDD6FE] object-cover"
           />
           <button
             type="button"
@@ -366,7 +366,7 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
             muted
             playsInline
             controls
-            className="h-20 rounded-xl border border-[#F4D06F]/45 bg-black"
+            className="h-20 rounded-xl border border-[#DDD6FE] bg-black"
           />
           <button
             type="button"
@@ -380,14 +380,14 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
 
       {videoProgress !== null && (
         <div className="space-y-1 px-1">
-          <p className="text-[11px] text-[#F4D06F] tabular-nums">
+          <p className="text-[11px] text-[#6D28D9] font-semibold tabular-nums">
             Uploading video
             {videoFile ? ` (${formatVideoBytes(videoFile.size)})` : ''}...{' '}
             {videoProgress}%
           </p>
-          <div className="w-full h-1.5 rounded-full bg-[#1C0B3B] overflow-hidden">
+          <div className="w-full h-1.5 rounded-full bg-[#EDE9FE] overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-[#7C3AED] to-[#F4D06F] transition-[width] duration-150"
+              className="h-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] transition-[width] duration-150"
               style={{ width: `${videoProgress}%` }}
             />
           </div>
@@ -395,13 +395,13 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
       )}
 
       {showEmoji && (
-        <div className="flex flex-wrap gap-1 p-1.5 rounded-xl bg-[#16082E] border border-[#F4D06F]/30">
+        <div className="flex flex-wrap gap-1 p-1.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE]">
           {DM_EMOJIS.map((em) => (
             <button
               key={em}
               type="button"
               onClick={() => setText((prev) => `${prev}${em}`)}
-              className="w-7 h-7 rounded-lg hover:bg-[#27104D] text-sm flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-lg hover:bg-[#EDE9FE] text-sm flex items-center justify-center cursor-pointer"
             >
               {em}
             </button>
@@ -410,7 +410,7 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
       )}
 
       {blockedByAny ? (
-        <div className="rounded-xl bg-[#2A0A1E] border border-[#EF4444]/40 p-2 text-center text-xs text-[#FCA5A5]">
+        <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] p-2 text-center text-xs text-[#B91C1C]">
           {blockedByMe
             ? 'You blocked this conversation. Unblock to send messages.'
             : 'You cannot reply to this conversation.'}
@@ -420,7 +420,7 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-8 h-8 rounded-full hover:bg-[#FAF8FF] text-[#7C3AED] flex items-center justify-center shrink-0 cursor-pointer"
             aria-label="Attach photo"
           >
             <ImagePlus size={17} />
@@ -436,7 +436,7 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
           <button
             type="button"
             onClick={() => videoRef.current?.click()}
-            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#C084FC] hover:text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-8 h-8 rounded-full hover:bg-[#FAF8FF] text-[#EC4899] flex items-center justify-center shrink-0 cursor-pointer"
             aria-label="Attach video"
           >
             <Video size={17} />
@@ -452,7 +452,7 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
           <button
             type="button"
             onClick={() => setShowEmoji((v) => !v)}
-            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-8 h-8 rounded-full hover:bg-[#FAF8FF] text-[#D97706] flex items-center justify-center shrink-0 cursor-pointer"
             aria-label="Emoji picker"
           >
             <Smile size={17} />
@@ -472,7 +472,7 @@ const DirectMessageComposer = memo(function DirectMessageComposer({
               }
             }}
             placeholder="Aa"
-            className="flex-1 min-w-0 px-3.5 py-1.5 text-xs sm:text-[13px] rounded-full bg-[#180A34] border border-[#3B1768] text-[#F8F5FF] placeholder-[#9483BD] focus:outline-none focus:border-[#F4D06F]"
+            className="flex-1 min-w-0 px-3.5 py-1.5 text-xs sm:text-[13px] rounded-full bg-[#FAF8FF] border border-[#DDD6FE] text-[#1E1038] placeholder-[#6B5A8E]/70 focus:outline-none focus:border-[#7C3AED]"
           />
 
           <button
@@ -609,14 +609,14 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
     return (
       <section className="py-8">
         <div className="max-w-md mx-auto px-4">
-          <div className="rounded-2xl bg-[#100626] border border-[#3B1768] p-6 text-center space-y-3">
-            <div className="w-11 h-11 mx-auto rounded-full bg-[#1C0B3B] border border-[#F4D06F]/50 flex items-center justify-center">
-              <Lock size={20} className="text-[#F4D06F]" />
+          <div className="rounded-2xl bg-white border border-[#EDE9FE] shadow-sm p-6 text-center space-y-3">
+            <div className="w-11 h-11 mx-auto rounded-full bg-[#FAF8FF] border border-[#DDD6FE] flex items-center justify-center">
+              <Lock size={20} className="text-[#7C3AED]" />
             </div>
-            <h1 className="text-lg font-bold tno-gold-shimmer">
+            <h1 className="text-lg font-bold hiraya-brand-gradient-text">
               Private Direct Messages
             </h1>
-            <p className="text-xs text-[#DDD3F3]">
+            <p className="text-xs text-[#5B4B7A]">
               {!myAccount
                 ? 'Sign in with your approved HIRAYA member account to send private 1-to-1 messages.'
                 : 'Your account must be approved by a HIRAYA administrator before accessing private messages.'}
@@ -693,7 +693,7 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                 }
               : undefined
           }
-          className={`rounded-2xl bg-[#0B041B] border border-[#3B1768] shadow-[0_18px_45px_rgba(0,0,0,0.85)] grid grid-cols-1 md:grid-cols-12 min-h-[300px] overflow-hidden ${
+          className={`rounded-2xl bg-white border border-[#EDE9FE] shadow-[0_8px_28px_rgba(124,58,237,0.08)] grid grid-cols-1 md:grid-cols-12 min-h-[300px] overflow-hidden ${
             kbInsetPx > 0
               ? ''
               : embedded
@@ -703,16 +703,16 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
         >
           {/* Left Messenger Sidebar */}
           <aside
-            className={`md:col-span-4 border-r border-[#2D1354] flex flex-col bg-[#0E0524] min-h-0 ${
+            className={`md:col-span-4 border-r border-[#EDE9FE] flex flex-col bg-[#FAF8FF]/60 min-h-0 ${
               activeConversationId ? 'hidden md:flex' : 'flex'
             }`}
           >
-            <div className="p-3 border-b border-[#240F45] space-y-2 shrink-0">
+            <div className="p-3 border-b border-[#EDE9FE] bg-white space-y-2 shrink-0">
               <div className="flex items-center justify-between">
-                <h1 className="text-base font-extrabold tno-gold-shimmer">
+                <h1 className="text-base font-extrabold hiraya-brand-gradient-text">
                   Chats
                 </h1>
-                <span className="inline-flex items-center gap-1 text-[10px] text-[#34D399]">
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#059669]">
                   <Lock size={10} /> Private
                 </span>
               </div>
@@ -720,7 +720,7 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
               <div className="relative">
                 <Search
                   size={13}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#B8A7D9]"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B5A8E]"
                 />
                 <input
                   type="search"
@@ -731,14 +731,14 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                   value={memberSearch}
                   onChange={(e) => setMemberSearch(e.target.value)}
                   placeholder="Search HIRAYA members..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-full bg-[#180A34] border border-[#3B1768] text-[#F8F5FF] placeholder-[#9483BD] focus:outline-none focus:border-[#F4D06F]"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-full bg-[#FAF8FF] border border-[#DDD6FE] text-[#1E1038] placeholder-[#6B5A8E]/70 focus:outline-none focus:border-[#7C3AED]"
                 />
               </div>
             </div>
 
             {/* Active Members Horizontal Messenger Strip */}
             {!memberSearch.trim() && onlineMembers.length > 0 && (
-              <div className="px-3 py-2 border-b border-[#240F45] flex items-center gap-2.5 overflow-x-auto no-scrollbar shrink-0">
+              <div className="px-3 py-2 border-b border-[#EDE9FE] bg-white flex items-center gap-2.5 overflow-x-auto no-scrollbar shrink-0">
                 {onlineMembers.slice(0, 12).map((m) => (
                   <button
                     key={m.uid}
@@ -751,11 +751,11 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                       <img
                         src={m.profilePicture || '/hiraya-emblem.svg'}
                         alt={m.displayName}
-                        className="w-9 h-9 rounded-full object-cover border border-[#F4D06F]/45 group-hover:border-[#F4D06F]"
+                        className="w-9 h-9 rounded-full object-cover border border-[#DDD6FE] group-hover:border-[#7C3AED]"
                       />
-                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#34D399] border-2 border-[#0E0524]" />
+                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#10B981] border-2 border-white" />
                     </div>
-                    <span className="text-[10px] text-[#DDD3F3] truncate w-full text-center">
+                    <span className="text-[10px] text-[#5B4B7A] truncate w-full text-center">
                       {m.displayName.split(' ')[0]}
                     </span>
                   </button>
@@ -765,7 +765,7 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
 
             <div className="flex-1 overflow-y-auto overscroll-contain p-1.5 space-y-0.5">
               {errorMsg && !activeConversationId && (
-                <div className="p-2 rounded-lg bg-[#2A0A1E] text-[11px] text-[#FECACA]">
+                <div className="p-2 rounded-lg bg-[#FEF2F2] text-[11px] text-[#B91C1C]">
                   {errorMsg}
                 </div>
               )}
@@ -774,26 +774,26 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                 <button
                   type="button"
                   onClick={onSwitchToGroupChat}
-                  className="w-full px-2.5 py-2 rounded-xl bg-[#160830] hover:bg-[#210D45] border border-[#F4D06F]/30 text-left flex items-center gap-2.5 transition-colors cursor-pointer mb-1"
+                  className="w-full px-2.5 py-2 rounded-xl bg-white hover:bg-[#F5F0FF] border border-[#DDD6FE] text-left flex items-center gap-2.5 transition-colors cursor-pointer mb-1 shadow-xs"
                 >
                   <div className="relative shrink-0">
                     <img
                       src="/hiraya-emblem.svg"
                       alt="HIRAYA Community Group Chat"
-                      className="w-10 h-10 rounded-full object-cover border border-[#F4D06F]/60"
+                      className="w-10 h-10 rounded-full object-cover border border-[#DDD6FE]"
                     />
-                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#34D399] border-2 border-[#0E0524]" />
+                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#10B981] border-2 border-white" />
                   </div>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-[#F4D06F] truncate">
+                      <p className="text-xs font-bold text-[#1E1038] truncate">
                         HIRAYA Community Chat
                       </p>
-                      <span className="px-1.5 py-0.5 rounded-full bg-[#7C3AED]/30 border border-[#A855F7]/50 text-[9px] font-bold text-[#E9D5FF] shrink-0">
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#EDE9FE] border border-[#DDD6FE] text-[9px] font-bold text-[#6D28D9] shrink-0">
                         GROUP
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#34D399] truncate">
+                    <p className="text-[11px] text-[#059669] truncate font-medium">
                       {groupOnlineCount} members active now · Tap to open
                     </p>
                   </div>
@@ -821,18 +821,18 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                         }}
                         className={`hiraya-cv-auto w-full px-2.5 py-2 rounded-xl text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
                           isActive
-                            ? 'bg-[#220E47]'
-                            : 'hover:bg-[#170933]'
+                            ? 'bg-[#EDE9FE]/85 border border-[#DDD6FE]'
+                            : 'hover:bg-white'
                         }`}
                       >
                         <div className="relative shrink-0">
                           <img
                             src={other?.profilePicture || '/hiraya-emblem.svg'}
                             alt={other?.displayName ?? 'Member'}
-                            className="w-10 h-10 rounded-full object-cover border border-[#F4D06F]/40"
+                            className="w-10 h-10 rounded-full object-cover border border-[#DDD6FE]"
                           />
                           {isOtherOnline && (
-                            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#34D399] border-2 border-[#0E0524]" />
+                            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#10B981] border-2 border-white" />
                           )}
                         </div>
 
@@ -841,14 +841,14 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                             <p
                               className={`text-xs truncate ${
                                 unread > 0
-                                  ? 'font-bold text-white'
-                                  : 'font-semibold text-[#F8F5FF]'
+                                  ? 'font-bold text-[#1E1038]'
+                                  : 'font-semibold text-[#1E1038]'
                               }`}
                             >
                               {other?.displayName ?? 'HIRAYA Member'}
                             </p>
                             {unread > 0 && (
-                              <span className="px-1.5 py-0.2 rounded-full bg-[#EF4444] text-[9px] font-bold text-white shrink-0">
+                              <span className="px-1.5 py-0.2 rounded-full bg-[#EC4899] text-[9px] font-bold text-white shrink-0">
                                 {unread}
                               </span>
                             )}
@@ -856,8 +856,8 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                           <p
                             className={`text-[11px] truncate ${
                               unread > 0
-                                ? 'font-semibold text-[#F4D06F]'
-                                : 'text-[#9E8EC4]'
+                                ? 'font-semibold text-[#6D28D9]'
+                                : 'text-[#6B5A8E]'
                             }`}
                           >
                             {conv.lastMessage || `@${other?.username ?? ''}`}
@@ -869,8 +869,8 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                 </div>
               )}
 
-              <div className="pt-1 border-t border-[#240F45]">
-                <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9E8EC4]">
+              <div className="pt-1 border-t border-[#EDE9FE]">
+                <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#6B5A8E]">
                   {memberSearch.trim() ? 'Matching Members' : 'All HIRAYA Members'}
                 </p>
                 {filteredDirectory.length > 0 ? (
@@ -894,25 +894,25 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                             );
                           }
                         }}
-                        className={`w-full px-2.5 py-1.5 rounded-xl hover:bg-[#170933] flex items-center gap-2.5 text-left cursor-pointer ${
-                          isActive ? 'bg-[#220E47]' : ''
+                        className={`w-full px-2.5 py-1.5 rounded-xl hover:bg-white flex items-center gap-2.5 text-left cursor-pointer ${
+                          isActive ? 'bg-[#EDE9FE]/85' : ''
                         }`}
                       >
                         <div className="relative shrink-0">
                           <img
                             src={m.profilePicture || '/hiraya-emblem.svg'}
                             alt={m.displayName}
-                            className="w-8 h-8 rounded-full object-cover border border-[#F4D06F]/35"
+                            className="w-8 h-8 rounded-full object-cover border border-[#DDD6FE]"
                           />
                           {m.isOnline && (
-                            <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#34D399] border border-[#0E0524]" />
+                            <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#10B981] border border-white" />
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-[#F8F5FF] truncate">
+                          <p className="text-xs font-semibold text-[#1E1038] truncate">
                             {m.displayName}
                           </p>
-                          <p className="text-[10px] text-[#9E8EC4] truncate">
+                          <p className="text-[10px] text-[#6B5A8E] truncate">
                             @{m.username} · {m.bigoId}
                           </p>
                         </div>
@@ -920,7 +920,7 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                     );
                   })
                 ) : (
-                  <p className="px-2.5 py-3 text-xs text-[#9E8EC4]">
+                  <p className="px-2.5 py-3 text-xs text-[#6B5A8E]">
                     {memberSearch.trim()
                       ? 'No matching members found.'
                       : 'No other registered members yet.'}
@@ -932,18 +932,18 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
 
           {/* Right Active Messenger Thread */}
           <div
-            className={`md:col-span-8 flex flex-col bg-[#080316] min-h-0 ${
+            className={`md:col-span-8 flex flex-col bg-white min-h-0 ${
               activeConversationId ? 'flex' : 'hidden md:flex'
             }`}
           >
             {otherParticipant && activeConversationId ? (
               <>
-                <div className="px-3.5 py-2.5 border-b border-[#2D1354] flex items-center justify-between gap-2.5 bg-[#100626] shrink-0">
+                <div className="px-3.5 py-2.5 border-b border-[#EDE9FE] flex items-center justify-between gap-2.5 bg-white shrink-0">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <button
                       type="button"
                       onClick={() => onSelectConversation(null)}
-                      className="md:hidden w-8 h-8 rounded-full bg-[#190B36] text-[#F4D06F] flex items-center justify-center cursor-pointer"
+                      className="md:hidden w-8 h-8 rounded-full bg-[#FAF8FF] border border-[#DDD6FE] text-[#6D28D9] flex items-center justify-center cursor-pointer"
                       aria-label="Back to conversations"
                     >
                       <ArrowLeft size={15} />
@@ -952,19 +952,19 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                       <img
                         src={otherParticipant.profilePicture || '/hiraya-emblem.svg'}
                         alt={otherParticipant.displayName}
-                        className="w-9 h-9 rounded-full object-cover border border-[#F4D06F]/45"
+                        className="w-9 h-9 rounded-full object-cover border border-[#DDD6FE]"
                       />
                       {onlineSet.has(otherParticipant.uid) && (
-                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#34D399] border-2 border-[#100626]" />
+                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#10B981] border-2 border-white" />
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-[#F8F5FF] truncate">
+                      <p className="text-xs sm:text-sm font-bold text-[#1E1038] truncate">
                         {otherParticipant.displayName}
                       </p>
-                      <p className="text-[10px] text-[#9E8EC4] truncate">
+                      <p className="text-[10px] text-[#6B5A8E] truncate">
                         {onlineSet.has(otherParticipant.uid) ? (
-                          <span className="text-[#34D399]">Active now</span>
+                          <span className="text-[#059669] font-medium">Active now</span>
                         ) : (
                           'Offline'
                         )}{' '}
@@ -980,8 +980,8 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                         onClick={handleToggleBlock}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-semibold cursor-pointer ${
                           blockedByMe
-                            ? 'bg-[#122618] border-[#34D399]/50 text-[#34D399]'
-                            : 'bg-[#190B36] border-[#EF4444]/35 text-[#FCA5A5]'
+                            ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#059669]'
+                            : 'bg-[#FEF2F2] border-[#FECACA] text-[#DC2626]'
                         }`}
                       >
                         {blockedByMe ? <Unlock size={11} /> : <Ban size={11} />}
@@ -991,7 +991,7 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                       <button
                         type="button"
                         onClick={handleReportConversation}
-                        className="w-7 h-7 rounded-full bg-[#190B36] border border-[#F4D06F]/30 text-[#DDD3F3] hover:text-[#F4D06F] flex items-center justify-center cursor-pointer"
+                        className="w-7 h-7 rounded-full bg-[#FAF8FF] border border-[#DDD6FE] text-[#5B4B7A] hover:text-[#DC2626] flex items-center justify-center cursor-pointer"
                         title="Report conversation"
                         aria-label="Report"
                       >
@@ -1002,17 +1002,17 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                 </div>
 
                 {/* Grouped Messenger Thread Bubbles */}
-                <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 py-3">
+                <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 py-3 bg-white">
                   <div className="text-center py-3 mb-2 space-y-1">
                     <img
                       src={otherParticipant.profilePicture || '/hiraya-emblem.svg'}
                       alt={otherParticipant.displayName}
-                      className="w-12 h-12 rounded-full object-cover border border-[#F4D06F]/50 mx-auto"
+                      className="w-12 h-12 rounded-full object-cover border border-[#DDD6FE] mx-auto"
                     />
-                    <p className="text-xs font-bold text-[#F4D06F]">
+                    <p className="text-xs font-bold text-[#1E1038]">
                       {otherParticipant.displayName}
                     </p>
-                    <p className="text-[10px] text-[#9E8EC4]">
+                    <p className="text-[10px] text-[#6B5A8E]">
                       Private HIRAYA chat · ID {otherParticipant.bigoId}
                     </p>
                   </div>
@@ -1057,9 +1057,9 @@ export const DirectMessagesSection = memo(function DirectMessagesSection({
                 />
               </>
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-2 text-[#98827B]">
-                <MessageSquare size={28} className="text-[#D4AF37]/50" />
-                <p className="text-sm font-semibold text-[#DFD2C8]">
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-2 text-[#5B4B7A]">
+                <MessageSquare size={28} className="text-[#7C3AED]/50" />
+                <p className="text-sm font-semibold text-[#1E1038]">
                   Select a Private Chat
                 </p>
                 <p className="text-xs max-w-xs">

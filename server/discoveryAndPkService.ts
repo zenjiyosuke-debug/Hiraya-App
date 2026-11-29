@@ -218,7 +218,10 @@ export function createDiscoveryAndPkEngine() {
           runFirestoreCollectionQuery('liveRooms', token, { limit: 150 }).catch(() => []),
           runFirestoreCollectionQuery('pkBattles', token, { limit: 80 }).catch(() => []),
           runFirestoreCollectionQuery('follows', token, { limit: 400 }).catch(() => []),
-          runFirestoreCollectionQuery('memberDirectory', token, { limit: 300 }).catch(() => []),
+          runFirestoreCollectionQuery('memberDirectory', token, {
+            limit: 300,
+            whereEqual: { fieldPath: 'accountStatus', value: 'approved' },
+          }).catch(() => []),
         ]);
 
         for (const row of memberRows) {
@@ -256,8 +259,14 @@ export function createDiscoveryAndPkEngine() {
           if (!id) continue;
           const existing = roomsById.get(id);
           const isActive = Boolean(d.isActive);
-          // Do not overwrite fresher in-memory updates or revive locally ended rooms
-          if (existing && existing.updatedAtMs > parseTimestampMs(d.updatedAt ?? d.updatedAtIso, 0)) {
+          const docUpdatedMs = parseTimestampMs(d.updatedAt ?? d.updatedAtIso, 0);
+          // Do not overwrite fresher in-memory updates or revive locally ended rooms,
+          // unless Firestore explicitly reports the room has ended after initial hydration.
+          if (
+            existing &&
+            existing.updatedAtMs > docUpdatedMs &&
+            !(existing.isActive && !isActive && now - existing.updatedAtMs > 10_000)
+          ) {
             continue;
           }
           const hostUid = String(d.hostUid || '');

@@ -16,203 +16,222 @@ export const MobileBottomNav = memo(function MobileBottomNav({
   unreadDmCount,
   onSelectSection,
 }: MobileBottomNavProps) {
-  const isHomeActive = activeSection === 'home';
+  const isLiveActive =
+    activeSection === 'home' ||
+    activeSection === 'live' ||
+    activeSection === 'voice' ||
+    activeSection === 'video';
+  const isPartyActive = activeSection === 'party';
   const isMediaActive =
     activeSection === 'media' ||
     activeSection === 'community' ||
     activeSection === 'hub';
-  const isLiveActive =
-    activeSection === 'live' ||
-    activeSection === 'voice' ||
-    activeSection === 'video';
   const isMessagesActive =
     activeSection === 'chat' || activeSection === 'messages';
   const isProfileActive =
-    activeSection === 'profile' || activeSection === 'settings';
+    activeSection === 'profile' ||
+    activeSection === 'settings' ||
+    activeSection === 'wallet' ||
+    activeSection === 'events' ||
+    activeSection === 'admin';
 
-  const activePillClass =
-    'bg-gradient-to-b from-[#9333EA]/80 via-[#6D28D9]/85 to-[#3B0764]/95 border border-[#F4D06F]/75 text-[#FFF7D6] shadow-[0_0_14px_rgba(168,85,247,0.6),inset_0_1px_0_rgba(255,255,255,0.35)]';
+  const activePillClass = 'bg-[#F5F0FF] text-[#6D28D9]';
   const inactivePillClass =
-    'border border-transparent bg-transparent text-white/90 hover:text-[#FFF7D6]';
+    'bg-transparent text-[#645880] hover:text-[#4C1D95]';
 
   return (
-    <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 px-2 pb-[calc(0.3rem+env(safe-area-inset-bottom))] pointer-events-none">
+    <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#F1EEF6]/96 backdrop-blur-md border-0 shadow-[0_-4px_20px_rgba(30,16,56,0.08)] pb-[env(safe-area-inset-bottom)] [contain:layout_paint]">
       <nav
         aria-label="HIRAYA Bottom Navigation"
-        className="pointer-events-auto max-w-[440px] mx-auto rounded-[20px] p-1 bg-gradient-to-b from-[#260A54]/96 via-[#140530]/98 to-[#0B021C]/98 border border-[#A855F7]/75 shadow-[0_6px_20px_rgba(7,3,18,0.9),0_0_16px_rgba(147,51,234,0.38),inset_0_1px_0_rgba(255,255,255,0.22)] [contain:layout_paint]"
+        className="max-w-md mx-auto px-1.5 py-1"
       >
-        <div className="grid grid-cols-5 gap-0.5 items-center">
-          {/* 1. Home */}
+        <div className="grid grid-cols-5 gap-1 items-center">
+          {/* 1. Live (Discover Live Streams) */}
           <button
             type="button"
             onClick={() => onSelectSection('home')}
-            aria-current={isHomeActive ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-0.5 min-h-[40px] py-1 px-0.5 rounded-[15px] transition-transform duration-75 cursor-pointer active:scale-95 ${
-              isHomeActive ? activePillClass : inactivePillClass
-            }`}
-          >
-            <svg
-              width="18"
-              height="17"
-              viewBox="0 0 32 30"
-              fill="none"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="navHomeGold" x1="4" y1="3" x2="28" y2="27" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#FFF7D6" />
-                  <stop offset="50%" stopColor="#FDE047" />
-                  <stop offset="100%" stopColor="#D97706" />
-                </linearGradient>
-                <linearGradient id="navHomeLavender" x1="4" y1="3" x2="28" y2="27" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#FFFFFF" />
-                  <stop offset="100%" stopColor="#C4B5FD" />
-                </linearGradient>
-              </defs>
-              <path
-                fillRule="evenodd"
-                clipRule="evenodd"
-                d="M16 2.2L2.8 13.4C2.1 14 2.5 15.1 3.4 15.1H5.6V25.2C5.6 26.3 6.5 27.2 7.6 27.2H24.4C25.5 27.2 26.4 26.3 26.4 25.2V15.1H28.6C29.5 15.1 29.9 14 29.2 13.4L16 2.2ZM16 22.8C16 22.8 11.2 19.6 11.2 16.3C11.2 14.5 12.6 13.3 14.2 13.3C15.1 13.3 15.7 13.8 16 14.4C16.3 13.8 16.9 13.3 17.8 13.3C19.4 13.3 20.8 14.5 20.8 16.3C20.8 19.6 16 22.8 16 22.8Z"
-                fill={isHomeActive ? 'url(#navHomeGold)' : 'url(#navHomeLavender)'}
-              />
-            </svg>
-            <span
-              className={`text-[9px] font-bold leading-none whitespace-nowrap ${
-                isHomeActive ? 'text-[#FFF4B8]' : 'text-white/95'
-              }`}
-            >
-              Home
-            </span>
-            {isHomeActive && (
-              <span
-                aria-hidden="true"
-                className="w-4 h-[2px] rounded-full bg-gradient-to-r from-[#FDE047] to-[#F59E0B]"
-              />
-            )}
-          </button>
-
-          {/* 2. Media */}
-          <button
-            type="button"
-            onClick={() => onSelectSection('media')}
-            aria-current={isMediaActive ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-0.5 min-h-[40px] py-1 px-0.5 rounded-[15px] transition-transform duration-75 cursor-pointer active:scale-95 ${
-              isMediaActive ? activePillClass : inactivePillClass
-            }`}
-          >
-            <svg
-              width="20"
-              height="17"
-              viewBox="0 0 36 30"
-              fill="none"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="navMediaTri" x1="10" y1="5" x2="26" y2="24" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#F5D0FE" />
-                  <stop offset="55%" stopColor="#C084FC" />
-                  <stop offset="100%" stopColor="#7C3AED" />
-                </linearGradient>
-                <linearGradient id="navMediaGold" x1="6" y1="22" x2="31" y2="9" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#FDE047" />
-                  <stop offset="100%" stopColor="#F59E0B" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M11.5 7.5C11.5 6.2 12.9 5.4 14 6.1L25.2 13.1C26.3 13.8 26.3 15.4 25.2 16.1L14 23.1C12.9 23.8 11.5 23 11.5 21.7V7.5Z"
-                fill="url(#navMediaTri)"
-                stroke="#F5F3FF"
-                strokeWidth="1.7"
-              />
-              <path d="M14.6 10.6L20.8 14.6L14.6 18.6V10.6Z" fill="#FAF5FF" opacity="0.85" />
-              <path
-                d="M6.8 19.6C8.8 25.4 22.8 25.6 29.2 16.8"
-                stroke="url(#navMediaGold)"
-                strokeWidth="2.3"
-                strokeLinecap="round"
-              />
-              <path
-                d="M28.5 3.2L29.5 6.3L32.6 7.3L29.5 8.3L28.5 11.4L27.5 8.3L24.4 7.3L27.5 6.3L28.5 3.2Z"
-                fill="#FDE047"
-              />
-            </svg>
-            <span
-              className={`text-[9px] font-bold leading-none whitespace-nowrap ${
-                isMediaActive ? 'text-[#FFF4B8]' : 'text-white/95'
-              }`}
-            >
-              Media
-            </span>
-            {isMediaActive && (
-              <span
-                aria-hidden="true"
-                className="w-4 h-[2px] rounded-full bg-gradient-to-r from-[#FDE047] to-[#F59E0B]"
-              />
-            )}
-          </button>
-
-          {/* 3. Live (CENTERED) */}
-          <button
-            type="button"
-            onClick={() => onSelectSection('live')}
             aria-current={isLiveActive ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[40px] py-1 px-0.5 rounded-[15px] transition-transform duration-75 cursor-pointer active:scale-95 ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl transition-transform duration-75 cursor-pointer active:scale-95 ${
               isLiveActive ? activePillClass : inactivePillClass
             }`}
           >
             <span className="relative inline-flex items-center justify-center">
               <svg
-                width="19"
-                height="17"
-                viewBox="0 0 32 30"
+                width="21"
+                height="20"
+                viewBox="0 0 28 26"
                 fill="none"
                 aria-hidden="true"
               >
                 <defs>
-                  <linearGradient id="navLiveGlow" x1="4" y1="3" x2="28" y2="27" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stopColor={isLiveActive ? '#FFF7D6' : '#FFFFFF'} />
-                    <stop offset="100%" stopColor={isLiveActive ? '#F4D06F' : '#C4B5FD'} />
+                  <linearGradient
+                    id="navLiveActiveGrad"
+                    x1="2"
+                    y1="2"
+                    x2="26"
+                    y2="24"
+                    gradientUnits="userSpaceOnUse"
+                  >
+                    <stop offset="0%" stopColor="#7C3AED" />
+                    <stop offset="60%" stopColor="#DB2777" />
+                    <stop offset="100%" stopColor="#F59E0B" />
                   </linearGradient>
                 </defs>
                 <path
-                  d="M11.5 3.5L16 8.2L20.5 3.5"
-                  stroke="url(#navLiveGlow)"
-                  strokeWidth="2.3"
+                  d="M9.5 3.5L14 7.5L18.5 3.5"
+                  stroke={isLiveActive ? 'url(#navLiveActiveGrad)' : '#645880'}
+                  strokeWidth="2.1"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
                 <rect
-                  x="4"
-                  y="8.2"
-                  width="24"
-                  height="17.5"
-                  rx="5.2"
-                  stroke="url(#navLiveGlow)"
-                  strokeWidth="2.3"
-                  fill="rgba(139,92,246,0.22)"
+                  x="3"
+                  y="7.5"
+                  width="22"
+                  height="15"
+                  rx="4.5"
+                  fill={isLiveActive ? 'url(#navLiveActiveGrad)' : 'none'}
+                  stroke={isLiveActive ? 'url(#navLiveActiveGrad)' : '#645880'}
+                  strokeWidth="2"
                 />
-                <path d="M13.5 13.1L20.2 17L13.5 20.9V13.1Z" fill="url(#navLiveGlow)" />
+                <path
+                  d="M11.5 11.7L17.8 15L11.5 18.3V11.7Z"
+                  fill={isLiveActive ? '#FFFFFF' : '#645880'}
+                />
               </svg>
               {hasActiveLiveRoom && (
                 <span
                   aria-hidden="true"
-                  className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#34D399] border border-[#140530]"
+                  className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#10B981] border border-white"
                 />
               )}
             </span>
             <span
-              className={`text-[9px] font-bold leading-none whitespace-nowrap ${
-                isLiveActive ? 'text-[#FFF4B8]' : 'text-white/95'
+              className={`text-[10px] font-bold leading-none whitespace-nowrap ${
+                isLiveActive ? 'text-[#6D28D9]' : 'text-[#645880]'
               }`}
             >
               Live
             </span>
-            {isLiveActive && (
-              <span
-                aria-hidden="true"
-                className="w-4 h-[2px] rounded-full bg-gradient-to-r from-[#FDE047] to-[#F59E0B]"
+          </button>
+
+          {/* 2. Party (Multi-Guest & Voice Rooms) */}
+          <button
+            type="button"
+            onClick={() => onSelectSection('party')}
+            aria-current={isPartyActive ? 'page' : undefined}
+            className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl transition-transform duration-75 cursor-pointer active:scale-95 ${
+              isPartyActive ? activePillClass : inactivePillClass
+            }`}
+          >
+            <svg
+              width="21"
+              height="20"
+              viewBox="0 0 28 26"
+              fill="none"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient
+                  id="navPartyActiveGrad"
+                  x1="2"
+                  y1="3"
+                  x2="26"
+                  y2="24"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#7C3AED" />
+                  <stop offset="55%" stopColor="#EC4899" />
+                  <stop offset="100%" stopColor="#F59E0B" />
+                </linearGradient>
+              </defs>
+              <circle
+                cx="10"
+                cy="9.5"
+                r="3.2"
+                fill={isPartyActive ? 'url(#navPartyActiveGrad)' : 'none'}
+                stroke={isPartyActive ? 'url(#navPartyActiveGrad)' : '#645880'}
+                strokeWidth="2"
               />
-            )}
+              <circle
+                cx="19"
+                cy="10.5"
+                r="2.6"
+                fill={isPartyActive ? '#F59E0B' : 'none'}
+                stroke={isPartyActive ? '#F59E0B' : '#645880'}
+                strokeWidth="1.9"
+              />
+              <path
+                d="M4.2 21.5C4.2 18.2 6.8 16 10 16C13.2 16 15.8 18.2 15.8 21.5"
+                stroke={isPartyActive ? 'url(#navPartyActiveGrad)' : '#645880'}
+                strokeWidth="2.1"
+                strokeLinecap="round"
+              />
+              <path
+                d="M15.8 21.5C16.2 19 17.7 17.4 19.6 17.4C21.8 17.4 23.5 19 23.8 21.5"
+                stroke={isPartyActive ? '#EC4899' : '#645880'}
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <path
+                d="M22.5 3.2L23.2 5.1L25.1 5.8L23.2 6.5L22.5 8.4L21.8 6.5L19.9 5.8L21.8 5.1L22.5 3.2Z"
+                fill={isPartyActive ? '#F59E0B' : '#A78BFA'}
+              />
+            </svg>
+            <span
+              className={`text-[10px] font-bold leading-none whitespace-nowrap ${
+                isPartyActive ? 'text-[#6D28D9]' : 'text-[#645880]'
+              }`}
+            >
+              Party
+            </span>
+          </button>
+
+          {/* 3. Center Globe Logo -> Media (Community Feed where everyone posts) */}
+          <button
+            type="button"
+            onClick={() => onSelectSection('media')}
+            aria-label="Media Feed"
+            aria-current={isMediaActive ? 'page' : undefined}
+            className="relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] py-0.5 px-0.5 rounded-xl transition-transform duration-75 cursor-pointer active:scale-95"
+          >
+            <span
+              className={`w-9 h-9 rounded-full flex items-center justify-center shadow-[0_4px_14px_rgba(124,58,237,0.34)] transition-transform ${
+                isMediaActive
+                  ? 'bg-gradient-to-tr from-[#5B21B6] via-[#DB2777] to-[#F59E0B] ring-2 ring-[#DDD6FE] scale-105'
+                  : 'bg-gradient-to-tr from-[#7C3AED] via-[#EC4899] to-[#F59E0B] opacity-95'
+              }`}
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="9"
+                  stroke="#FFFFFF"
+                  strokeWidth="2"
+                />
+                <ellipse
+                  cx="12"
+                  cy="12"
+                  rx="4.2"
+                  ry="9"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.8"
+                />
+                <path
+                  d="M3.6 9.2H20.4M3.6 14.8H20.4"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
           </button>
 
           {/* 4. Messages */}
@@ -222,53 +241,70 @@ export const MobileBottomNav = memo(function MobileBottomNav({
             aria-label="Messages (Group Chat & Direct Messages)"
             title="Messages"
             aria-current={isMessagesActive ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[40px] py-1 px-0.5 rounded-[15px] transition-transform duration-75 cursor-pointer active:scale-95 ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl transition-transform duration-75 cursor-pointer active:scale-95 ${
               isMessagesActive ? activePillClass : inactivePillClass
             }`}
           >
             <span className="relative inline-flex items-center justify-center">
               <svg
-                width="19"
-                height="17"
-                viewBox="0 0 32 30"
+                width="21"
+                height="20"
+                viewBox="0 0 28 26"
                 fill="none"
                 aria-hidden="true"
               >
                 <defs>
-                  <linearGradient id="navMsgStroke" x1="4" y1="4" x2="28" y2="26" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stopColor={isMessagesActive ? '#FFF7D6' : '#FFFFFF'} />
-                    <stop offset="100%" stopColor={isMessagesActive ? '#F4D06F' : '#C4B5FD'} />
+                  <linearGradient
+                    id="navMsgActiveGrad"
+                    x1="3"
+                    y1="4"
+                    x2="25"
+                    y2="23"
+                    gradientUnits="userSpaceOnUse"
+                  >
+                    <stop offset="0%" stopColor="#7C3AED" />
+                    <stop offset="65%" stopColor="#DB2777" />
+                    <stop offset="100%" stopColor="#F59E0B" />
                   </linearGradient>
                 </defs>
                 <path
-                  d="M6.5 6.5H25.5C27.2 6.5 28.5 7.8 28.5 9.5V19.2C28.5 20.9 27.2 22.2 25.5 22.2H14.2L8.4 26.6C7.9 27 7.2 26.6 7.2 26V22.2H6.5C4.8 22.2 3.5 20.9 3.5 19.2V9.5C3.5 7.8 4.8 6.5 6.5 6.5Z"
-                  stroke="url(#navMsgStroke)"
-                  strokeWidth="2.2"
-                  fill="rgba(139,92,246,0.22)"
+                  d="M5.5 5H22.5C24 5 25.2 6.2 25.2 7.7V16.8C25.2 18.3 24 19.5 22.5 19.5H12.5L7.4 23.3C6.9 23.7 6.2 23.3 6.2 22.7V19.5H5.5C4 19.5 2.8 18.3 2.8 16.8V7.7C2.8 6.2 4 5 5.5 5Z"
+                  fill={isMessagesActive ? 'url(#navMsgActiveGrad)' : 'none'}
+                  stroke={isMessagesActive ? 'url(#navMsgActiveGrad)' : '#645880'}
+                  strokeWidth="2"
                 />
-                <circle cx="11" cy="14.4" r="1.7" fill="url(#navMsgStroke)" />
-                <circle cx="16" cy="14.4" r="1.7" fill="url(#navMsgStroke)" />
-                <circle cx="21" cy="14.4" r="1.7" fill="url(#navMsgStroke)" />
+                <circle
+                  cx="9.5"
+                  cy="12.3"
+                  r="1.4"
+                  fill={isMessagesActive ? '#FFFFFF' : '#645880'}
+                />
+                <circle
+                  cx="14"
+                  cy="12.3"
+                  r="1.4"
+                  fill={isMessagesActive ? '#FFFFFF' : '#645880'}
+                />
+                <circle
+                  cx="18.5"
+                  cy="12.3"
+                  r="1.4"
+                  fill={isMessagesActive ? '#FFFFFF' : '#645880'}
+                />
               </svg>
               {unreadDmCount > 0 && (
-                <span className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-1 rounded-full bg-gradient-to-br from-[#FF2E93] to-[#DB2777] border border-[#140530] text-[8.5px] font-extrabold text-white flex items-center justify-center tabular-nums">
+                <span className="absolute -top-1 -right-2 min-w-[15px] h-[15px] px-1 rounded-full bg-gradient-to-br from-[#EC4899] to-[#DB2777] border border-white text-[8.5px] font-extrabold text-white flex items-center justify-center tabular-nums shadow">
                   {unreadDmCount > 99 ? '99+' : unreadDmCount}
                 </span>
               )}
             </span>
             <span
-              className={`text-[9px] font-bold leading-none whitespace-nowrap ${
-                isMessagesActive ? 'text-[#FFF4B8]' : 'text-white/95'
+              className={`text-[10px] font-bold leading-none whitespace-nowrap ${
+                isMessagesActive ? 'text-[#6D28D9]' : 'text-[#645880]'
               }`}
             >
               Messages
             </span>
-            {isMessagesActive && (
-              <span
-                aria-hidden="true"
-                className="w-4 h-[2px] rounded-full bg-gradient-to-r from-[#FDE047] to-[#F59E0B]"
-              />
-            )}
           </button>
 
           {/* 5. Profile */}
@@ -276,55 +312,53 @@ export const MobileBottomNav = memo(function MobileBottomNav({
             type="button"
             onClick={() => onSelectSection('profile')}
             aria-current={isProfileActive ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-0.5 min-h-[40px] py-1 px-0.5 rounded-[15px] transition-transform duration-75 cursor-pointer active:scale-95 ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl transition-transform duration-75 cursor-pointer active:scale-95 ${
               isProfileActive ? activePillClass : inactivePillClass
             }`}
           >
             <svg
-              width="18"
-              height="17"
-              viewBox="0 0 32 30"
+              width="20"
+              height="20"
+              viewBox="0 0 28 26"
               fill="none"
               aria-hidden="true"
             >
               <defs>
-                <linearGradient id="navProfileBody" x1="8" y1="10" x2="24" y2="28" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#FFFFFF" />
-                  <stop offset="55%" stopColor="#DDD6FE" />
-                  <stop offset="100%" stopColor="#A78BFA" />
-                </linearGradient>
-                <linearGradient id="navProfileCrown" x1="9" y1="2" x2="23" y2="10" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#FFF7D6" />
-                  <stop offset="50%" stopColor="#FDE047" />
-                  <stop offset="100%" stopColor="#D97706" />
+                <linearGradient
+                  id="navProfileActiveGrad"
+                  x1="5"
+                  y1="4"
+                  x2="23"
+                  y2="24"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#7C3AED" />
+                  <stop offset="65%" stopColor="#DB2777" />
+                  <stop offset="100%" stopColor="#F59E0B" />
                 </linearGradient>
               </defs>
-              <path
-                d="M10.2 5.2L13.2 7.8L16 3.5L18.8 7.8L21.8 5.2L20.5 10.2H11.5L10.2 5.2Z"
-                fill="url(#navProfileCrown)"
-                stroke="#FFF7D6"
-                strokeWidth="0.9"
-                strokeLinejoin="round"
+              <circle
+                cx="14"
+                cy="9.5"
+                r="4.2"
+                fill={isProfileActive ? 'url(#navProfileActiveGrad)' : 'none'}
+                stroke={isProfileActive ? 'url(#navProfileActiveGrad)' : '#645880'}
+                strokeWidth="2"
               />
-              <circle cx="16" cy="14.2" r="4.3" fill="url(#navProfileBody)" />
               <path
-                d="M7.5 26C7.5 21.8 11.3 19.2 16 19.2C20.7 19.2 24.5 21.8 24.5 26C24.5 26.8 23.8 27.4 23 27.4H9C8.2 27.4 7.5 26.8 7.5 26Z"
-                fill="url(#navProfileBody)"
+                d="M5.8 22.8C5.8 18.8 9.4 16.2 14 16.2C18.6 16.2 22.2 18.8 22.2 22.8"
+                stroke={isProfileActive ? 'url(#navProfileActiveGrad)' : '#645880'}
+                strokeWidth="2.1"
+                strokeLinecap="round"
               />
             </svg>
             <span
-              className={`text-[9px] font-bold leading-none whitespace-nowrap ${
-                isProfileActive ? 'text-[#FFF4B8]' : 'text-white/95'
+              className={`text-[10px] font-bold leading-none whitespace-nowrap ${
+                isProfileActive ? 'text-[#6D28D9]' : 'text-[#645880]'
               }`}
             >
               Profile
             </span>
-            {isProfileActive && (
-              <span
-                aria-hidden="true"
-                className="w-4 h-[2px] rounded-full bg-gradient-to-r from-[#FDE047] to-[#F59E0B]"
-              />
-            )}
           </button>
         </div>
       </nav>

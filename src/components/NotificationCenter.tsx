@@ -164,17 +164,17 @@ export const NotificationCenter = memo(function NotificationCenter({
   const renderIcon = (type: NotificationItem['type']) => {
     switch (type) {
       case 'approval':
-        return <ShieldCheck size={14} className="text-[#34D399]" />;
+        return <ShieldCheck size={14} className="text-[#059669]" />;
       case 'rejection':
-        return <ShieldAlert size={14} className="text-[#F87171]" />;
+        return <ShieldAlert size={14} className="text-[#DC2626]" />;
       case 'announcement':
-        return <Megaphone size={14} className="text-[#FCD34D]" />;
+        return <Megaphone size={14} className="text-[#D97706]" />;
       case 'direct_message':
-        return <MessageSquare size={14} className="text-[#FCD34D]" />;
+        return <MessageSquare size={14} className="text-[#7C3AED]" />;
       case 'group_chat':
-        return <MessageCircle size={14} className="text-[#EF4444]" />;
+        return <MessageCircle size={14} className="text-[#DB2777]" />;
       default:
-        return <Bell size={14} className="text-[#FCD34D]" />;
+        return <Bell size={14} className="text-[#7C3AED]" />;
     }
   };
 
@@ -185,22 +185,26 @@ export const NotificationCenter = memo(function NotificationCenter({
         onClick={handleToggleOpen}
         aria-label="Notifications"
         aria-expanded={open}
-        className="relative inline-flex items-center justify-center w-7 h-7 sm:w-9 sm:h-9 rounded-full text-white hover:text-[#F4D06F] hover:bg-[#1D0B3F]/70 active:scale-95 transition-transform duration-75 cursor-pointer shrink-0"
+        className={`relative inline-flex items-center justify-center w-10 h-10 rounded-full border transition-colors active:scale-95 cursor-pointer shrink-0 ${
+          open
+            ? 'bg-[#F5F3FF] border-[#7C3AED] text-[#6D28D9]'
+            : 'bg-white border-[#EDE9FE] text-[#4C1D95] hover:bg-[#F5F3FF] hover:border-[#C4B5FD]'
+        }`}
       >
-        <Bell size={16} className="sm:w-[18px] sm:h-[18px] fill-white" aria-hidden="true" />
+        <Bell size={18} aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#EF4444] border border-[#0B041B] text-[8.5px] font-extrabold text-white flex items-center justify-center tabular-nums shadow">
+          <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-gradient-to-r from-[#EC4899] to-[#EF4444] border-2 border-white text-[9px] font-extrabold text-white flex items-center justify-center tabular-nums shadow">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-12 sm:top-auto sm:mt-2 sm:w-88 bg-[#12062B] border border-[#8B5CF6]/55 rounded-2xl shadow-[0_24px_48px_rgba(7,3,18,0.96)] z-50 overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-[#3B1768] flex items-center justify-between gap-2">
+        <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 sm:w-88 bg-white border border-[#E9D5FF] rounded-2xl shadow-[0_18px_42px_rgba(30,16,60,0.16)] z-50 overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-[#F3EEFF] bg-[#FAF8FF] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Bell size={14} className="text-[#F4D06F]" />
-              <span className="text-xs font-bold uppercase tracking-wider text-[#F4D06F]">
+              <Bell size={14} className="text-[#7C3AED]" />
+              <span className="text-xs font-bold uppercase tracking-wider text-[#4C1D95]">
                 Notifications
               </span>
             </div>
@@ -211,7 +215,7 @@ export const NotificationCenter = memo(function NotificationCenter({
                   deleteAllNotifications(notifications).catch(() => {});
                   setOpen(false);
                 }}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C4B5FD] hover:text-[#F4D06F] cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:text-[#DB2777] cursor-pointer"
               >
                 <Trash2 size={11} />
                 <span>Clear all</span>
@@ -219,47 +223,47 @@ export const NotificationCenter = memo(function NotificationCenter({
             )}
           </div>
 
-          <div className="max-h-80 overflow-y-auto divide-y divide-[#2B1052]">
+          <div className="max-h-80 overflow-y-auto divide-y divide-[#F3EEFF]">
             {groupedNotifications.length > 0 ? (
               groupedNotifications.map((group) => (
                 <button
                   key={group.groupKey}
                   type="button"
                   onClick={() => handleGroupClick(group)}
-                  className="w-full px-4 py-3 text-left flex items-start gap-2.5 hover:bg-[#1D0B3F] transition-colors cursor-pointer"
+                  className="w-full px-4 py-3 text-left flex items-start gap-2.5 hover:bg-[#FAF8FF] transition-colors cursor-pointer"
                 >
                   {group.senderProfile?.profilePicture ? (
                     <img
                       src={group.senderProfile.profilePicture}
                       alt={group.senderProfile.displayName}
-                      className="w-8 h-8 rounded-full object-cover border border-[#F4D06F]/50 shrink-0 mt-0.5"
+                      className="w-8 h-8 rounded-full object-cover border border-[#DDD6FE] shrink-0 mt-0.5"
                     />
                   ) : (
-                    <div className="w-8 h-8 rounded-full bg-[#190A38] border border-[#7C3AED]/45 flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-8 h-8 rounded-full bg-[#F5F3FF] border border-[#DDD6FE] flex items-center justify-center shrink-0 mt-0.5">
                       {renderIcon(group.type)}
                     </div>
                   )}
 
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-[#F8F5FF] truncate">
+                      <p className="text-xs font-bold text-[#1E1038] truncate">
                         {group.senderProfile
                           ? `${group.senderProfile.displayName}`
                           : group.title}
                       </p>
                       {group.count > 1 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[#240E4D] border border-[#F4D06F]/45 text-[10px] font-bold text-[#F4D06F] shrink-0 tabular-nums">
+                        <span className="px-1.5 py-0.5 rounded-full bg-[#F5F3FF] border border-[#DDD6FE] text-[10px] font-bold text-[#6D28D9] shrink-0 tabular-nums">
                           {group.count}
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-[#D6C9F0] line-clamp-2">
+                    <p className="text-[11px] text-[#5B4B7A] line-clamp-2">
                       {group.count > 1
                         ? `Latest: ${group.latestBody}`
                         : group.latestBody}
                     </p>
                     {group.latestCreatedAt && (
-                      <p className="text-[10px] text-[#9E8EC4]">
+                      <p className="text-[10px] text-[#7E6FA0]">
                         {group.latestCreatedAt.toDate().toLocaleString([], {
                           month: 'short',
                           day: 'numeric',
@@ -272,7 +276,7 @@ export const NotificationCenter = memo(function NotificationCenter({
                 </button>
               ))
             ) : (
-              <div className="px-4 py-8 text-center text-xs text-[#9E8EC4]">
+              <div className="px-4 py-8 text-center text-xs text-[#6B5B8E]">
                 No notifications yet.
               </div>
             )}

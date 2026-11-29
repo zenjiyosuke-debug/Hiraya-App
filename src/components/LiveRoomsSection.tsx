@@ -202,6 +202,7 @@ import {
   useSeatSpeakingLevel,
 } from '../utils/liveRoomVolatileStore';
 import { BoundedDedupeSet, createFrameBatcher } from '../utils/networkClient';
+import { enterFullscreenSafe, exitFullscreenSafe } from '../utils/fullscreen';
 import {
   COLOR_FILTER_PRESETS,
   resolveColorFilterPreset,
@@ -712,6 +713,42 @@ const IsolatedMicBorderBox = memo(function IsolatedMicBorderBox({
     <div className={`${className} ${enabled && speaking ? activeClass : idleClass}`}>
       {children}
     </div>
+  );
+});
+
+const DirectCountdownStageVideo = memo(function DirectCountdownStageVideo({
+  stream,
+  mirror,
+  filterCss,
+}: {
+  stream: MediaStream;
+  mirror: boolean;
+  filterCss?: string;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.srcObject = stream;
+    void el.play().catch(() => {});
+    return () => {
+      el.pause();
+      el.srcObject = null;
+    };
+  }, [stream]);
+
+  return (
+    <video
+      ref={videoRef}
+      autoPlay
+      playsInline
+      muted
+      style={filterCss && filterCss !== 'none' ? { filter: filterCss } : undefined}
+      className={`pointer-events-none w-full h-full object-cover object-center transform-gpu ${
+        mirror ? '-scale-x-100' : ''
+      }`}
+    />
   );
 });
 
@@ -1554,6 +1591,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     []
   );
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [goLiveCountdown, setGoLiveCountdown] = useState<3 | 2 | 1 | null>(null);
+  const goLiveCountdownRef = useRef<3 | 2 | 1 | null>(null);
+  goLiveCountdownRef.current = goLiveCountdown;
+  const [countdownPreviewStream, setCountdownPreviewStream] = useState<MediaStream | null>(null);
+  const countdownPreviewStreamRef = useRef<MediaStream | null>(null);
+  const countdownTimersRef = useRef<number[]>([]);
+  const countdownCancelRef = useRef(false);
   const [endLiveConfirmOpen, setEndLiveConfirmOpen] = useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const [leavingRoom, setLeavingRoom] = useState(false);
@@ -2392,10 +2436,12 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   }, []);
 
   useEffect(() => {
-    if (!activeRoom) {
+    if (!activeRoom || goLiveCountdown !== null) {
       sessionStartedAtMsRef.current = 0;
       setSessionStartedAtMs(0);
-      seenActiveRoomInFeedRef.current = false;
+      if (!activeRoom) {
+        seenActiveRoomInFeedRef.current = false;
+      }
       return;
     }
     const startMs = Date.now();
@@ -2407,7 +2453,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       }
     }, 5000);
     return () => window.clearInterval(id);
-  }, [activeRoom?.id]);
+  }, [activeRoom?.id, goLiveCountdown]);
 
   const avatarLookupByUid = useMemo(() => {
     const map = new Map<string, string>();
@@ -3487,6 +3533,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
 
   useEffect(() => {
     return () => {
+      countdownCancelRef.current = true;
+      for (const timerId of countdownTimersRef.current) {
+        window.clearTimeout(timerId);
+      }
+      countdownTimersRef.current = [];
+      if (countdownPreviewStreamRef.current) {
+        countdownPreviewStreamRef.current.getTracks().forEach((t) => t.stop());
+        countdownPreviewStreamRef.current = null;
+      }
       clearJoinPromptTimer();
       cleanupLocalAnalyser();
       stopMediaProcessor();
@@ -4985,6 +5040,30 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     });
   };
 
+  const clearGoLiveCountdownTimers = useCallback(() => {
+    for (const timerId of countdownTimersRef.current) {
+      window.clearTimeout(timerId);
+    }
+    countdownTimersRef.current = [];
+  }, []);
+
+  const cancelGoLiveCountdown = useCallback(
+    (exitStage = true) => {
+      countdownCancelRef.current = true;
+      clearGoLiveCountdownTimers();
+      setGoLiveCountdown(null);
+      if (countdownPreviewStreamRef.current) {
+        countdownPreviewStreamRef.current.getTracks().forEach((t) => t.stop());
+        countdownPreviewStreamRef.current = null;
+      }
+      setCountdownPreviewStream(null);
+      if (exitStage) {
+        setActiveRoom(null);
+      }
+    },
+    [clearGoLiveCountdownTimers]
+  );
+
   const handleCreateRoom = async () => {
     if (!myAccount || activeRoom || creatingRoom) return;
     const effectiveTitle =
@@ -4992,6 +5071,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       `${myAccount.displayName || myAccount.username}'s ${MODE_META[newRoomType].shortLabel}`;
     setRoomError(null);
     setCreatingRoom(true);
+    void enterFullscreenSafe(stageRootRef.current ?? document.documentElement);
+    setIsFullscreen(true);
 
     const wantCam = previewCamOn && isCameraCapableRoom(newRoomType);
 
@@ -5064,10 +5145,62 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setActiveSheet(null);
     setThreeLineMenuOpen(false);
 
-    // Enter Live Stage immediately on tap while Firestore room creation & LiveKit connect run cleanly
+    // Keep live camera visible inside the actual live panel during the 3-second countdown
+    const countdownStream = handoffVideoTrack ? new MediaStream([handoffVideoTrack]) : null;
+    countdownPreviewStreamRef.current = countdownStream;
+    setCountdownPreviewStream(countdownStream);
+
+    // Enter the actual Live panel in automatic fullscreen immediately with a 3-second countdown
+    countdownCancelRef.current = false;
+    clearGoLiveCountdownTimers();
+    setIsCameraEnabled(wantCam);
+    setIsMicEnabled(newRoomType === 'voice' || isCameraCapableRoom(newRoomType));
+    setCameraFacingMode(previewFacingMode);
     setActiveRoom(newRoomDoc);
     setGiftReceiverUid(newRoomDoc.hostUid);
     setCreatingRoom(false);
+    setGoLiveCountdown(3);
+
+    const countdownFinished = await new Promise<boolean>((resolve) => {
+      const t2 = window.setTimeout(() => {
+        if (countdownCancelRef.current) {
+          resolve(false);
+          return;
+        }
+        setGoLiveCountdown(2);
+      }, 1000);
+      const t1 = window.setTimeout(() => {
+        if (countdownCancelRef.current) {
+          resolve(false);
+          return;
+        }
+        setGoLiveCountdown(1);
+      }, 2000);
+      const t0 = window.setTimeout(() => {
+        setGoLiveCountdown(null);
+        resolve(!countdownCancelRef.current);
+      }, 3000);
+      countdownTimersRef.current = [t2, t1, t0];
+    });
+
+    clearGoLiveCountdownTimers();
+    countdownPreviewStreamRef.current = null;
+    setCountdownPreviewStream(null);
+
+    if (
+      !countdownFinished ||
+      countdownCancelRef.current ||
+      !activeRoomRef.current ||
+      activeRoomRef.current.id !== presetRoomId
+    ) {
+      if (handoffVideoTrack && handoffVideoTrack.readyState === 'live') {
+        handoffVideoTrack.stop();
+      }
+      if (transferredScreenStream) {
+        transferredScreenStream.getTracks().forEach((t) => t.stop());
+      }
+      return;
+    }
 
     try {
       const [createdId] = await Promise.all([
@@ -5892,12 +6025,18 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handleLeaveRoom = () => {
+    if (goLiveCountdownRef.current !== null) {
+      cancelGoLiveCountdown(true);
+      return;
+    }
     const currentRoomId = activeRoomRef.current?.id;
     const existingSeat = activeSeatRef.current;
     activeSeatRef.current = null;
     autoJoinTargetRef.current = null;
     upgradingPublishForRoomRef.current = null;
 
+    void exitFullscreenSafe();
+    setIsFullscreen(false);
     clearJoinPromptTimer();
     cleanupLocalAnalyser();
     stopMediaProcessor();
@@ -5933,6 +6072,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   };
 
   const handleConfirmEndLive = () => {
+    if (goLiveCountdownRef.current !== null) {
+      cancelGoLiveCountdown(true);
+      return;
+    }
     const targetRoom = activeRoomRef.current;
     if (!targetRoom || targetRoom.hostUid !== myAccountRef.current?.uid) return;
     const summarySnapshot = buildSummarySnapshot(targetRoom);
@@ -5942,6 +6085,8 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     autoJoinTargetRef.current = null;
     upgradingPublishForRoomRef.current = null;
 
+    void exitFullscreenSafe();
+    setIsFullscreen(false);
     clearJoinPromptTimer();
     cleanupLocalAnalyser();
     stopMediaProcessor();
@@ -7839,7 +7984,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setViewerProfileUid(null);
     setViewerModalOpen(true);
   }, [closeLiveOverlays]);
-  const handleOpenEndLiveConfirm = useCallback(() => setEndLiveConfirmOpen(true), []);
+  const handleOpenEndLiveConfirm = useCallback(() => {
+    if (goLiveCountdownRef.current !== null) {
+      cancelGoLiveCountdown(true);
+      return;
+    }
+    setEndLiveConfirmOpen(true);
+  }, [cancelGoLiveCountdown]);
   const handleOpenLeaveConfirm = useCallback(() => setLeaveConfirmOpen(true), []);
   const handleOpenInviteModal = useCallback(() => {
     closeLiveOverlays('invite');
@@ -8354,17 +8505,19 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
   const isStageVisible = Boolean(isVisible && !isMinimized);
 
   useEffect(() => {
-    if (!isStageVisible) {
-      setThreeLineMenuOpen(false);
-      setViewerModalOpen(false);
-      setGiftDrawerOpen(false);
-      setRankingSheetOpen(false);
-      setTasksSheetOpen(false);
-      setGuestActionTargetUid(null);
-      setSelfControlOpen(false);
-      setStickersSheetOpen(false);
-      setActiveEventInfo(null);
+    if (isStageVisible) {
+      void enterFullscreenSafe(stageRootRef.current ?? document.documentElement);
+      return;
     }
+    setThreeLineMenuOpen(false);
+    setViewerModalOpen(false);
+    setGiftDrawerOpen(false);
+    setRankingSheetOpen(false);
+    setTasksSheetOpen(false);
+    setGuestActionTargetUid(null);
+    setSelfControlOpen(false);
+    setStickersSheetOpen(false);
+    setActiveEventInfo(null);
   }, [isStageVisible]);
 
   if (!myAccount || !isApproved) {
@@ -8819,17 +8972,11 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
             )}
           </div>
 
-          {/* Full-Screen Live Viewport (Matches LiveSetupStudio Portrait & Landscape Widths) */}
+          {/* Automatic Full-Screen Live Stage Viewport */}
           <div
             ref={stageShellRef}
             style={stageHeightVarStyle}
-            className={`relative z-10 w-full mx-auto h-full flex flex-col justify-start overflow-hidden ${
-              isFullscreen
-                ? 'max-w-none'
-                : isMultiGuestStage
-                ? 'max-w-[540px] landscape:min-[560px]:max-w-5xl'
-                : 'max-w-[540px]'
-            }`}
+            className="relative z-10 w-full max-w-none mx-auto h-full flex flex-col justify-start overflow-hidden"
           >
             {/* Swipe Switch Feedback Pill */}
             {swipeSwitchHint && (
@@ -8956,6 +9103,22 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                           ? studioSettings.filterCss
                           : undefined
                       }
+                    />
+                    <div
+                      data-stage-uid={activeRoom.hostUid}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-1/2 top-[28%] w-24 h-24 -translate-x-1/2 -translate-y-1/2"
+                    />
+                  </>
+                ) : isHost && isCameraEnabled && countdownPreviewStream ? (
+                  <>
+                    <DirectCountdownStageVideo
+                      stream={countdownPreviewStream}
+                      mirror={
+                        (studioSettings.mirrorCamera ?? true) &&
+                        cameraFacingMode === 'user'
+                      }
+                      filterCss={studioSettings.filterCss}
                     />
                     <div
                       data-stage-uid={activeRoom.hostUid}
@@ -9424,6 +9587,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                     isMutedAccount={Boolean(myAccount.isMuted && !isAdmin)}
                     isHostMicOn={isHostMicOn}
                     hostVideoTrack={hostVideoTrack}
+                    countdownPreviewStream={countdownPreviewStream}
                     isLocalCameraOn={isCameraEnabled}
                     localFacingMode={cameraFacingMode}
                     flippingCamera={flippingCamera}
@@ -9888,6 +10052,15 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                               ? studioSettings.filterCss
                               : undefined
                           }
+                        />
+                      ) : isHost && isCameraEnabled && countdownPreviewStream ? (
+                        <DirectCountdownStageVideo
+                          stream={countdownPreviewStream}
+                          mirror={
+                            (studioSettings.mirrorCamera ?? true) &&
+                            cameraFacingMode === 'user'
+                          }
+                          filterCss={studioSettings.filterCss}
                         />
                       ) : (
                         <div className="relative w-full h-full flex items-center justify-center bg-[#150633] overflow-hidden">
@@ -11112,6 +11285,27 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               );
             })()}
 
+            {goLiveCountdown !== null && (
+              <div
+                role="status"
+                aria-live="assertive"
+                aria-label={`Starting live in ${goLiveCountdown}`}
+                className="pointer-events-none absolute inset-0 z-[95] flex flex-col items-center justify-center bg-black/35 backdrop-blur-[2px]"
+              >
+                <div
+                  key={goLiveCountdown}
+                  className="hiraya-countdown-pop flex flex-col items-center justify-center text-center select-none"
+                >
+                  <span className="font-display text-[136px] sm:text-[180px] leading-none font-black tabular-nums text-white drop-shadow-[0_12px_42px_rgba(124,58,237,0.92)]">
+                    {goLiveCountdown}
+                  </span>
+                  <span className="mt-2 px-4 py-1 rounded-full bg-black/55 text-xs sm:text-sm font-bold tracking-wider uppercase text-[#FDE68A]">
+                    Starting Live
+                  </span>
+                </div>
+              </div>
+            )}
+
           </div>
         </section>
       )}
@@ -11197,6 +11391,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
               roomError={roomError}
               onStartLive={handleCreateRoom}
               onClose={() => {
+                void exitFullscreenSafe();
                 if (onBackFromLiveSetup) {
                   onBackFromLiveSetup();
                 } else {

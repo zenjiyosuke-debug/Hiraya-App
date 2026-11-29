@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from 'react';
 import { NO_AUTOFILL_TEXT_INPUT_PROPS } from '../../utils/noAutofillInputProps';
+import { enterFullscreenSafe } from '../../utils/fullscreen';
 import {
   AlertCircle,
   ArrowUpDown,
@@ -1514,6 +1515,7 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
       return;
     }
 
+    void enterFullscreenSafe();
     onStartLive();
   };
 
@@ -1639,11 +1641,9 @@ export const LiveSetupStudio = memo(function LiveSetupStudio({
         )}
       </div>
 
-      {/* Centered Viewport Shell (Mobile full bleed / Landscape focused) */}
+      {/* Full-Screen Viewport Shell */}
       <div
-        className={`relative z-10 w-full mx-auto h-full flex flex-col justify-between overflow-hidden transition-[max-width] duration-200 ${
-          isLandscape ? 'max-w-5xl' : 'max-w-[540px]'
-        }`}
+        className="relative z-10 w-full max-w-none mx-auto h-full flex flex-col justify-between overflow-hidden"
       >
         {/* FULL-BLEED BACKGROUND STAGE PER TAB */}
         {normalizedTabType === 'standard_live' && (

@@ -24,13 +24,11 @@ import {
   X,
 } from 'lucide-react';
 import {
-  checkBigoIdAvailability,
   checkUsernameAvailability,
   loginMemberAccount,
   registerMemberAccount,
   sendPasswordReset,
   signInWithGoogleAccount,
-  validateBigoIdFormat,
   validateUsernameFormat,
 } from '../services/authService';
 import { isFirebaseClientConfigured } from '../firebase';
@@ -66,16 +64,12 @@ export function AuthFormContent({
   // Registration fields
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
-  const [bigoId, setBigoId] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string>('');
   const [usernameStatus, setUsernameStatus] = useState<
-    'idle' | 'checking' | 'available' | 'taken' | 'invalid'
-  >('idle');
-  const [bigoStatus, setBigoStatus] = useState<
     'idle' | 'checking' | 'available' | 'taken' | 'invalid'
   >('idle');
 
@@ -114,28 +108,6 @@ export function AuthFormContent({
     }, 350);
     return () => window.clearTimeout(timer);
   }, [username, tab]);
-
-  // Debounced Bigo ID uniqueness check
-  useEffect(() => {
-    if (tab !== 'register' || !bigoId.trim()) {
-      setBigoStatus('idle');
-      return;
-    }
-    if (validateBigoIdFormat(bigoId) !== null) {
-      setBigoStatus('invalid');
-      return;
-    }
-    setBigoStatus('checking');
-    const timer = window.setTimeout(async () => {
-      try {
-        const free = await checkBigoIdAvailability(bigoId);
-        setBigoStatus(free ? 'available' : 'taken');
-      } catch {
-        setBigoStatus('idle');
-      }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [bigoId, tab]);
 
   useEffect(() => {
     return () => {
@@ -208,21 +180,6 @@ export function AuthFormContent({
       );
       return;
     }
-    if (!bigoId.trim()) {
-      setErrorMsg('Your Bigo / HIRAYA ID is required to join HIRAYA.');
-      return;
-    }
-    const bErr = validateBigoIdFormat(bigoId);
-    if (bErr) {
-      setErrorMsg(bErr);
-      return;
-    }
-    if (bigoStatus === 'taken') {
-      setErrorMsg(
-        `ID "${bigoId.trim()}" is already registered to another HIRAYA account.`
-      );
-      return;
-    }
     if (regPassword.length < 6) {
       setErrorMsg('Password must be at least 6 characters.');
       return;
@@ -237,7 +194,6 @@ export function AuthFormContent({
       const result = await registerMemberAccount({
         displayName,
         username,
-        bigoId,
         email: regEmail,
         password: regPassword,
         profilePhotoFile: photoFile,
@@ -418,9 +374,7 @@ export function AuthFormContent({
         <div className="relative z-10 rounded-xl bg-[#1E1038] border border-[#F4D06F]/50 p-2.5 space-y-1 text-[11px] text-[#FDE68A]">
           <p className="font-semibold">Firebase Configuration Required</p>
           <p className="text-[10.5px] text-[#DDD3F3]">
-            {language === 'tl'
-              ? 'Ilagay ang iyong Firebase configuration sa environment variables para gumana ang Firebase Auth (Email + Google) at Cloud Firestore.'
-              : 'Configure Firebase in firebase-applet-config.json or VITE_FIREBASE_* environment variables to connect Firebase Auth (Email + Google) and Cloud Firestore.'}
+            Configure Firebase in firebase-applet-config.json or VITE_FIREBASE_* environment variables to connect Firebase Auth (Email + Google) and Cloud Firestore.
           </p>
         </div>
       )}
@@ -578,62 +532,35 @@ export function AuthFormContent({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div className="space-y-1">
-              <input
-                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
-                name="hiraya_reg_username"
-                required
-                maxLength={32}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Username * (e.g. queen_miyu)"
-                aria-label="Custom Username"
-                className="w-full px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#0D0322]/85 border border-[#A855F7]/50 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
-              />
-              {usernameStatus === 'checking' && (
-                <p className="text-[10.5px] text-[#C4B5FD] px-1">Checking...</p>
-              )}
-              {usernameStatus === 'available' && (
-                <p className="text-[10.5px] text-[#34D399] flex items-center gap-1 px-1">
-                  <Check size={10} aria-hidden="true" /> Available
-                </p>
-              )}
-              {usernameStatus === 'taken' && (
-                <p className="text-[10.5px] text-[#FB7185] px-1">Username already taken</p>
-              )}
-              {usernameStatus === 'invalid' && (
-                <p className="text-[10.5px] text-[#FB7185] px-1">3–32 chars: a-z, 0-9, _ or .</p>
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <input
-                {...NO_AUTOFILL_TEXT_INPUT_PROPS}
-                name="hiraya_reg_bigo_id"
-                required
-                maxLength={64}
-                value={bigoId}
-                onChange={(e) => setBigoId(e.target.value)}
-                placeholder="HIRAYA / Bigo ID *"
-                aria-label="Unique Bigo or HIRAYA ID"
-                className="w-full px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#0D0322]/85 border border-[#F4D06F]/55 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
-              />
-              {bigoStatus === 'checking' && (
-                <p className="text-[10.5px] text-[#C4B5FD] px-1">Checking...</p>
-              )}
-              {bigoStatus === 'available' && (
-                <p className="text-[10.5px] text-[#34D399] flex items-center gap-1 px-1">
-                  <Check size={10} aria-hidden="true" /> Unique ID
-                </p>
-              )}
-              {bigoStatus === 'taken' && (
-                <p className="text-[10.5px] text-[#FB7185] px-1">ID already registered</p>
-              )}
-              {bigoStatus === 'invalid' && (
-                <p className="text-[10.5px] text-[#FB7185] px-1">2–64 chars: letters, numbers, . _ -</p>
-              )}
-            </div>
+          <div className="space-y-1">
+            <input
+              {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+              name="hiraya_reg_username"
+              required
+              maxLength={32}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Username * (e.g. queen_miyu)"
+              aria-label="Custom Username"
+              className="w-full px-3.5 py-2.5 min-h-[42px] text-xs sm:text-sm rounded-2xl bg-[#0D0322]/85 border border-[#A855F7]/50 text-[#F8F5FF] placeholder-[#B9A9DA] focus:outline-none focus:border-[#F4D06F]"
+            />
+            {usernameStatus === 'checking' && (
+              <p className="text-[10.5px] text-[#C4B5FD] px-1">Checking...</p>
+            )}
+            {usernameStatus === 'available' && (
+              <p className="text-[10.5px] text-[#34D399] flex items-center gap-1 px-1">
+                <Check size={10} aria-hidden="true" /> Available
+              </p>
+            )}
+            {usernameStatus === 'taken' && (
+              <p className="text-[10.5px] text-[#FB7185] px-1">Username already taken</p>
+            )}
+            {usernameStatus === 'invalid' && (
+              <p className="text-[10.5px] text-[#FB7185] px-1">3–32 chars: a-z, 0-9, _ or .</p>
+            )}
+            <p className="text-[10px] text-[#C4B5FD]/85 px-1">
+              Your unique Hiraya ID will be generated automatically.
+            </p>
           </div>
 
           <div className="relative">

@@ -10,14 +10,13 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { NO_AUTOFILL_INPUT_PROPS } from './utils/noAutofillInputProps';
+import { enterFullscreenSafe, exitFullscreenSafe } from './utils/fullscreen';
 import {
   Search,
   ArrowUpRight,
   X,
   AlertTriangle,
   Megaphone,
-  Check,
-  Code2,
   Users,
   BookOpen,
   Globe,
@@ -26,17 +25,14 @@ import {
   UserCheck,
   MessagesSquare,
   ShieldCheck,
-  Download,
   Compass,
-  Camera,
   Radio,
-  Home,
   Mic,
   Video,
   Wallet,
   Award,
-  Plus,
-  Settings,
+  Sparkles,
+  User,
 } from 'lucide-react';
 import type { TnoAuthUser } from './services/authService';
 import {
@@ -184,6 +180,11 @@ const EventsMissionsSection = lazy(() =>
     default: m.EventsMissionsSection,
   }))
 );
+const PartyRoomsSection = lazy(() =>
+  import('./components/PartyRoomsSection').then((m) => ({
+    default: m.PartyRoomsSection,
+  }))
+);
 import {
   useOnlineStatus,
   usePWAInstall,
@@ -235,6 +236,7 @@ import { performanceManager } from './utils/performanceManager';
 
 export type PageSection =
   | 'home'
+  | 'party'
   | 'live'
   | 'voice'
   | 'video'
@@ -257,13 +259,12 @@ export type PageSection =
 
 const PRIMARY_DESKTOP_TABS: PageSection[] = [
   'home',
-  'live',
-  'voice',
-  'video',
+  'party',
+  'media',
   'messages',
-  'community',
   'wallet',
   'events',
+  'profile',
 ];
 
 const FAMILY_MORE_TABS: PageSection[] = [
@@ -278,6 +279,7 @@ const FAMILY_MORE_TABS: PageSection[] = [
 
 const SECTION_PATHS: Record<PageSection, string> = {
   home: '/',
+  party: '/party',
   live: '/live',
   voice: '/voice',
   video: '/video',
@@ -305,6 +307,7 @@ function getSectionFromLocation(): PageSection {
     window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
   const rawHash = window.location.hash.toLowerCase().replace(/^#\/?/, '');
   const candidate = rawPath !== '/' ? rawPath.slice(1) : rawHash;
+  if (candidate === 'party') return 'party';
   if (candidate === 'live' || candidate === 'camera') return 'live';
   if (candidate === 'voice') return 'voice';
   if (candidate === 'video') return 'video';
@@ -334,13 +337,6 @@ function getSectionFromLocation(): PageSection {
 }
 
 function getInitialLanguage(): Language {
-  if (typeof window === 'undefined') return 'en';
-  try {
-    const saved = window.localStorage.getItem('tno_language');
-    if (saved === 'en' || saved === 'tl') return saved;
-  } catch {
-    // Ignore storage access errors
-  }
   return 'en';
 }
 
@@ -350,6 +346,8 @@ interface QuickJumpMatch {
   sublabel: string;
   section: PageSection;
   targetElementId?: string;
+  memberProfile?: MemberDirectoryProfile;
+  openRoom?: { roomId: string; mode: 'live' | 'voice' | 'video' };
 }
 
 interface IndexedQuickMember {
@@ -401,8 +399,7 @@ const EMPTY_WALLET: WalletAccount = {
 
 export default function App() {
   const familyInfo = DEFAULT_FAMILY_INFO;
-  const [language, setLanguage] = useState<Language>(getInitialLanguage);
-  const [isLangOpen, setIsLangOpen] = useState(false);
+  const language = getInitialLanguage();
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isHeaderSearchOpen, setIsHeaderSearchOpen] = useState(false);
   const [isHeaderScrolled, setIsHeaderScrolled] = useState(false);
@@ -502,7 +499,6 @@ export default function App() {
 
   const headerSearchRef = useRef<HTMLDivElement>(null);
   const headerSearchInputRef = useRef<HTMLInputElement>(null);
-  const langContainerRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const lastExploreSectionRef = useRef<PageSection>('home');
 
@@ -806,13 +802,13 @@ export default function App() {
   }, [authReady, shouldSubscribeAdmin]);
 
   useEffect(() => {
-    document.documentElement.lang = language;
+    document.documentElement.lang = 'en';
     try {
-      window.localStorage.setItem('tno_language', language);
+      window.localStorage.setItem('tno_language', 'en');
     } catch {
       // Ignore storage access errors
     }
-  }, [language]);
+  }, []);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -839,7 +835,7 @@ export default function App() {
   }, [activeSection, activeConversationId, notifications]);
 
   useEffect(() => {
-    if (!isHeaderSearchOpen && !isLangOpen && !isMoreMenuOpen) return;
+    if (!isHeaderSearchOpen && !isMoreMenuOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (
@@ -848,13 +844,6 @@ export default function App() {
         !headerSearchRef.current.contains(target)
       ) {
         setIsHeaderSearchOpen(false);
-      }
-      if (
-        isLangOpen &&
-        langContainerRef.current &&
-        !langContainerRef.current.contains(target)
-      ) {
-        setIsLangOpen(false);
       }
       if (
         isMoreMenuOpen &&
@@ -866,7 +855,7 @@ export default function App() {
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isHeaderSearchOpen, isLangOpen, isMoreMenuOpen]);
+  }, [isHeaderSearchOpen, isMoreMenuOpen]);
 
   const handleCopyId = useCallback(
     (
@@ -963,59 +952,52 @@ export default function App() {
     const sections: Array<{ match: QuickJumpMatch; searchText: string }> = [
       {
         id: 'jump-section-home',
-        label: 'HIRAYA Discovery Home',
-        sublabel: 'Trending Live Streams · Active Rooms · Creators · Events',
+        label: 'Hiraya Live Discovery',
+        sublabel: 'Follow · Popular · Featured · Explore · Nearby Live Streams',
         section: 'home' as PageSection,
-        targetElementId: 'hiraya-discovery',
+        targetElementId: 'discovery-home',
       },
       {
-        id: 'jump-section-live',
-        label: 'HIRAYA Live Streaming & Multi-Guest',
-        sublabel: 'Standard LIVE · Multi-Guest Panel · Game LIVE · PK Battles',
-        section: 'live' as PageSection,
-        targetElementId: 'live-rooms',
+        id: 'jump-section-party',
+        label: 'Hiraya Party Rooms',
+        sublabel: 'Multi-Guest Panels & Voice Room Lounges',
+        section: 'party' as PageSection,
+        targetElementId: 'party-rooms',
       },
       {
-        id: 'jump-section-voice',
-        label: 'HIRAYA Voice Rooms',
-        sublabel: '1–12 Seat Audio Lounges & Squad Talks',
-        section: 'voice' as PageSection,
-        targetElementId: 'live-rooms',
+        id: 'jump-section-media',
+        label: 'Hiraya Media Feed',
+        sublabel: 'Community Posts, Photos, Videos & Updates',
+        section: 'media' as PageSection,
+        targetElementId: 'media-feed',
       },
       {
-        id: 'jump-section-video',
-        label: 'HIRAYA Video Rooms',
-        sublabel: 'Multi-Camera Party Rooms & Front/Back Cam Flip',
-        section: 'video' as PageSection,
-        targetElementId: 'live-rooms',
+        id: 'jump-section-messages',
+        label: 'Hiraya Messages (Group Chat & DMs)',
+        sublabel: 'Real-time Group Chat & Private Direct Messages',
+        section: 'messages' as PageSection,
+        targetElementId: 'tno-messenger',
       },
       {
         id: 'jump-section-wallet',
-        label: 'HIRAYA Diamond Wallet & GCash Recharge',
+        label: 'Hiraya Diamond Wallet & GCash Recharge',
         sublabel: 'PayMongo GCash Checkout · Transactions · Creator Cashout',
         section: 'wallet' as PageSection,
         targetElementId: 'hiraya-wallet',
       },
       {
         id: 'jump-section-events',
-        label: 'HIRAYA Events, Missions & Rankings',
+        label: 'Hiraya Events, Missions & Rankings',
         sublabel: 'Lucky Star · Daily Missions · VIP Levels · Top Creators',
         section: 'events' as PageSection,
         targetElementId: 'hiraya-events',
       },
       {
-        id: 'jump-section-community',
-        label: 'HIRAYA Community & Posts',
-        sublabel: 'For You · Trending · Following · Announcements',
-        section: 'community' as PageSection,
-        targetElementId: 'media-feed',
-      },
-      {
-        id: 'jump-section-messages',
-        label: 'HIRAYA Messages (Group Chat & DMs)',
-        sublabel: 'Real-time Group Chat & Private Direct Messages',
-        section: 'messages' as PageSection,
-        targetElementId: 'tno-messenger',
+        id: 'jump-section-profile',
+        label: 'My Profile & Settings',
+        sublabel: 'Hiraya ID · Wallet · Edit Profile · Account Settings',
+        section: 'profile' as PageSection,
+        targetElementId: 'my-profile',
       },
       {
         id: 'jump-section-roster',
@@ -1027,7 +1009,7 @@ export default function App() {
       {
         id: 'jump-section-members',
         label: t.membersPage.heading,
-        sublabel: `${t.nav.members} · ${FAMILY_MEMBERS_ROSTER.length} Roster + HIRAYA Accounts`,
+        sublabel: `${t.nav.members} · ${FAMILY_MEMBERS_ROSTER.length} Roster + Hiraya Accounts`,
         section: 'members' as PageSection,
         targetElementId: 'members-directory',
       },
@@ -1043,42 +1025,77 @@ export default function App() {
       searchText: `${sec.label}\n${sec.sublabel}`.toLowerCase(),
     }));
 
-    const creators = communityMembers.slice(0, 60).map((m) => ({
+    const creators = communityMembers.map((m) => ({
       match: {
         id: `jump-creator-${m.uid}`,
-        label: m.displayName,
-        sublabel: `@${m.username} · ID: ${m.bigoId} · ${m.familyRole}`,
+        label: `${m.displayName} (@${m.username})`,
+        sublabel: `Hiraya ID: ${m.bigoId} · ${m.familyRole}`,
         section: 'members' as PageSection,
+        memberProfile: m,
       },
-      searchText: `${m.displayName}\n${m.username}\n${m.bigoId}\n${m.familyRole}`.toLowerCase(),
+      searchText: `${m.displayName}\n${m.username}\n@${m.username}\n${m.bigoId}\n${m.familyRole}`.toLowerCase(),
     }));
 
-    return { people, sections, creators };
-  }, [t, dynamicOwners, dynamicRoleHolders, communityMembers]);
+    const activeRooms = liveRooms
+      .filter((r) => r.isActive)
+      .map((r) => ({
+        match: {
+          id: `jump-room-${r.id}`,
+          label: `${r.title} · LIVE`,
+          sublabel: `@${r.hostName}${r.hostBigoId ? ` · Hiraya ID: ${r.hostBigoId}` : ''} · ${r.activeViewers ?? 1} watching`,
+          section: (r.roomType === 'voice'
+            ? 'voice'
+            : r.roomType === 'video'
+              ? 'video'
+              : 'live') as PageSection,
+          openRoom: {
+            roomId: r.id,
+            mode: (r.roomType === 'voice'
+              ? 'voice'
+              : r.roomType === 'video'
+                ? 'video'
+                : 'live') as 'live' | 'voice' | 'video',
+          },
+        },
+        searchText: `${r.title}\n${r.hostName}\n${r.hostBigoId ?? ''}\n${r.category ?? ''}`.toLowerCase(),
+      }));
+
+    return { people, sections, creators, activeRooms };
+  }, [t, dynamicOwners, dynamicRoleHolders, communityMembers, liveRooms]);
 
   const quickJumpMatches = useMemo<QuickJumpMatch[]>(() => {
     if (!isHeaderSearchOpen && !deferredSearchQuery.trim()) return [];
-    const q = deferredSearchQuery.trim().toLowerCase();
+    const rawQ = deferredSearchQuery.trim().toLowerCase();
+    const q = rawQ.startsWith('@') ? rawQ.slice(1) : rawQ;
     const matches: QuickJumpMatch[] = [];
+
+    if (q) {
+      for (const item of indexedQuickJumpPool.creators) {
+        if (item.searchText.includes(q)) {
+          matches.push(item.match);
+          if (matches.length >= 10) return matches;
+        }
+      }
+
+      for (const item of indexedQuickJumpPool.activeRooms) {
+        if (item.searchText.includes(q)) {
+          matches.push(item.match);
+          if (matches.length >= 10) return matches;
+        }
+      }
+    }
 
     for (const item of indexedQuickJumpPool.sections) {
       if (!q || item.searchText.includes(q)) {
         matches.push(item.match);
-        if (matches.length >= 8) return matches;
-      }
-    }
-
-    for (const item of indexedQuickJumpPool.creators) {
-      if (q && item.searchText.includes(q)) {
-        matches.push(item.match);
-        if (matches.length >= 8) return matches;
+        if (matches.length >= 10) return matches;
       }
     }
 
     for (const item of indexedQuickJumpPool.people) {
       if (!q || item.searchText.includes(q)) {
         matches.push(item.match);
-        if (matches.length >= 8) return matches;
+        if (matches.length >= 10) return matches;
       }
     }
 
@@ -1093,7 +1110,7 @@ export default function App() {
             section: 'members',
             targetElementId: `card-${member.id}`,
           });
-          if (matches.length >= 8) return matches;
+          if (matches.length >= 10) return matches;
         }
       }
     }
@@ -1120,6 +1137,11 @@ export default function App() {
       if (section === 'chat' || section === 'messages') {
         setLastChatTab(section);
       }
+      if (section === 'media' || section === 'community') {
+        void enterFullscreenSafe();
+      } else if (!isLiveStageSection(section)) {
+        void exitFullscreenSafe();
+      }
       if (!isLiveStageSection(section)) {
         lastExploreSectionRef.current = section;
         if (hasActiveLiveRoom) {
@@ -1142,6 +1164,7 @@ export default function App() {
 
   const handleOpenRoomFromAny = useCallback(
     (roomId: string, preferredMode: 'live' | 'voice' | 'video' = 'live') => {
+      void enterFullscreenSafe();
       void import('./components/LiveRoomsSection');
       setPendingJoinRoomId(roomId);
       setIsLiveMinimized(false);
@@ -1152,6 +1175,7 @@ export default function App() {
 
   const handleOpenGoLiveFromAny = useCallback(
     (preferredMode: LiveRoomType = 'standard_live') => {
+      void enterFullscreenSafe();
       void import('./components/LiveRoomsSection');
       setLiveSetupTrigger({ nonce: Date.now(), mode: preferredMode });
       const targetTab: PageSection =
@@ -1166,6 +1190,7 @@ export default function App() {
   );
 
   const handleMinimizeLiveRoom = useCallback(() => {
+    void exitFullscreenSafe();
     setIsLiveMinimized(true);
     const fallbackTarget =
       lastExploreSectionRef.current &&
@@ -1178,6 +1203,7 @@ export default function App() {
   }, [syncSectionUrl]);
 
   const handleMaximizeLiveRoom = useCallback(() => {
+    void enterFullscreenSafe();
     setIsLiveMinimized(false);
     setActiveSection('live');
     setIsHeaderSearchOpen(false);
@@ -1273,6 +1299,7 @@ export default function App() {
     (section: string, targetId?: string) => {
       const validSections: PageSection[] = [
         'home',
+        'party',
         'live',
         'voice',
         'video',
@@ -1307,13 +1334,22 @@ export default function App() {
     [switchSection]
   );
 
-  const jumpToTarget = useCallback(
-    (section: PageSection, elementId?: string) => {
+  const jumpToMatch = useCallback(
+    (item: QuickJumpMatch) => {
       setIsHeaderSearchOpen(false);
-      setActiveSection(section);
-      syncSectionUrl(section);
+      if (item.openRoom) {
+        handleOpenRoomFromAny(item.openRoom.roomId, item.openRoom.mode);
+        return;
+      }
+      if (item.memberProfile) {
+        setSelectedCommunityMember(item.memberProfile);
+        return;
+      }
+      setActiveSection(item.section);
+      syncSectionUrl(item.section);
 
-      if (elementId) {
+      if (item.targetElementId) {
+        const elementId = item.targetElementId;
         setHighlightedId(elementId);
         requestAnimationFrame(() => {
           const el = document.getElementById(elementId);
@@ -1328,7 +1364,7 @@ export default function App() {
         }, 1200);
       }
     },
-    [syncSectionUrl]
+    [syncSectionUrl, handleOpenRoomFromAny]
   );
 
   const scrollToRolesGrid = useCallback(() => {
@@ -1339,7 +1375,6 @@ export default function App() {
   }, []);
 
   const toggleHeaderSearch = useCallback(() => {
-    setIsLangOpen(false);
     setIsMoreMenuOpen(false);
     setIsHeaderSearchOpen((prev) => {
       const next = !prev;
@@ -1375,9 +1410,10 @@ export default function App() {
   const renderTabIcon = (tabId: PageSection, size: number) => {
     switch (tabId) {
       case 'home':
-        return <Home size={size} aria-hidden="true" />;
       case 'live':
         return <Radio size={size} aria-hidden="true" />;
+      case 'party':
+        return <Sparkles size={size} aria-hidden="true" />;
       case 'voice':
         return <Mic size={size} aria-hidden="true" />;
       case 'video':
@@ -1387,11 +1423,13 @@ export default function App() {
         return <MessagesSquare size={size} aria-hidden="true" />;
       case 'community':
       case 'media':
-        return <Camera size={size} aria-hidden="true" />;
+        return <Globe size={size} aria-hidden="true" />;
       case 'wallet':
         return <Wallet size={size} aria-hidden="true" />;
       case 'events':
         return <Award size={size} aria-hidden="true" />;
+      case 'profile':
+        return <User size={size} aria-hidden="true" />;
       case 'roster':
         return <Users size={size} aria-hidden="true" />;
       case 'hub':
@@ -1416,15 +1454,18 @@ export default function App() {
   const getTabLabel = (tabId: PageSection): string => {
     switch (tabId) {
       case 'home':
-        return 'Home';
       case 'live':
         return 'Live';
+      case 'party':
+        return 'Party';
       case 'voice':
         return 'Voice';
       case 'video':
         return 'Video';
       case 'messages':
         return 'Messages';
+      case 'media':
+        return 'Media';
       case 'community':
         return 'Community';
       case 'wallet':
@@ -1445,7 +1486,7 @@ export default function App() {
   // Gate 1: Wait briefly while Firebase Auth resolves existing local session
   if (!authReady || (authUser && !myAccountLoaded)) {
     return (
-      <div className="min-h-screen bg-[#070312] text-[#F7F2FF] flex flex-col items-center justify-center p-6">
+      <div className="min-h-screen bg-[#EAE7F0] text-[#1E1038] flex flex-col items-center justify-center p-6">
         <PWAUpdateBanner
           visible={needRefresh || isUpdating}
           isUpdating={isUpdating}
@@ -1455,9 +1496,9 @@ export default function App() {
         <div
           role="status"
           aria-label="HIRAYA"
-          className="w-20 h-20 rounded-2xl bg-[#160931] border border-[#F4D06F]/60 flex items-center justify-center shadow-[0_0_32px_rgba(124,58,237,0.45)]"
+          className="px-6 py-4 rounded-2xl bg-[#F1EEF6] flex items-center justify-center shadow-[0_12px_32px_rgba(30,16,56,0.12)]"
         >
-          <HirayaLogo size={46} showText={false} />
+          <HirayaLogo size={36} showCrown={false} showTagline={false} variant="light" />
         </div>
       </div>
     );
@@ -1470,7 +1511,7 @@ export default function App() {
         <OfflineIndicator isOnline={isOnline} />
         <AuthGateScreen
           language={language}
-          onChangeLanguage={setLanguage}
+          onChangeLanguage={() => {}}
           visitCount={visitCount}
           canInstall={canInstallNatively || (isIOS && !isInstalled)}
           onInstallClick={() => {
@@ -1521,6 +1562,11 @@ export default function App() {
     isLiveVisible &&
     !isLiveMinimized &&
     Boolean(myAccount && isApprovedCommunityUser);
+  const isFullScreenMedia =
+    (activeSection === 'media' || activeSection === 'community') &&
+    communityViewMode !== 'hub' &&
+    Boolean(myAccount && isApprovedCommunityUser);
+  const isChromeHidden = isFullScreenLive || isFullScreenMedia;
   const liveFilterMode: 'all' | 'live' | 'voice' | 'video' =
     activeSection === 'voice'
       ? 'voice'
@@ -1531,59 +1577,49 @@ export default function App() {
       : 'all';
 
   return (
-    <div className="min-h-screen bg-[#070312] text-[#F7F2FF] flex flex-col relative overflow-x-clip">
+    <div
+      className={`min-h-screen flex flex-col relative overflow-x-clip ${
+        activeSection === 'media' || activeSection === 'community'
+          ? 'bg-[#160F26] text-[#F3EEFD]'
+          : 'bg-[#EAE7F0] text-[#1E1038]'
+      }`}
+    >
       <OfflineIndicator isOnline={isOnline} />
 
-      {/* Ambient Royal Purple & Champagne Gold Stage Glow + Home Page Stage Background */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden [contain:strict]"
-      >
-        {activeSection === 'home' && (
-          <>
-            <img
-              src="/assets/optimized/hiraya-home-bg.webp"
-              alt=""
-              decoding="async"
-              fetchPriority="high"
-              className="w-full h-full object-cover object-center opacity-95 select-none transform-gpu"
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-[#070312]/45 via-[#070312]/28 to-[#070312]/55" />
-          </>
-        )}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_85%_55%_at_50%_-5%,rgba(124,58,237,0.26),transparent_62%),radial-gradient(ellipse_60%_50%_at_50%_105%,rgba(91,33,182,0.18),transparent_65%)]" />
-      </div>
-
-      {/* Top Bar — Fixed Header (hidden on full-screen Live Setup & Live Stage) */}
-      {!isFullScreenLive && (
+      {/* Top Bar — Softened Off-White Header with "Hiraya" text on left and Search + Notification on right */}
+      {!isChromeHidden && (
       <header
         ref={headerSearchRef}
-        className={`fixed top-0 inset-x-0 z-40 transition-colors duration-150 ${
-          activeSection === 'home'
-            ? isHeaderScrolled
-              ? 'bg-[#0B021C]/96 shadow-[0_6px_20px_rgba(0,0,0,0.5)]'
-              : 'bg-gradient-to-b from-[#0A021B]/72 via-[#0A021B]/30 to-transparent'
-            : 'bg-gradient-to-b from-[#170636]/[0.98] via-[#0B031C]/[0.98] to-[#080215]/[0.98]'
+        className={`fixed top-0 inset-x-0 z-40 bg-[#F1EEF6]/95 backdrop-blur-md border-0 transition-shadow duration-150 ${
+          isHeaderScrolled
+            ? 'shadow-[0_4px_20px_rgba(30,16,56,0.08)]'
+            : ''
         }`}
       >
-        <div className="max-w-[1320px] mx-auto px-2 sm:px-5 h-12 sm:h-14 flex items-center justify-between gap-1 sm:gap-2">
+        <div className="max-w-[1320px] mx-auto px-3 sm:px-5 h-12 sm:h-14 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => switchSection('home')}
-            className="inline-flex items-center whitespace-nowrap shrink-0 hover:opacity-95 active:scale-95 transition-transform duration-75 cursor-pointer min-h-[38px]"
+            className="inline-flex items-center whitespace-nowrap shrink-0 hover:opacity-90 active:scale-95 transition-transform duration-75 cursor-pointer min-h-[40px]"
           >
-            <HirayaLogo size={28} compact showTagline />
+            <HirayaLogo
+              size={26}
+              showCrown={false}
+              compact
+              showTagline={false}
+              variant="light"
+            />
           </button>
 
           <nav
             aria-label="Primary Navigation"
-            className="hidden lg:flex items-center gap-0.5"
+            className="hidden lg:flex items-center gap-1"
           >
             {visibleDesktopTabs.map((tabId) => {
               const isActive =
                 activeSection === tabId ||
                 (tabId === 'messages' && activeSection === 'chat') ||
-                (tabId === 'community' && activeSection === 'media');
+                (tabId === 'media' && activeSection === 'community');
               const label = getTabLabel(tabId);
               return (
                 <button
@@ -1591,16 +1627,16 @@ export default function App() {
                   type="button"
                   onClick={() => switchSection(tabId)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-full active:scale-95 transition-colors duration-75 whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold rounded-full active:scale-95 transition-colors duration-75 whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
-                      ? 'tno-nav-active text-white font-semibold'
-                      : 'text-[#DDD4F0] hover:text-[#F4D06F] hover:bg-[#190B36]'
+                      ? 'tno-nav-active text-white'
+                      : 'text-[#5B4B7A] hover:text-[#4C1D95] hover:bg-[#F5F3FF]'
                   }`}
                 >
-                  {renderTabIcon(tabId, 12)}
+                  {renderTabIcon(tabId, 13)}
                   <span>{label}</span>
                   {tabId === 'messages' && unreadDmCount > 0 && (
-                    <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-[#EF4444] text-[9px] font-extrabold text-white flex items-center justify-center tabular-nums">
+                    <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-[#EC4899] text-[9px] font-extrabold text-white flex items-center justify-center tabular-nums">
                       {unreadDmCount > 99 ? '99+' : unreadDmCount}
                     </span>
                   )}
@@ -1613,13 +1649,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsMoreMenuOpen((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-full whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-3 py-1.5 text-[11.5px] font-semibold rounded-full whitespace-nowrap shrink-0 cursor-pointer ${
                   FAMILY_MORE_TABS.includes(activeSection)
-                    ? 'tno-nav-active text-white font-semibold'
-                    : 'text-[#DDD4F0] hover:text-[#F4D06F] hover:bg-[#190B36]'
+                    ? 'tno-nav-active text-white'
+                    : 'text-[#5B4B7A] hover:text-[#4C1D95] hover:bg-[#F5F3FF]'
                 }`}
               >
-                <Users size={12} />
+                <Users size={13} />
                 <span>Family</span>
                 <ChevronDown
                   size={11}
@@ -1627,16 +1663,16 @@ export default function App() {
                 />
               </button>
               {isMoreMenuOpen && (
-                <div className="absolute right-0 mt-2 w-48 rounded-xl bg-[#110627] border border-[#F4D06F]/45 shadow-[0_16px_36px_rgba(0,0,0,0.95)] p-1.5 z-50 space-y-0.5">
+                <div className="absolute right-0 mt-2 w-48 rounded-xl bg-white border border-[#E9D5FF] shadow-[0_16px_36px_rgba(30,16,60,0.16)] p-1.5 z-50 space-y-0.5">
                   {FAMILY_MORE_TABS.map((sec) => (
                     <button
                       key={sec}
                       type="button"
                       onClick={() => switchSection(sec)}
-                      className={`w-full px-3 py-2 rounded-lg text-left text-xs font-medium flex items-center gap-2 cursor-pointer ${
+                      className={`w-full px-3 py-2 rounded-lg text-left text-xs font-semibold flex items-center gap-2 cursor-pointer ${
                         activeSection === sec
-                          ? 'bg-[#7C3AED]/30 text-[#F4D06F]'
-                          : 'text-[#DDD4F0] hover:bg-[#1D0C3F]'
+                          ? 'bg-[#F3E8FF] text-[#6D28D9]'
+                          : 'text-[#1E1038] hover:bg-[#FAF8FF]'
                       }`}
                     >
                       {renderTabIcon(sec, 13)}
@@ -1648,64 +1684,21 @@ export default function App() {
             </div>
           </nav>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {/* Compact Wallet Balance Pill with Gold + Button */}
-            <button
-              type="button"
-              onClick={() => switchSection('wallet')}
-              className="inline-flex items-center gap-1 sm:gap-1.5 pl-1.5 sm:pl-2 pr-1 py-0.5 min-h-[28px] sm:min-h-[34px] rounded-full bg-[#100426]/92 border border-[#7C3AED]/70 shadow-[0_0_12px_rgba(124,58,237,0.34)] text-[10.5px] sm:text-xs font-extrabold text-white hover:border-[#F4D06F] active:scale-95 transition-transform duration-75 whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
-              title="HIRAYA Diamond Wallet"
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden="true"
-                className="sm:w-4 sm:h-4 shrink-0 drop-shadow-[0_0_6px_rgba(56,189,248,0.75)]"
-              >
-                <polygon points="6,4 18,4 22,10 12,21 2,10" fill="#0EA5E9" />
-                <polygon points="6,4 18,4 16,10 8,10" fill="#7DD3FC" />
-                <polygon points="8,10 16,10 12,21" fill="#38BDF8" />
-                <polygon points="2,10 8,10 12,21" fill="#0284C7" />
-                <polygon points="16,10 22,10 12,21" fill="#0369A1" />
-                <polygon points="6,4 8,10 2,10" fill="#BAE6FD" />
-                <polygon points="18,4 22,10 16,10" fill="#38BDF8" />
-              </svg>
-              <span>{wallet.diamondBalance.toLocaleString()}</span>
-              <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-gradient-to-br from-[#FEF08A] via-[#FACC15] to-[#D97706] text-[#1A0836] flex items-center justify-center shadow">
-                <Plus size={10} strokeWidth={3} aria-hidden="true" />
-              </span>
-            </button>
-
-            {(canInstallNatively || (isIOS && !isInstalled)) && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (canInstallNatively) triggerInstall();
-                  else setShowPromptModal(true);
-                }}
-                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-full bg-[#190B36] border border-[#F4D06F]/45 text-[11px] font-semibold text-[#F4D06F] hover:border-[#FFF7D6] cursor-pointer whitespace-nowrap shrink-0"
-                title="Install HIRAYA App"
-              >
-                <Download size={13} />
-                <span>Install</span>
-              </button>
-            )}
-
+          {/* Top-Right: ONLY Search Icon & Notification Icon */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleHeaderSearch}
-              className={`hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full border text-xs font-medium active:scale-95 transition-colors duration-75 cursor-pointer shrink-0 ${
+              className={`inline-flex items-center justify-center w-9 h-9 rounded-full text-xs font-medium active:scale-95 transition-colors duration-75 cursor-pointer shrink-0 ${
                 isHeaderSearchOpen
-                  ? 'bg-[#2B1055] border-[#F4D06F]/80 text-[#F4D06F]'
-                  : 'bg-[#120729] border-[#F4D06F]/35 hover:border-[#F4D06F]/70 text-[#DDD4F0] hover:text-[#F4D06F]'
+                  ? 'bg-[#7C3AED] text-white shadow-[0_4px_12px_rgba(124,58,237,0.3)]'
+                  : 'bg-[#E4E0ED] hover:bg-[#DAD4E7] text-[#4C1D95]'
               }`}
               aria-expanded={isHeaderSearchOpen}
-              aria-label="Search HIRAYA"
-              title="Search HIRAYA"
+              aria-label="Search username or Hiraya ID"
+              title="Search username or Hiraya ID"
             >
-              <Search size={14} aria-hidden="true" />
+              <Search size={16} aria-hidden="true" />
             </button>
 
             {authUser && (
@@ -1715,138 +1708,16 @@ export default function App() {
                 onNavigate={handleNotificationNavigate}
               />
             )}
-
-            {/* Mobile Top-Right Profile Avatar with Green Online Dot */}
-            <button
-              type="button"
-              onClick={() => switchSection('profile')}
-              aria-label="My Profile"
-              title="My Profile"
-              className="relative inline-flex items-center justify-center w-7 h-7 sm:w-9 sm:h-9 rounded-full p-[1.5px] bg-gradient-to-tr from-[#EC4899] via-[#A855F7] to-[#F4D06F] shadow-[0_0_10px_rgba(168,85,247,0.4)] active:scale-95 transition-transform duration-75 shrink-0 cursor-pointer"
-            >
-              <img
-                src={myAccount.profilePicture || '/hiraya-emblem.svg'}
-                alt={myAccount.displayName}
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className="w-full h-full rounded-full object-cover bg-[#090318]"
-              />
-              <span className="absolute bottom-0 right-0 w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#34D399] border-[1.5px] border-[#090318]" />
-            </button>
-
-            <div ref={langContainerRef} className="relative hidden sm:block">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsHeaderSearchOpen(false);
-                  setIsLangOpen((prev) => !prev);
-                }}
-                className="inline-flex items-center gap-1 px-2 py-1.5 min-h-[36px] rounded-full bg-[#120729] border border-[#F4D06F]/35 hover:border-[#F4D06F]/70 text-[11px] font-medium text-[#F7F2FF] hover:text-[#F4D06F] active:scale-95 transition-colors duration-75 cursor-pointer whitespace-nowrap shrink-0"
-                aria-haspopup="menu"
-                aria-expanded={isLangOpen}
-                aria-label={t.nav.languageLabel}
-                title={t.nav.languageLabel}
-              >
-                <Globe size={13} className="text-[#F4D06F]" aria-hidden="true" />
-                <span>{language === 'en' ? 'EN' : 'TL'}</span>
-                <ChevronDown
-                  size={10}
-                  className={`text-[#B8A7D9] transition-transform duration-100 ${
-                    isLangOpen ? 'rotate-180' : ''
-                  }`}
-                  aria-hidden="true"
-                />
-              </button>
-
-              {isLangOpen && (
-                <div
-                  role="menu"
-                  aria-label={t.nav.languageLabel}
-                  className="absolute right-0 mt-2 w-36 bg-[#110627] border border-[#F4D06F]/45 rounded-xl overflow-hidden shadow-[0_16px_36px_-8px_rgba(0,0,0,0.95)] z-50 p-1"
-                >
-                  <button
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={language === 'en'}
-                    onClick={() => {
-                      setLanguage('en');
-                      setIsLangOpen(false);
-                    }}
-                    className={`w-full px-3 py-2 text-left text-xs font-medium rounded-lg flex items-center justify-between cursor-pointer ${
-                      language === 'en'
-                        ? 'bg-[#7C3AED]/30 text-[#F4D06F]'
-                        : 'text-[#DDD4F0] hover:bg-[#1D0C3F]'
-                    }`}
-                  >
-                    <span>English</span>
-                    {language === 'en' && <Check size={13} className="text-[#F4D06F]" />}
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={language === 'tl'}
-                    onClick={() => {
-                      setLanguage('tl');
-                      setIsLangOpen(false);
-                    }}
-                    className={`w-full px-3 py-2 text-left text-xs font-medium rounded-lg flex items-center justify-between cursor-pointer ${
-                      language === 'tl'
-                        ? 'bg-[#7C3AED]/30 text-[#F4D06F]'
-                        : 'text-[#DDD4F0] hover:bg-[#1D0C3F]'
-                    }`}
-                  >
-                    <span>Tagalog</span>
-                    {language === 'tl' && <Check size={13} className="text-[#F4D06F]" />}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => switchSection('admin')}
-                className={`lg:hidden inline-flex items-center justify-center w-7 h-7 sm:w-9 sm:h-9 rounded-full border active:scale-95 transition-transform duration-75 cursor-pointer shrink-0 ${
-                  activeSection === 'admin'
-                    ? 'tno-nav-active text-white border-[#F4D06F]'
-                    : 'bg-[#120729] border-[#F4D06F]/40 text-[#F4D06F]'
-                }`}
-                aria-label="HIRAYA Admin Dashboard"
-                title="Admin Dashboard"
-              >
-                <ShieldCheck size={13} className="sm:w-[14px] sm:h-[14px]" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => switchSection('settings')}
-              className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#120729] border border-[#F4D06F]/35 text-[#DDD4F0] hover:text-[#F4D06F] cursor-pointer shrink-0"
-              aria-label="Account Settings"
-              title="Settings"
-            >
-              <Settings size={14} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsDevModalOpen(true)}
-              className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#120729] border border-[#F4D06F]/35 text-[#F4D06F] hover:border-[#F4D06F]/75 cursor-pointer shrink-0"
-              aria-label="HIRAYA Platform Engineering"
-              title="Developer & Architecture"
-            >
-              <Code2 size={14} aria-hidden="true" />
-            </button>
           </div>
         </div>
 
-        {/* Expandable Quick-Jump Search Overlay */}
+        {/* Expandable Search Overlay (Username & Hiraya ID + Live Rooms + Pages) */}
         {isHeaderSearchOpen && (
-          <div className="border-t border-[#3B1768] bg-[#0B041B] px-3 sm:px-5 py-2.5">
+          <div className="bg-[#F1EEF6] px-3 sm:px-5 py-3 shadow-[0_18px_40px_rgba(30,16,60,0.12)]">
             <div className="max-w-[1140px] mx-auto relative">
               <Search
                 size={15}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#F4D06F]"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7C3AED]"
                 aria-hidden="true"
               />
               <input
@@ -1858,9 +1729,9 @@ export default function App() {
                 {...NO_AUTOFILL_INPUT_PROPS}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search creators, live rooms, events, wallet, or pages..."
-                aria-label="Search HIRAYA"
-                className="w-full pl-10 pr-10 py-2 text-xs sm:text-sm bg-[#120729] border border-[#F4D06F]/45 rounded-xl text-[#F7F2FF] placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
+                placeholder="Search username, Hiraya ID, or live rooms..."
+                aria-label="Search username or Hiraya ID"
+                className="w-full pl-10 pr-10 py-2.5 text-xs sm:text-sm bg-[#E4E0ED] rounded-xl text-[#1E1038] placeholder-[#7C6F99] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/40"
               />
               <button
                 type="button"
@@ -1868,34 +1739,45 @@ export default function App() {
                   if (searchQuery) setSearchQuery('');
                   else setIsHeaderSearchOpen(false);
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#9E8EC4] hover:text-[#F7F2FF] cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#7C6F99] hover:text-[#1E1038] cursor-pointer"
                 aria-label={t.search.clearLabel}
               >
                 <X size={14} />
               </button>
 
-              <div className="mt-2 bg-[#110627] border border-[#F4D06F]/45 rounded-xl overflow-hidden shadow-[0_20px_44px_-10px_rgba(0,0,0,0.95)]">
+              <div className="mt-2 bg-[#F1EEF6] rounded-xl overflow-hidden shadow-[0_14px_32px_rgba(30,16,60,0.1)]">
                 {quickJumpMatches.length > 0 ? (
-                  <ul className="divide-y divide-[#2B1052] max-h-64 overflow-y-auto">
+                  <ul className="divide-y divide-[#F3E8FF] max-h-72 overflow-y-auto">
                     {quickJumpMatches.map((item) => (
                       <li key={item.id}>
                         <button
                           type="button"
-                          onClick={() =>
-                            jumpToTarget(item.section, item.targetElementId)
-                          }
-                          className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-[#1D0C3F] transition-colors cursor-pointer group/jump"
+                          onClick={() => jumpToMatch(item)}
+                          className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-[#FAF8FF] transition-colors cursor-pointer group/jump"
                         >
-                          <div className="min-w-0">
-                            <p className="text-xs sm:text-sm font-medium text-[#F7F2FF] group-hover/jump:text-[#F4D06F] truncate">
-                              {item.label}
-                            </p>
-                            <p className="text-[11px] text-[#B8A7D9] truncate">
-                              {item.sublabel}
-                            </p>
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {item.memberProfile && (
+                              <img
+                                src={item.memberProfile.profilePicture || '/hiraya-emblem.svg'}
+                                alt={item.memberProfile.displayName}
+                                className="w-8 h-8 rounded-full object-cover border border-[#DDD6FE] shrink-0"
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-bold text-[#1E1038] group-hover/jump:text-[#6D28D9] truncate">
+                                {item.label}
+                              </p>
+                              <p className="text-[11px] text-[#5B4B7A] truncate">
+                                {item.sublabel}
+                              </p>
+                            </div>
                           </div>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#F4D06F] whitespace-nowrap shrink-0">
-                            {t.search.openAction}
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#7C3AED] whitespace-nowrap shrink-0">
+                            {item.openRoom
+                              ? 'Watch'
+                              : item.memberProfile
+                                ? 'View Profile'
+                                : t.search.openAction}
                             <ArrowUpRight size={12} aria-hidden="true" />
                           </span>
                         </button>
@@ -1903,7 +1785,7 @@ export default function App() {
                     ))}
                   </ul>
                 ) : (
-                  <div className="px-4 py-4 text-xs text-[#9E8EC4] text-center">
+                  <div className="px-4 py-4 text-xs text-[#5B4B7A] text-center">
                     {t.search.noMatches}
                   </div>
                 )}
@@ -1911,30 +1793,26 @@ export default function App() {
             </div>
           </div>
         )}
-
-        {activeSection !== 'home' && (
-          <div aria-hidden="true" className="tno-crimson-beam" />
-        )}
       </header>
       )}
 
       {/* Global Broadcast / Maintenance Banner or Verification Notice below Fixed Header */}
-      {!isFullScreenLive && (platformSettings?.broadcastBannerText || verificationFeedback) && (
+      {!isChromeHidden && (platformSettings?.broadcastBannerText || verificationFeedback) && (
         <div className="pt-12 sm:pt-14 relative z-20">
           {platformSettings?.broadcastBannerText && (
-            <div className="bg-gradient-to-r from-[#4C1D95]/90 via-[#7C3AED]/85 to-[#4C1D95]/90 border-b border-[#F4D06F]/45 px-4 py-1.5 text-center text-xs font-semibold text-[#FFF7D6]">
+            <div className="bg-gradient-to-r from-[#6D28D9] via-[#DB2777] to-[#D97706] px-4 py-1.5 text-center text-xs font-semibold text-white">
               ✨ {platformSettings.broadcastBannerText}
             </div>
           )}
 
           {verificationFeedback && (
             <div className="max-w-[1140px] mx-auto w-full px-4 pt-3">
-              <div className="rounded-xl bg-[#0A2216] border border-[#34D399]/50 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#A7F3D0]">
+              <div className="rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#065F46]">
                 <span>{verificationFeedback}</span>
                 <button
                   type="button"
                   onClick={() => setVerificationFeedback(null)}
-                  className="text-[#A7F3D0] hover:text-white cursor-pointer"
+                  className="text-[#065F46] hover:text-[#064E3B] cursor-pointer"
                 >
                   <X size={14} />
                 </button>
@@ -1946,12 +1824,10 @@ export default function App() {
 
       <main
         className={`flex-1 relative ${
-          isFullScreenLive
+          isChromeHidden
             ? 'p-0'
             : `pb-20 lg:pb-6 ${
-                activeSection === 'home' ||
-                platformSettings?.broadcastBannerText ||
-                verificationFeedback
+                platformSettings?.broadcastBannerText || verificationFeedback
                   ? 'pt-0'
                   : 'pt-12 sm:pt-14'
               }`
@@ -1972,6 +1848,14 @@ export default function App() {
         )}
 
         <Suspense fallback={null}>
+        {activeSection === 'party' && (
+          <PartyRoomsSection
+            myUid={myAccount?.uid}
+            liveRooms={liveRooms}
+            onOpenRoom={handleOpenRoomFromAny}
+            onOpenGoLive={handleOpenGoLiveFromAny}
+          />
+        )}
         {(isLiveVisible || hasActiveLiveRoom || Boolean(pendingJoinRoomId)) && (
           <LiveRoomsSection
             myAccount={myAccount}
@@ -2071,12 +1955,17 @@ export default function App() {
                 myAccount={myAccount}
                 isAdmin={isAdmin}
                 posts={mediaPosts}
-                follows={follows}
+                wallet={wallet}
                 currentLimit={mediaPostsLimit}
                 onLoadMore={() => setMediaPostsLimit((prev) => prev + 25)}
                 onEnlargeImage={setEnlargedImage}
                 onSelectMemberByUid={handleSelectMemberByUid}
                 onMessageMemberByUid={handleMessageMemberByUid}
+                onNavigateWallet={handleNavigateWallet}
+                onLeaveMedia={() => {
+                  void exitFullscreenSafe();
+                  switchSection('home');
+                }}
               />
             )}
           </div>
@@ -2239,6 +2128,12 @@ export default function App() {
             liveRooms={liveRooms}
             giftTransactions={giftTransactions}
             wallet={wallet}
+            language={language}
+            canInstall={canInstallNatively || (isIOS && !isInstalled)}
+            onInstallClick={() => {
+              if (canInstallNatively) triggerInstall();
+              else setShowPromptModal(true);
+            }}
             onOpenSettings={() => switchSection('settings')}
             onOpenChat={() => switchSection('messages')}
             onOpenAdmin={() => switchSection('admin')}
@@ -2282,7 +2177,7 @@ export default function App() {
         </Suspense>
       </main>
 
-      {!isFullScreenLive && (
+      {!isChromeHidden && (
         <MobileBottomNav
           activeSection={activeSection}
           lastChatTab={lastChatTab}

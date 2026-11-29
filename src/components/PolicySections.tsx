@@ -32,14 +32,14 @@ export const AttendanceSection = memo(function AttendanceSection({
       <div className="max-w-[1100px] mx-auto px-4 sm:px-5 space-y-6 sm:space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#F87171]">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#DC2626]">
               <CalendarCheck size={13} aria-hidden="true" />
               <span>{t.attendance.eyebrow}</span>
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight tno-gold-shimmer">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight hiraya-brand-gradient-text">
               {t.attendance.heading}
             </h1>
-            <p className="text-xs sm:text-sm text-[#CFC2BA] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#5B4B7A] leading-relaxed">
               {t.attendance.intro}
             </p>
           </div>
@@ -48,16 +48,16 @@ export const AttendanceSection = memo(function AttendanceSection({
             <button
               type="button"
               onClick={() => onSwitchSection('rules')}
-              className="tno-btn-gold-outline inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#FFF6D6] rounded-full active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#6D28D9] bg-white border border-[#DDD6FE] rounded-full hover:border-[#7C3AED] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <BookOpen size={13} className="text-[#FCD34D]" aria-hidden="true" />
+              <BookOpen size={13} className="text-[#7C3AED]" aria-hidden="true" />
               <span>{t.attendance.ctaRules}</span>
             </button>
 
             <button
               type="button"
               onClick={() => onSwitchSection('quota')}
-              className="tno-btn-gold-outline inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#FCD34D] rounded-full active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#B45309] bg-white border border-[#FDE68A] rounded-full hover:border-[#F59E0B] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Megaphone size={13} aria-hidden="true" />
               <span>{t.attendance.ctaQuota}</span>
@@ -214,14 +214,14 @@ export const QuotaSection = memo(function QuotaSection({
       <div className="max-w-[1100px] mx-auto px-4 sm:px-5 space-y-6 sm:space-y-7">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#F87171]">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#DC2626]">
               <Megaphone size={13} aria-hidden="true" />
               <span>{t.quota.eyebrow}</span>
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight tno-gold-shimmer">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight hiraya-brand-gradient-text">
               {t.quota.heading}
             </h1>
-            <p className="text-xs sm:text-sm text-[#CFC2BA] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#5B4B7A] leading-relaxed">
               {t.quota.intro}
             </p>
           </div>
@@ -235,9 +235,9 @@ export const QuotaSection = memo(function QuotaSection({
                 subtitle: t.quota.posterSubtitle,
               })
             }
-            className="tno-btn-gold-outline inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold text-[#FFF6D6] rounded-full active:scale-95 whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold text-[#6D28D9] bg-white border border-[#DDD6FE] rounded-full hover:border-[#7C3AED] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
           >
-            <ImageIcon size={13} className="text-[#FCD34D]" aria-hidden="true" />
+            <ImageIcon size={13} className="text-[#7C3AED]" aria-hidden="true" />
             <span>{t.quota.viewPoster}</span>
           </button>
         </div>
@@ -305,30 +305,30 @@ export const RulesSection = memo(function RulesSection({
       <div className="max-w-[1100px] mx-auto px-4 sm:px-5 space-y-6 sm:space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1.5">
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#FCD34D]">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#D97706]">
               <BookOpen size={13} aria-hidden="true" />
               <span>{t.rules.eyebrow}</span>
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight tno-gold-shimmer">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight hiraya-brand-gradient-text">
               {t.rules.heading}
             </h1>
-            <p className="text-xs sm:text-sm text-[#CFC2BA]">{t.rules.subtitle}</p>
+            <p className="text-xs sm:text-sm text-[#5B4B7A]">{t.rules.subtitle}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
             <button
               type="button"
               onClick={() => onSwitchSection('hub')}
-              className="tno-btn-gold-outline inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#FFF6D6] rounded-full active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#6D28D9] bg-white border border-[#DDD6FE] rounded-full hover:border-[#7C3AED] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Crown size={13} className="text-[#FCD34D]" aria-hidden="true" />
+              <Crown size={13} className="text-[#D97706]" aria-hidden="true" />
               <span>{t.rules.viewHub}</span>
             </button>
 
             <button
               type="button"
               onClick={() => onSwitchSection('violations')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#FCA5A5] bg-[#16080B] border border-[#EF4444]/45 rounded-full hover:border-[#EF4444] hover:bg-[#220B10] active:scale-95 transition-colors duration-100 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] rounded-full hover:border-[#EF4444] active:scale-95 transition-colors duration-100 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <AlertTriangle size={13} aria-hidden="true" />
               <span>{t.rules.viewViolations}</span>
@@ -343,7 +343,7 @@ export const RulesSection = memo(function RulesSection({
                   subtitle: t.rules.posterSubtitle,
                 })
               }
-              className="tno-btn-gold-outline inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#FCD34D] rounded-full active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#B45309] bg-white border border-[#FDE68A] rounded-full hover:border-[#F59E0B] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ImageIcon size={13} aria-hidden="true" />
               <span>{t.rules.viewPoster}</span>
@@ -410,14 +410,14 @@ export const ViolationsSection = memo(function ViolationsSection({
       <div className="max-w-[1100px] mx-auto px-4 sm:px-5 space-y-6 sm:space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#F87171]">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#DC2626]">
               <AlertTriangle size={13} aria-hidden="true" />
               <span>{t.violations.eyebrow}</span>
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight tno-gold-shimmer">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight hiraya-brand-gradient-text">
               {t.violations.heading}
             </h1>
-            <p className="text-xs sm:text-sm text-[#CFC2BA] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#5B4B7A] leading-relaxed">
               {t.violations.subtitle}
             </p>
           </div>
@@ -426,9 +426,9 @@ export const ViolationsSection = memo(function ViolationsSection({
             <button
               type="button"
               onClick={() => onSwitchSection('rules')}
-              className="tno-btn-gold-outline inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#FFF6D6] rounded-full active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#6D28D9] bg-white border border-[#DDD6FE] rounded-full hover:border-[#7C3AED] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <BookOpen size={13} className="text-[#FCD34D]" aria-hidden="true" />
+              <BookOpen size={13} className="text-[#7C3AED]" aria-hidden="true" />
               <span>{t.violations.readRules}</span>
             </button>
 
@@ -441,7 +441,7 @@ export const ViolationsSection = memo(function ViolationsSection({
                   subtitle: t.violations.posterSubtitle,
                 })
               }
-              className="tno-btn-gold-outline inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#FCD34D] rounded-full active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-[#B45309] bg-white border border-[#FDE68A] rounded-full hover:border-[#F59E0B] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ImageIcon size={13} aria-hidden="true" />
               <span>{t.violations.viewPoster}</span>

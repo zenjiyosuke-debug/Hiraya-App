@@ -79,6 +79,42 @@ export const LiveTrackVideoSurface = memo(function LiveTrackVideoSurface({
   );
 });
 
+const DirectCountdownVideo = memo(function DirectCountdownVideo({
+  stream,
+  mirror,
+  filterCss,
+}: {
+  stream: MediaStream;
+  mirror: boolean;
+  filterCss?: string;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.srcObject = stream;
+    void el.play().catch(() => {});
+    return () => {
+      el.pause();
+      el.srcObject = null;
+    };
+  }, [stream]);
+
+  return (
+    <video
+      ref={videoRef}
+      autoPlay
+      playsInline
+      muted
+      style={filterCss && filterCss !== 'none' ? { filter: filterCss } : undefined}
+      className={`pointer-events-none w-full h-full object-cover object-center transform-gpu ${
+        mirror ? '-scale-x-100' : ''
+      }`}
+    />
+  );
+});
+
 export const computeMultiGuestGridLayout = getMultiGuestGridLayout;
 
 interface ActualMultiGuestGridProps {
@@ -91,6 +127,7 @@ interface ActualMultiGuestGridProps {
   isHostMicOn: boolean;
   isHostSpeaking?: boolean;
   hostVideoTrack?: VideoTrack;
+  countdownPreviewStream?: MediaStream | null;
   isLocalCameraOn: boolean;
   localFacingMode: 'user' | 'environment';
   flippingCamera?: boolean;
@@ -131,6 +168,7 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
   isHostMicOn,
   isHostSpeaking = false,
   hostVideoTrack,
+  countdownPreviewStream = null,
   isLocalCameraOn,
   localFacingMode,
   localFilterCss,
@@ -422,6 +460,14 @@ export const ActualMultiGuestGrid = memo(function ActualMultiGuestGrid({
             isLocal={isHost}
             mirror={isHost && mirrorLocalCamera && localFacingMode === 'user'}
             filterCss={isHost ? localFilterCss : undefined}
+          />
+        </div>
+      ) : isHost && isLocalCameraOn && countdownPreviewStream ? (
+        <div className="relative z-10 w-full h-full">
+          <DirectCountdownVideo
+            stream={countdownPreviewStream}
+            mirror={mirrorLocalCamera && localFacingMode === 'user'}
+            filterCss={localFilterCss}
           />
         </div>
       ) : (

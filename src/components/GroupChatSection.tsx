@@ -125,10 +125,10 @@ const GroupMessageRow = memo(function GroupMessageRow({
               alt={msg.senderDisplayName}
               loading="lazy"
               decoding="async"
-              className="w-7 h-7 rounded-full object-cover border border-[#F4D06F]/40"
+              className="w-7 h-7 rounded-full object-cover border border-[#DDD6FE]"
             />
             {isSenderOnline && (
-              <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#34D399] border border-[#0B041B]" />
+              <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#10B981] border border-white" />
             )}
           </button>
         ) : (
@@ -144,10 +144,10 @@ const GroupMessageRow = memo(function GroupMessageRow({
           <button
             type="button"
             onClick={() => onSelectMemberByUid(msg.senderUid)}
-            className="ml-2 mb-0.5 text-[10px] font-semibold text-[#F4D06F] hover:text-[#FFF7D6] cursor-pointer"
+            className="ml-2 mb-0.5 text-[10px] font-semibold text-[#6D28D9] hover:text-[#7C3AED] cursor-pointer"
           >
             {msg.senderDisplayName} ·{' '}
-            <span className="text-[#9E8EC4] font-normal">
+            <span className="text-[#6B5A8E] font-normal">
               {msg.senderRole}
             </span>
           </button>
@@ -156,19 +156,19 @@ const GroupMessageRow = memo(function GroupMessageRow({
         <div
           className={`group/msg relative px-3 py-1.5 ${bubbleRadiusClass} ${
             isMine
-              ? 'bg-gradient-to-br from-[#8B5CF6] to-[#5B21B6] text-white'
-              : 'bg-[#180A34] border border-[#3B1768] text-[#F8F5FF]'
+              ? 'bg-gradient-to-br from-[#7C3AED] to-[#EC4899] text-white shadow-sm'
+              : 'bg-[#FAF8FF] border border-[#EDE9FE] text-[#1E1038]'
           }`}
         >
           {msg.replyToId && !msg.isDeleted && (
             <div
               className={`mb-1 px-2 py-1 rounded-lg text-[10px] ${
                 isMine
-                  ? 'bg-black/25 text-white/90'
-                  : 'bg-[#0D0407] text-[#CBBBA8]'
+                  ? 'bg-black/20 text-white/95'
+                  : 'bg-[#EDE9FE]/80 text-[#5B4B7A]'
               }`}
             >
-              <p className="font-semibold text-[#FCD34D]">
+              <p className={`font-semibold ${isMine ? 'text-[#FDE68A]' : 'text-[#6D28D9]'}`}>
                 {msg.replyToSender}
               </p>
               <p className="truncate">{msg.replyToText}</p>
@@ -217,7 +217,7 @@ const GroupMessageRow = memo(function GroupMessageRow({
 
         {(isLastInGroup || !msg.isDeleted) && (
           <div
-            className={`flex items-center gap-2 px-1 mt-0.5 text-[9px] text-[#8E7A73] ${
+            className={`flex items-center gap-2 px-1 mt-0.5 text-[9px] text-[#6B5A8E] ${
               isLastInGroup
                 ? 'opacity-90'
                 : 'opacity-0 hover:opacity-100 focus-within:opacity-100'
@@ -235,7 +235,7 @@ const GroupMessageRow = memo(function GroupMessageRow({
               <button
                 type="button"
                 onClick={() => onReply(msg)}
-                className="inline-flex items-center gap-0.5 hover:text-[#FCD34D] cursor-pointer"
+                className="inline-flex items-center gap-0.5 hover:text-[#6D28D9] cursor-pointer"
               >
                 <CornerUpLeft size={9} />
                 <span>Reply</span>
@@ -245,7 +245,7 @@ const GroupMessageRow = memo(function GroupMessageRow({
               <button
                 type="button"
                 onClick={() => onDelete(msg)}
-                className="inline-flex items-center gap-0.5 hover:text-[#F87171] cursor-pointer"
+                className="inline-flex items-center gap-0.5 hover:text-[#DC2626] cursor-pointer"
               >
                 <Trash2 size={9} />
               </button>
@@ -254,7 +254,7 @@ const GroupMessageRow = memo(function GroupMessageRow({
               <button
                 type="button"
                 onClick={() => onReport(msg)}
-                className="inline-flex items-center gap-0.5 hover:text-[#F87171] cursor-pointer"
+                className="inline-flex items-center gap-0.5 hover:text-[#DC2626] cursor-pointer"
                 aria-label="Report"
               >
                 <ShieldAlert size={9} />
@@ -400,28 +400,28 @@ const GroupChatComposer = memo(function GroupChatComposer({
   const activeError = localError || externalError;
 
   return (
-    <div className="border-t border-[#2D1354] bg-[#0F0522] px-3 py-2 space-y-1.5 shrink-0">
+    <div className="border-t border-[#EDE9FE] bg-white px-3 py-2 space-y-1.5 shrink-0">
       {activeError && (
-        <p className="text-[11px] text-[#FCA5A5] px-1">{activeError}</p>
+        <p className="text-[11px] text-[#DC2626] px-1">{activeError}</p>
       )}
       {externalNotice && (
-        <p className="text-[11px] text-[#A7F3D0] px-1">{externalNotice}</p>
+        <p className="text-[11px] text-[#059669] px-1">{externalNotice}</p>
       )}
 
       {replyTo && (
-        <div className="flex items-center justify-between gap-2 px-3 py-1 rounded-xl bg-[#180A34] border border-[#F4D06F]/30 text-[11px]">
+        <div className="flex items-center justify-between gap-2 px-3 py-1 rounded-xl bg-[#FAF8FF] border border-[#DDD6FE] text-[11px]">
           <div className="min-w-0 truncate">
-            <span className="font-semibold text-[#F4D06F]">
+            <span className="font-semibold text-[#6D28D9]">
               Replying to {replyTo.senderDisplayName}:{' '}
             </span>
-            <span className="text-[#DDD3F3]">
+            <span className="text-[#5B4B7A]">
               {replyTo.text || (replyTo.videoUrl ? '[Video]' : '[Photo]')}
             </span>
           </div>
           <button
             type="button"
             onClick={onClearReply}
-            className="text-[#B8A7D9] hover:text-[#F4D06F] cursor-pointer"
+            className="text-[#6B5A8E] hover:text-[#1E1038] cursor-pointer"
           >
             <X size={12} />
           </button>
@@ -433,7 +433,7 @@ const GroupChatComposer = memo(function GroupChatComposer({
           <img
             src={imagePreview}
             alt="Attachment preview"
-            className="h-16 w-auto rounded-xl border border-[#F4D06F]/45 object-cover"
+            className="h-16 w-auto rounded-xl border border-[#DDD6FE] object-cover"
           />
           <button
             type="button"
@@ -452,7 +452,7 @@ const GroupChatComposer = memo(function GroupChatComposer({
             muted
             playsInline
             controls
-            className="h-20 rounded-xl border border-[#F4D06F]/45 bg-black"
+            className="h-20 rounded-xl border border-[#DDD6FE] bg-black"
           />
           <button
             type="button"
@@ -466,14 +466,14 @@ const GroupChatComposer = memo(function GroupChatComposer({
 
       {videoProgress !== null && (
         <div className="space-y-1 px-1">
-          <p className="text-[11px] text-[#F4D06F] tabular-nums">
+          <p className="text-[11px] text-[#6D28D9] font-semibold tabular-nums">
             Uploading video
             {videoFile ? ` (${formatVideoBytes(videoFile.size)})` : ''}...{' '}
             {videoProgress}%
           </p>
-          <div className="w-full h-1.5 rounded-full bg-[#1C0B3B] overflow-hidden">
+          <div className="w-full h-1.5 rounded-full bg-[#EDE9FE] overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-[#7C3AED] to-[#F4D06F] transition-[width] duration-150"
+              className="h-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] transition-[width] duration-150"
               style={{ width: `${videoProgress}%` }}
             />
           </div>
@@ -481,13 +481,13 @@ const GroupChatComposer = memo(function GroupChatComposer({
       )}
 
       {showEmoji && (
-        <div className="flex flex-wrap gap-1 p-1.5 rounded-xl bg-[#16082E] border border-[#F4D06F]/30">
+        <div className="flex flex-wrap gap-1 p-1.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE]">
           {QUICK_EMOJIS.map((emoji) => (
             <button
               key={emoji}
               type="button"
               onClick={() => setText((prev) => `${prev}${emoji}`)}
-              className="w-7 h-7 rounded-lg hover:bg-[#27104D] text-sm flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-lg hover:bg-[#EDE9FE] text-sm flex items-center justify-center cursor-pointer"
             >
               {emoji}
             </button>
@@ -496,7 +496,7 @@ const GroupChatComposer = memo(function GroupChatComposer({
       )}
 
       {myAccount.isMuted && !isAdmin ? (
-        <div className="rounded-xl bg-[#2A0A1E] border border-[#EF4444]/40 p-2 text-center text-xs text-[#FCA5A5]">
+        <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] p-2 text-center text-xs text-[#B91C1C]">
           Your chat messaging is currently muted by a HIRAYA administrator.
         </div>
       ) : (
@@ -505,7 +505,7 @@ const GroupChatComposer = memo(function GroupChatComposer({
             type="button"
             onClick={() => fileRef.current?.click()}
             aria-label="Attach photo"
-            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-8 h-8 rounded-full hover:bg-[#FAF8FF] text-[#7C3AED] flex items-center justify-center shrink-0 cursor-pointer"
           >
             <ImagePlus size={17} />
           </button>
@@ -521,7 +521,7 @@ const GroupChatComposer = memo(function GroupChatComposer({
             type="button"
             onClick={() => videoRef.current?.click()}
             aria-label="Attach video"
-            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#C084FC] hover:text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-8 h-8 rounded-full hover:bg-[#FAF8FF] text-[#EC4899] flex items-center justify-center shrink-0 cursor-pointer"
           >
             <Video size={17} />
           </button>
@@ -537,7 +537,7 @@ const GroupChatComposer = memo(function GroupChatComposer({
             type="button"
             onClick={() => setShowEmoji((v) => !v)}
             aria-label="Toggle emoji picker"
-            className="w-8 h-8 rounded-full hover:bg-[#1E0C42] text-[#F4D06F] flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-8 h-8 rounded-full hover:bg-[#FAF8FF] text-[#D97706] flex items-center justify-center shrink-0 cursor-pointer"
           >
             <Smile size={17} />
           </button>
@@ -556,7 +556,7 @@ const GroupChatComposer = memo(function GroupChatComposer({
               }
             }}
             placeholder="Aa"
-            className="flex-1 min-w-0 px-3.5 py-1.5 text-xs sm:text-[13px] rounded-full bg-[#180A34] border border-[#3B1768] text-[#F8F5FF] placeholder-[#9483BD] focus:outline-none focus:border-[#F4D06F]"
+            className="flex-1 min-w-0 px-3.5 py-1.5 text-xs sm:text-[13px] rounded-full bg-[#FAF8FF] border border-[#DDD6FE] text-[#1E1038] placeholder-[#6B5A8E]/70 focus:outline-none focus:border-[#7C3AED]"
           />
 
           <button
@@ -689,14 +689,14 @@ export const GroupChatSection = memo(function GroupChatSection({
     return (
       <section className="py-8">
         <div className="max-w-md mx-auto px-4">
-          <div className="rounded-2xl bg-[#100626] border border-[#3B1768] p-6 text-center space-y-3">
-            <div className="w-11 h-11 mx-auto rounded-full bg-[#1C0B3B] border border-[#F4D06F]/50 flex items-center justify-center">
-              <Lock size={20} className="text-[#F4D06F]" />
+          <div className="rounded-2xl bg-white border border-[#EDE9FE] shadow-sm p-6 text-center space-y-3">
+            <div className="w-11 h-11 mx-auto rounded-full bg-[#FAF8FF] border border-[#DDD6FE] flex items-center justify-center">
+              <Lock size={20} className="text-[#7C3AED]" />
             </div>
-            <h1 className="text-lg font-bold tno-gold-shimmer">
+            <h1 className="text-lg font-bold hiraya-brand-gradient-text">
               HIRAYA Community Group Chat
             </h1>
-            <p className="text-xs text-[#DDD3F3] leading-relaxed">
+            <p className="text-xs text-[#5B4B7A] leading-relaxed">
               {!myAccount
                 ? 'Sign in or create an approved HIRAYA account to access the live community group chat.'
                 : 'Your account is currently awaiting administrator approval before you can enter HIRAYA Community Group Chat.'}
@@ -738,7 +738,7 @@ export const GroupChatSection = memo(function GroupChatSection({
                 }
               : undefined
           }
-          className={`rounded-2xl bg-[#0B041B] border border-[#3B1768] shadow-[0_18px_45px_rgba(0,0,0,0.85)] flex flex-col min-h-[300px] overflow-hidden ${
+          className={`rounded-2xl bg-white border border-[#EDE9FE] shadow-[0_8px_28px_rgba(124,58,237,0.08)] flex flex-col min-h-[300px] overflow-hidden ${
             kbInsetPx > 0
               ? ''
               : embedded
@@ -747,21 +747,21 @@ export const GroupChatSection = memo(function GroupChatSection({
           }`}
         >
           {/* Messenger Top Bar */}
-          <div className="px-3.5 py-2.5 border-b border-[#2D1354] bg-[#100626] flex items-center justify-between gap-2.5 shrink-0">
+          <div className="px-3.5 py-2.5 border-b border-[#EDE9FE] bg-white flex items-center justify-between gap-2.5 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="relative shrink-0">
                 <img
                   src="/hiraya-emblem.svg"
                   alt="HIRAYA Community Chat"
-                  className="w-9 h-9 rounded-full object-cover border border-[#F4D06F]/60"
+                  className="w-9 h-9 rounded-full object-cover border border-[#DDD6FE]"
                 />
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#34D399] border-2 border-[#100626]" />
+                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#10B981] border-2 border-white" />
               </div>
               <div className="min-w-0">
-                <h1 className="text-xs sm:text-sm font-bold text-[#F8F5FF] truncate">
+                <h1 className="text-xs sm:text-sm font-bold text-[#1E1038] truncate">
                   HIRAYA Community Chat
                 </h1>
-                <p className="text-[10px] text-[#34D399] font-medium">
+                <p className="text-[10px] text-[#059669] font-medium">
                   {onlineUids.size} active now
                 </p>
               </div>
@@ -771,7 +771,7 @@ export const GroupChatSection = memo(function GroupChatSection({
               <button
                 type="button"
                 onClick={onLoadOlder}
-                className="px-3 py-1 rounded-full bg-[#190B36] border border-[#F4D06F]/35 hover:border-[#F4D06F] text-[10px] font-semibold text-[#F4D06F] shrink-0 cursor-pointer"
+                className="px-3 py-1 rounded-full bg-[#FAF8FF] border border-[#DDD6FE] hover:border-[#7C3AED] text-[10px] font-semibold text-[#6D28D9] shrink-0 cursor-pointer"
               >
                 Load Older
               </button>
@@ -780,7 +780,7 @@ export const GroupChatSection = memo(function GroupChatSection({
 
           {/* Messenger Active Now Strip */}
           {onlineMembers.length > 0 && (
-            <div className="px-3 py-2 border-b border-[#240F45] bg-[#0D0520] flex items-center gap-3 overflow-x-auto no-scrollbar shrink-0">
+            <div className="px-3 py-2 border-b border-[#EDE9FE] bg-[#FAF8FF] flex items-center gap-3 overflow-x-auto no-scrollbar shrink-0">
               {onlineMembers.slice(0, 16).map((m) => (
                 <button
                   key={m.uid}
@@ -793,11 +793,11 @@ export const GroupChatSection = memo(function GroupChatSection({
                     <img
                       src={m.profilePicture || '/hiraya-emblem.svg'}
                       alt={m.displayName}
-                      className="w-9 h-9 rounded-full object-cover border border-[#F4D06F]/45 group-hover:border-[#F4D06F]"
+                      className="w-9 h-9 rounded-full object-cover border border-[#DDD6FE] group-hover:border-[#7C3AED]"
                     />
-                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#34D399] border-2 border-[#0D0520]" />
+                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#10B981] border-2 border-[#FAF8FF]" />
                   </div>
-                  <span className="text-[10px] text-[#DDD3F3] group-hover:text-[#F4D06F] truncate w-full text-center">
+                  <span className="text-[10px] text-[#5B4B7A] group-hover:text-[#6D28D9] truncate w-full text-center">
                     {m.displayName.split(' ')[0]}
                   </span>
                 </button>
@@ -809,11 +809,11 @@ export const GroupChatSection = memo(function GroupChatSection({
           <div
             ref={listRef}
             onScroll={handleScroll}
-            className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 py-3"
+            className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 py-3 bg-white"
           >
             {messages.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center space-y-2 text-[#B8A7D9]">
-                <MessageCircle size={26} className="text-[#F4D06F]/60" />
+              <div className="h-full flex flex-col items-center justify-center text-center space-y-2 text-[#5B4B7A]">
+                <MessageCircle size={26} className="text-[#7C3AED]/60" />
                 <p className="text-xs">
                   No messages yet. Say hello to the HIRAYA community!
                 </p>
@@ -854,7 +854,7 @@ export const GroupChatSection = memo(function GroupChatSection({
               <button
                 type="button"
                 onClick={scrollToLatest}
-                className="pointer-events-auto inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#1C0A0E] border border-[#D4AF37]/60 text-[10px] font-semibold text-[#FCD34D] shadow-lg cursor-pointer"
+                className="pointer-events-auto inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-[#DDD6FE] text-[10px] font-semibold text-[#6D28D9] shadow-md cursor-pointer"
               >
                 <ArrowDown size={11} />
                 <span>Latest</span>

@@ -153,6 +153,10 @@ export interface RankingEngineDeps {
       orderByField?: string;
       direction?: 'ASCENDING' | 'DESCENDING';
       limit?: number;
+      whereEqual?: {
+        fieldPath: string;
+        value: string | boolean | number;
+      };
     }
   ) => Promise<Array<{ id: string; data: Record<string, unknown> }>>;
   upsertDoc: (
@@ -474,6 +478,9 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
     const liveRoom = isRoom
       ? roomMeta
       : activeRoomByHostUid.get(acc.uid);
+    const fallbackRoom = isRoom
+      ? roomMeta
+      : liveRoom || (acc.roomId ? roomById.get(acc.roomId) : undefined);
 
     const hostName =
       roomMeta?.hostName || profile?.displayName || acc.hostName || 'HIRAYA Host';
@@ -486,13 +493,28 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
       acc.avatarUrl ||
       '/hiraya-emblem.svg';
 
+    const cachedName =
+      acc.displayName &&
+      acc.displayName !== 'HIRAYA Host' &&
+      acc.displayName !== 'HIRAYA Supporter'
+        ? acc.displayName
+        : '';
+    const cachedAvatar =
+      acc.avatarUrl && acc.avatarUrl !== '/hiraya-emblem.svg' ? acc.avatarUrl : '';
+
     const displayName = isRoom
       ? roomName
-      : profile?.displayName || acc.displayName || 'HIRAYA Supporter';
+      : profile?.displayName ||
+        fallbackRoom?.hostName ||
+        cachedName ||
+        (bucket.category === 'popularity' ? 'HIRAYA Host' : 'HIRAYA Supporter');
     const username = profile?.username || acc.username || 'member';
     const avatarUrl = isRoom
       ? roomThumbnail
-      : profile?.avatarUrl || acc.avatarUrl || '/hiraya-emblem.svg';
+      : profile?.avatarUrl ||
+        fallbackRoom?.hostAvatar ||
+        cachedAvatar ||
+        '/hiraya-emblem.svg';
     const userLevel = profile?.userLevel ?? acc.userLevel ?? 1;
     const vipLevel = profile?.vipLevel ?? acc.vipLevel ?? 0;
 
@@ -680,12 +702,31 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
         }
       }
 
+      const fallbackRoom = isRoomBucket
+        ? roomMeta
+        : liveRoom || (item.roomId ? roomById.get(item.roomId) : undefined);
+      const cachedSnapName =
+        item.displayName &&
+        item.displayName !== 'HIRAYA Host' &&
+        item.displayName !== 'HIRAYA Supporter'
+          ? item.displayName
+          : '';
+      const cachedSnapAvatar =
+        item.avatarUrl && item.avatarUrl !== '/hiraya-emblem.svg'
+          ? item.avatarUrl
+          : '';
       const displayName = isRoomBucket
         ? roomMeta?.title || item.roomName || item.displayName
-        : profile?.displayName || item.displayName || 'HIRAYA Supporter';
+        : profile?.displayName ||
+          fallbackRoom?.hostName ||
+          cachedSnapName ||
+          'HIRAYA Supporter';
       const avatarUrl = isRoomBucket
         ? roomMeta?.hostAvatar || profile?.avatarUrl || item.avatarUrl || '/hiraya-emblem.svg'
-        : profile?.avatarUrl || item.avatarUrl || '/hiraya-emblem.svg';
+        : profile?.avatarUrl ||
+          fallbackRoom?.hostAvatar ||
+          cachedSnapAvatar ||
+          '/hiraya-emblem.svg';
 
       return {
         rank: item.rank,
@@ -1335,7 +1376,12 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
       auditLogDocs,
       savedBadgeDocs,
     ] = await Promise.all([
-      deps.queryCollection('memberDirectory', token, { limit: 500 }).catch(() => []),
+      deps
+        .queryCollection('memberDirectory', token, {
+          limit: 500,
+          whereEqual: { fieldPath: 'accountStatus', value: 'approved' },
+        })
+        .catch(() => []),
       deps.queryCollection('liveRooms', token, { limit: 150 }).catch(() => []),
       deps
         .queryCollection('giftTransactions', token, {
@@ -2739,6 +2785,7 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
       memberByUid.set(targetProfile.uid, targetProfile);
     }
     const profile = targetProfile || memberByUid.get(targetHostUid);
+    const liveRoom = activeRoomByHostUid.get(targetHostUid);
     const refNow = nowMs();
     const nowIso = new Date(refNow).toISOString();
     const followerPoints = 25;
@@ -2758,14 +2805,20 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
         existing.score += followerPoints;
         existing.followersGained += 1;
         existing.engagementScore += followerPoints;
+        if (profile?.displayName || liveRoom?.hostName) {
+          existing.displayName = profile?.displayName || liveRoom?.hostName || existing.displayName;
+        }
+        if (profile?.avatarUrl || liveRoom?.hostAvatar) {
+          existing.avatarUrl = profile?.avatarUrl || liveRoom?.hostAvatar || existing.avatarUrl;
+        }
         existing.updatedAtIso = nowIso;
       } else {
         bucket.entries.set(targetHostUid, {
           entryType: 'user',
           uid: targetHostUid,
           username: profile?.username || 'host',
-          displayName: profile?.displayName || 'HIRAYA Host',
-          avatarUrl: profile?.avatarUrl || '/hiraya-emblem.svg',
+          displayName: profile?.displayName || liveRoom?.hostName || 'HIRAYA Host',
+          avatarUrl: profile?.avatarUrl || liveRoom?.hostAvatar || '/hiraya-emblem.svg',
           roomId: '',
           roomName: '',
           roomThumbnail: '',
@@ -2839,6 +2892,13 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
     for (const item of awards) {
       if (item.uid && item.popPoints > 0) {
         const profile = memberByUid.get(item.uid);
+        const hostRoom =
+          (item.roomId ? roomById.get(item.roomId) : undefined) ||
+          activeRoomByHostUid.get(item.uid);
+        const resolvedName =
+          profile?.displayName || hostRoom?.hostName || 'HIRAYA Host';
+        const resolvedAvatar =
+          profile?.avatarUrl || hostRoom?.hostAvatar || '/hiraya-emblem.svg';
         for (const p of ['daily', 'weekly'] as const) {
           const bucket = getOrCreateBucketForTimestamp(
             'popularity',
@@ -2854,14 +2914,20 @@ export function createRankingEngine(customDeps?: Partial<RankingEngineDeps>) {
             existing.score += item.popPoints;
             existing.pkPoints += item.popPoints;
             existing.eventBonusScore += item.popPoints;
+            if (resolvedName !== 'HIRAYA Host') {
+              existing.displayName = resolvedName;
+            }
+            if (resolvedAvatar !== '/hiraya-emblem.svg') {
+              existing.avatarUrl = resolvedAvatar;
+            }
             existing.updatedAtIso = nowIso;
           } else {
             bucket.entries.set(item.uid, {
               entryType: 'user',
               uid: item.uid,
               username: profile?.username || 'host',
-              displayName: profile?.displayName || 'HIRAYA Host',
-              avatarUrl: profile?.avatarUrl || '/hiraya-emblem.svg',
+              displayName: resolvedName,
+              avatarUrl: resolvedAvatar,
               roomId: item.roomId,
               roomName: '',
               roomThumbnail: '',

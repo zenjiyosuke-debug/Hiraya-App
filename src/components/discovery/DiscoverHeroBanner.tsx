@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Crown, Play, Radio } from 'lucide-react';
 
 export interface HeroSlideItem {
@@ -21,7 +21,6 @@ interface DiscoverHeroBannerProps {
   spotlightImageUrl: string;
   hasLiveStream: boolean;
   onOpenGoLive: () => void;
-  searchOverlay?: ReactNode;
 }
 
 export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
@@ -29,7 +28,6 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
   spotlightImageUrl,
   hasLiveStream,
   onOpenGoLive,
-  searchOverlay,
 }: DiscoverHeroBannerProps) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -64,7 +62,7 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
 
   return (
     <div
-      className="relative w-full overflow-hidden border-0 bg-[#140530] select-none touch-pan-y [contain:layout_paint]"
+      className="relative -mx-2.5 sm:mx-0 w-[calc(100%+1.25rem)] sm:w-full overflow-hidden rounded-none sm:rounded-2xl border-0 bg-[#EAE7F0] select-none touch-pan-y [contain:layout_paint]"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={(e) => {
@@ -88,16 +86,7 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
         setIsPaused(false);
       }}
     >
-      {/* Floating Search Bar Overlaid Above Banner Visuals, Directly Below Header Logo & Icons */}
-      {searchOverlay && (
-        <div className="absolute top-[48px] sm:top-[58px] inset-x-0 z-20 px-2.5 sm:px-5 pointer-events-none">
-          <div className="max-w-[1140px] mx-auto pointer-events-auto">
-            {searchOverlay}
-          </div>
-        </div>
-      )}
-
-      {/* GPU-Accelerated Full-Height Edge-to-Edge Auto-Sliding Track (Reaches Top y=0) */}
+      {/* GPU-Accelerated Auto-Sliding Banner Track */}
       <div
         className="flex will-change-transform transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{ transform: `translate3d(-${safeIndex * 100}%, 0, 0)` }}
@@ -116,16 +105,9 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
                   }
                 }}
                 aria-label={`${slide.eyebrow} — ${slide.cta}`}
-                className="relative w-full pt-[88px] sm:pt-[102px] cursor-pointer overflow-hidden bg-gradient-to-b from-[#150436] via-[#260755] to-[#1D0543]"
+                className="relative w-full cursor-pointer overflow-hidden bg-gradient-to-b from-[#1D0543] via-[#260755] to-[#150436]"
               >
-                {/* Upper Stage Backdrop Behind Top Logo, Icons & Search Bar */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-[116px] sm:h-[136px] bg-[radial-gradient(ellipse_75%_100%_at_22%_85%,rgba(236,72,153,0.32),transparent_68%),radial-gradient(ellipse_70%_100%_at_78%_80%,rgba(168,85,247,0.36),transparent_68%),linear-gradient(180deg,#0E0324_0%,#1A053D_58%,#250753_100%)]"
-                />
-
-                {/* Compact Lower Banner Visual (Gentle 8% Top Feather so Crown & Title Stay Crisp) */}
-                <div className="relative -mt-1.5 sm:-mt-2 w-full h-[154px] min-[400px]:h-[164px] sm:h-[205px] lg:h-[228px] overflow-hidden flex items-center justify-center [mask-image:linear-gradient(to_bottom,transparent_0%,black_8%,black_100%)]">
+                <div className="relative w-full h-[156px] min-[400px]:h-[170px] sm:h-[212px] lg:h-[238px] overflow-hidden flex items-center justify-center">
                   <div
                     className={`relative w-full h-full overflow-hidden sm:[mask-image:linear-gradient(to_right,transparent,black_4%,black_96%,transparent)] ${
                       slide.artworkMaxWidthClass || 'sm:max-w-[780px] lg:max-w-[880px]'
@@ -150,26 +132,15 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
                       />
                     </picture>
                   </div>
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-[#090218]/85 to-transparent"
-                  />
                 </div>
               </div>
             ) : (
-              <div className="relative w-full pt-[88px] sm:pt-[102px] overflow-hidden bg-[#18053B]">
-                {/* Full-Bleed Ambient Stage Backdrop Stretching All the Way to y=0 */}
+              <div className="relative w-full overflow-hidden bg-[#18053B]">
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_62%_80%_at_22%_58%,rgba(236,72,153,0.45),transparent_62%),radial-gradient(ellipse_55%_75%_at_76%_45%,rgba(168,85,247,0.42),transparent_60%),radial-gradient(ellipse_48%_60%_at_90%_85%,rgba(244,208,111,0.28),transparent_62%),linear-gradient(115deg,#18043C_0%,#3D0A75_46%,#180438_100%)]"
                 />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#0E0324]/70 to-transparent"
-                />
-
-                {/* Compact Lower Stage Visual Region Below Search Bar */}
-                <div className="relative -mt-1.5 sm:-mt-2 w-full h-[154px] min-[400px]:h-[164px] sm:h-[205px] lg:h-[228px] overflow-hidden pt-1.5 sm:pt-2">
+                <div className="relative w-full h-[156px] min-[400px]:h-[170px] sm:h-[212px] lg:h-[238px] overflow-hidden pt-1.5 sm:pt-2">
                   {/* Soft glowing neon hearts & starlight */}
                   <svg
                     aria-hidden="true"
@@ -388,10 +359,10 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
               e.stopPropagation();
               setActiveSlide(idx);
             }}
-            className={`w-2 h-2 rounded-full transition-transform duration-150 cursor-pointer border ${
+            className={`w-2 h-2 rounded-full transition-transform duration-150 cursor-pointer ${
               safeIndex === idx
-                ? 'bg-white border-white scale-110'
-                : 'bg-black/45 border-white/65 hover:bg-white/75'
+                ? 'bg-white scale-110 shadow-sm'
+                : 'bg-white/45 hover:bg-white/75'
             }`}
           />
         ))}

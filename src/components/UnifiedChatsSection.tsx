@@ -59,19 +59,19 @@ export const UnifiedChatsSection = memo(function UnifiedChatsSection({
   );
 
   return (
-    <div id="tno-messenger" className="py-2.5 sm:py-4 space-y-2.5">
+    <div id="tno-messenger" className="bg-[#EAE7F0] py-2.5 sm:py-4 space-y-2.5">
       {/* Unified Messenger Top Bar: Group Chat + Direct Messages inside ONE Messages hub */}
       <div className="max-w-[1000px] mx-auto px-2 sm:px-4">
-        <div className="rounded-2xl bg-[#100626] border border-[#3B1768] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-[0_8px_24px_rgba(7,3,18,0.65)]">
+        <div className="rounded-2xl bg-white border border-[#EDE9FE] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-[0_6px_20px_rgba(109,40,217,0.06)]">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-8 h-8 rounded-full bg-gradient-to-b from-[#7C3AED] to-[#4C1D95] border border-[#F4D06F]/60 text-[#FFF7D6] flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#7C3AED] via-[#DB2777] to-[#F59E0B] text-white flex items-center justify-center shrink-0 shadow-sm">
               <MessagesSquare size={15} />
             </span>
             <div className="min-w-0">
-              <p className="text-xs sm:text-sm font-extrabold tno-gold-shimmer leading-tight truncate">
+              <p className="text-xs sm:text-sm font-extrabold hiraya-brand-gradient-text leading-tight truncate">
                 HIRAYA Messages
               </p>
-              <p className="text-[10px] text-[#34D399] font-medium flex items-center gap-1">
+              <p className="text-[10px] text-[#059669] font-semibold flex items-center gap-1">
                 <Users size={10} />
                 <span>{onlineCount} online now</span>
               </p>
@@ -81,7 +81,7 @@ export const UnifiedChatsSection = memo(function UnifiedChatsSection({
           <div
             role="tablist"
             aria-label="Messenger Views"
-            className="inline-flex items-center p-1 rounded-full bg-[#090318] border border-[#3B1768] gap-1"
+            className="inline-flex items-center p-1 rounded-full bg-[#F5F3FF] border border-[#EDE9FE] gap-1"
           >
             <button
               type="button"
@@ -90,8 +90,8 @@ export const UnifiedChatsSection = memo(function UnifiedChatsSection({
               onClick={() => onChangeTab('chat')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold active:scale-95 transition-transform duration-75 cursor-pointer ${
                 activeTab === 'chat'
-                  ? 'tno-nav-active text-white shadow-[0_0_10px_rgba(124,58,237,0.45)]'
-                  : 'text-[#DDD4F0] hover:text-[#F4D06F]'
+                  ? 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white shadow-sm'
+                  : 'text-[#5B4B7A] hover:text-[#4C1D95]'
               }`}
             >
               <MessagesSquare size={12} />
@@ -105,14 +105,14 @@ export const UnifiedChatsSection = memo(function UnifiedChatsSection({
               onClick={() => onChangeTab('messages')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold active:scale-95 transition-transform duration-75 cursor-pointer ${
                 activeTab === 'messages'
-                  ? 'tno-nav-active text-white shadow-[0_0_10px_rgba(124,58,237,0.45)]'
-                  : 'text-[#DDD4F0] hover:text-[#F4D06F]'
+                  ? 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white shadow-sm'
+                  : 'text-[#5B4B7A] hover:text-[#4C1D95]'
               }`}
             >
               <Send size={12} />
               <span>Direct Messages</span>
               {unreadDmCount > 0 && (
-                <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-[#EF4444] text-[9px] font-extrabold text-white flex items-center justify-center tabular-nums">
+                <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-[#EC4899] text-[9px] font-extrabold text-white flex items-center justify-center tabular-nums">
                   {unreadDmCount > 99 ? '99+' : unreadDmCount}
                 </span>
               )}

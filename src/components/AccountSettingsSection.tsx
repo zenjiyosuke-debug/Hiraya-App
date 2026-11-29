@@ -405,11 +405,11 @@ export function AccountSettingsSection({
       <div className="max-w-[920px] mx-auto px-3 sm:px-5 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#C084FC]">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#7C3AED]">
               <Settings size={13} />
               <span>HIRAYA Account Settings</span>
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold tno-gold-shimmer">
+            <h1 className="text-2xl sm:text-3xl font-bold hiraya-brand-gradient-text">
               Profile, Privacy &amp; Safety
             </h1>
           </div>
@@ -417,7 +417,7 @@ export function AccountSettingsSection({
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full bg-[#240B29] border border-[#EF4444]/50 text-xs font-semibold text-[#FCA5A5] hover:bg-[#381036] self-start sm:self-auto cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2] self-start sm:self-auto cursor-pointer"
           >
             <LogOut size={13} />
             <span>Sign Out</span>

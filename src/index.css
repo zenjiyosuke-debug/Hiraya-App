@@ -20,8 +20,8 @@
     font-family: var(--font-sans);
     scroll-behavior: auto;
     overscroll-behavior-y: contain;
-    background-color: #070312;
-    color: #f7f2ff;
+    background-color: #d5cde5;
+    color: #1e1038;
   }
 
   h1, h2, h3, h4 {
@@ -118,7 +118,7 @@
   contain: layout style paint;
 }
 
-/* Champagne Gold Foil Metallic Typography */
+/* Champagne Gold Foil Metallic Typography (for dark hero/cards) */
 .tno-gold-shimmer {
   background: linear-gradient(
     180deg,
@@ -130,6 +130,64 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+/* Rich Hiraya Brand Typography for Clean White Backgrounds */
+.hiraya-brand-gradient-text {
+  background: linear-gradient(
+    135deg,
+    #5b21b6 0%,
+    #7c3aed 42%,
+    #db2777 78%,
+    #d97706 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes hiraya-camera-attention {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  20% {
+    transform: translate3d(0, -1px, 0) scale(1.14) rotate(-8deg);
+  }
+  40% {
+    transform: translate3d(0, 0, 0) scale(1.16) rotate(8deg);
+  }
+  60% {
+    transform: translate3d(0, -1px, 0) scale(1.1) rotate(-4deg);
+  }
+  80% {
+    transform: translate3d(0, 0, 0) scale(1.02) rotate(0deg);
+  }
+}
+
+@keyframes hiraya-camera-ring {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.92);
+    opacity: 0.72;
+  }
+  70% {
+    transform: translate3d(0, 0, 0) scale(1.36);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.36);
+    opacity: 0;
+  }
+}
+
+.hiraya-camera-attention {
+  animation: hiraya-camera-attention 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.hiraya-camera-ring {
+  animation: hiraya-camera-ring 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
 }
 
 .tno-silver-text {
@@ -1409,7 +1467,9 @@
   .hiraya-podium-top2-in,
   .hiraya-podium-top3-in,
   .hiraya-podium-enter-top3,
-  .hiraya-rank-row-flash {
+  .hiraya-rank-row-flash,
+  .hiraya-camera-attention,
+  .hiraya-camera-ring {
     animation: none;
   }
 }
@@ -1484,3 +1544,96 @@ button,
 [data-perf-tier="low"] .hiraya-rank-row-flash {
   animation: none !important;
 }
+
+/* Eye-friendly softened light surfaces (lowers pure #FFFFFF glare across all white backgrounds) */
+.bg-white {
+  background-color: #e2dbf0 !important;
+}
+
+.bg-white\/95 {
+  background-color: rgba(226, 219, 240, 0.95) !important;
+}
+
+.bg-white\/96 {
+  background-color: rgba(226, 219, 240, 0.96) !important;
+}
+
+.bg-white\/98 {
+  background-color: rgba(226, 219, 240, 0.98) !important;
+}
+
+.bg-\[\#EAE7F0\] {
+  background-color: #d5cde5 !important;
+}
+
+.bg-\[\#F1EEF6\] {
+  background-color: #dfd7ee !important;
+}
+
+.bg-\[\#F1EEF6\]\/95 {
+  background-color: rgba(223, 215, 238, 0.95) !important;
+}
+
+.bg-\[\#F1EEF6\]\/96 {
+  background-color: rgba(223, 215, 238, 0.96) !important;
+}
+
+.bg-\[\#E4E0ED\] {
+  background-color: #cbc2de !important;
+}
+
+.bg-\[\#FAF8FF\],
+.bg-\[\#FAF8FE\],
+.bg-\[\#F8F5FF\] {
+  background-color: #d5cde5 !important;
+}
+
+.bg-\[\#F5F3FF\],
+.bg-\[\#F5F0FF\],
+.bg-\[\#F5F2FA\] {
+  background-color: #ccc2df !important;
+}
+
+@keyframes hiraya-countdown-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.45);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  85% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.96);
+  }
+  100% {
+    opacity: 0.7;
+    transform: translate3d(0, 0, 0) scale(0.88);
+  }
+}
+
+.hiraya-countdown-pop {
+  animation: hiraya-countdown-pop 0.96s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes hiraya-media-icon-bounce {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0) scale(1.1);
+  }
+}
+
+.hiraya-media-icon-gallery {
+  animation: hiraya-media-icon-bounce 1.9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hiraya-media-icon-video {
+  animation: hiraya-media-icon-bounce 1.9s ease-in-out 0.35s infinite;
+  will-change: transform;
+}
+

@@ -1356,7 +1356,7 @@ export const DEFAULT_LIVE_HASHTAGS = [
   '# LFTop1',
   '# LateNight',
   '# MusicJam',
-  '# Tagalog',
+  '# Philippines',
   '# ChillVibes',
   '# Friends',
   '# Squad',
