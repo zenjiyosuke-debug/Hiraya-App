@@ -6,3 +6,4 @@ coverage/
 *.zip
 .env*
 !.env.example
+.hiraya-data/

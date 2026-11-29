@@ -896,7 +896,7 @@ export async function verifyApprovedMemberProfile(
         uid: identity.uid,
         username: 'admin',
         displayName: 'HIRAYA Admin',
-        bigoId: 'HIRAYA-ADMIN',
+        bigoId: '10000001',
         familyRole: 'Owner',
         isMuted: false,
         isAdmin: true,

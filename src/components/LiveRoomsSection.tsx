@@ -123,10 +123,12 @@ import {
   incrementLiveRoomHearts,
   isYouTubeSyncSystemText,
   leaveLiveRoomSeat,
+  recordLocalRoomEnded,
   removeLiveRoomViewer,
   requestLiveKitToken,
   requestLiveSeat,
   respondLiveSeatRequest,
+  sendKeepaliveEndRoom,
   sendLiveRoomMessage,
   subscribeLiveRoomMessages,
   subscribeLiveRooms,
@@ -154,9 +156,7 @@ import {
 import {
   createPkBattleInvite,
   DEFAULT_VIRTUAL_GIFTS,
-  endPkBattle,
   recordRoomHeatEvent,
-  respondToPkBattle,
   sendVirtualGift,
   subscribeRoomDailyTask,
 } from '../services/hirayaEconomyService';
@@ -202,7 +202,7 @@ import {
   useSeatSpeakingLevel,
 } from '../utils/liveRoomVolatileStore';
 import { BoundedDedupeSet, createFrameBatcher } from '../utils/networkClient';
-import { enterFullscreenSafe, exitFullscreenSafe } from '../utils/fullscreen';
+import { exitFullscreenSafe } from '../utils/fullscreen';
 import {
   COLOR_FILTER_PRESETS,
   resolveColorFilterPreset,
@@ -494,32 +494,6 @@ function formatDuration(totalSeconds: number): string {
   const ss = String(secs).padStart(2, '0');
   return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
 }
-
-const LivePkCountdownBadge = memo(function LivePkCountdownBadge({
-  endsAtMs,
-}: {
-  endsAtMs?: number | null;
-}) {
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    if (!endsAtMs) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [endsAtMs]);
-
-  const remainingSec = endsAtMs
-    ? Math.max(0, Math.ceil((endsAtMs - nowMs) / 1000))
-    : 0;
-
-  return (
-    <span className="px-2 py-0.5 rounded bg-[#DC2626] text-white text-[10px] font-extrabold tabular-nums">
-      {formatDuration(remainingSec)}
-    </span>
-  );
-});
 
 const LiveSeatVideo = memo(function LiveSeatVideo({
   track,
@@ -5071,8 +5045,6 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
       `${myAccount.displayName || myAccount.username}'s ${MODE_META[newRoomType].shortLabel}`;
     setRoomError(null);
     setCreatingRoom(true);
-    void enterFullscreenSafe(stageRootRef.current ?? document.documentElement);
-    setIsFullscreen(true);
 
     const wantCam = previewCamOn && isCameraCapableRoom(newRoomType);
 
@@ -5150,7 +5122,7 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     countdownPreviewStreamRef.current = countdownStream;
     setCountdownPreviewStream(countdownStream);
 
-    // Enter the actual Live panel in automatic fullscreen immediately with a 3-second countdown
+    // Enter the actual Live panel immediately with a drift-free 3-second countdown
     countdownCancelRef.current = false;
     clearGoLiveCountdownTimers();
     setIsCameraEnabled(wantCam);
@@ -5162,25 +5134,45 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     setGoLiveCountdown(3);
 
     const countdownFinished = await new Promise<boolean>((resolve) => {
-      const t2 = window.setTimeout(() => {
+      const startAt = performance.now();
+      let lastStep: 3 | 2 | 1 = 3;
+      let settled = false;
+      let rafId = 0;
+
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        window.cancelAnimationFrame(rafId);
+        resolve(ok);
+      };
+
+      const tick = () => {
+        if (settled) return;
         if (countdownCancelRef.current) {
-          resolve(false);
+          finish(false);
           return;
         }
-        setGoLiveCountdown(2);
-      }, 1000);
-      const t1 = window.setTimeout(() => {
-        if (countdownCancelRef.current) {
-          resolve(false);
+        const elapsed = performance.now() - startAt;
+        if (elapsed >= 3000) {
+          setGoLiveCountdown(null);
+          finish(true);
           return;
         }
-        setGoLiveCountdown(1);
-      }, 2000);
-      const t0 = window.setTimeout(() => {
+        const step: 3 | 2 | 1 = elapsed < 1000 ? 3 : elapsed < 2000 ? 2 : 1;
+        if (step !== lastStep) {
+          lastStep = step;
+          setGoLiveCountdown(step);
+        }
+        rafId = window.requestAnimationFrame(tick);
+      };
+
+      rafId = window.requestAnimationFrame(tick);
+      const fallbackTimer = window.setTimeout(() => {
+        if (settled) return;
         setGoLiveCountdown(null);
-        resolve(!countdownCancelRef.current);
-      }, 3000);
-      countdownTimersRef.current = [t2, t1, t0];
+        finish(!countdownCancelRef.current);
+      }, 3080);
+      countdownTimersRef.current = [fallbackTimer];
     });
 
     clearGoLiveCountdownTimers();
@@ -6084,6 +6076,14 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     activeSeatRef.current = null;
     autoJoinTargetRef.current = null;
     upgradingPublishForRoomRef.current = null;
+
+    recordLocalRoomEnded(targetRoom.id);
+    void auth.currentUser
+      ?.getIdToken()
+      .then((token) => {
+        if (token) sendKeepaliveEndRoom(targetRoom.id, token);
+      })
+      .catch(() => {});
 
     void exitFullscreenSafe();
     setIsFullscreen(false);
@@ -8495,18 +8495,10 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
     [isHost]
   );
 
-  const pkTotal =
-    (activePkBattle?.challengerScore ?? 0) + (activePkBattle?.opponentScore ?? 0);
-  const pkChallengerPct =
-    pkTotal > 0
-      ? Math.round(((activePkBattle?.challengerScore ?? 0) / pkTotal) * 100)
-      : 50;
-
   const isStageVisible = Boolean(isVisible && !isMinimized);
 
   useEffect(() => {
     if (isStageVisible) {
-      void enterFullscreenSafe(stageRootRef.current ?? document.documentElement);
       return;
     }
     setThreeLineMenuOpen(false);
@@ -9372,115 +9364,6 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 taskProgressLabel={headerTaskProgressLabel}
                 onOpenSeatAdjust={handleOpenSeatAdjustSheet}
               />
-
-              {isHost && !activePkBattle && (
-                <div className="mx-3 mt-0.5 flex items-center justify-end gap-1.5">
-                  <button
-                    type="button"
-                    disabled={pkBusy}
-                    onClick={() => void handleRandomPkMatch()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#E11D48]/90 via-[#9333EA]/90 to-[#7C3AED]/90 border border-[#F4D06F]/60 text-[10px] font-extrabold text-white shadow cursor-pointer disabled:opacity-50 active:scale-95 transition-transform"
-                  >
-                    <Swords size={10.5} className="text-[#FDE047]" />
-                    <span>{pkBusy ? 'Matching PK...' : 'Random PK'}</span>
-                  </button>
-                </div>
-              )}
-
-              {activePkBattle && (
-                <div className="mx-3 mt-1 rounded-2xl bg-[#160836]/95 border border-[#F4D06F]/55 p-2 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-extrabold text-[#FFF7D6] flex items-center gap-1">
-                      <Swords size={12} className="text-[#F4D06F]" />
-                      <span>
-                        {activePkBattle.status === 'pending'
-                          ? 'PK Battle Invite'
-                          : 'PK BATTLE LIVE'}
-                      </span>
-                    </span>
-                    {activePkBattle.status === 'active' && (
-                      <LivePkCountdownBadge endsAtMs={activePkBattle.endsAtMs} />
-                    )}
-                    {activePkBattle.status === 'active' && isHost && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void endPkBattle(activePkBattle).then(() => {
-                            setServerPkBattles((prev) =>
-                              prev.filter((b) => b.id !== activePkBattle.id)
-                            );
-                          });
-                        }}
-                        className="text-[10px] font-semibold text-[#FCA5A5] hover:underline cursor-pointer"
-                      >
-                        End PK
-                      </button>
-                    )}
-                  </div>
-
-                  {activePkBattle.status === 'pending' ? (
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <p className="text-[11px] text-[#DDD6FE]">
-                        {activePkBattle.challengerName} vs {activePkBattle.opponentName}
-                      </p>
-                      {activePkBattle.opponentUid === myAccount.uid ? (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void respondToPkBattle(activePkBattle, true).then(() =>
-                                fetchActivePkBattlesFromServer(activeRoom.id).then(
-                                  setServerPkBattles
-                                )
-                              );
-                            }}
-                            className="hiraya-btn-gold px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer"
-                          >
-                            Accept PK
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void respondToPkBattle(activePkBattle, false).then(() =>
-                                setServerPkBattles((prev) =>
-                                  prev.filter((b) => b.id !== activePkBattle.id)
-                                )
-                              );
-                            }}
-                            className="px-3 py-1 rounded-full bg-white/10 text-[11px] text-[#DDD6FE] cursor-pointer"
-                          >
-                            Decline
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[10px] text-[#F4D06F]">
-                          Waiting for response...
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px] font-bold tabular-nums">
-                        <span className="text-[#F4D06F] truncate max-w-[44%]">
-                          {activePkBattle.challengerName}:{' '}
-                          {activePkBattle.challengerScore.toLocaleString()} 💎
-                        </span>
-                        <span className="text-[#EC4899] font-extrabold">VS</span>
-                        <span className="text-[#60A5FA] truncate max-w-[44%] text-right">
-                          {activePkBattle.opponentScore.toLocaleString()} 💎 :
-                          {activePkBattle.opponentName}
-                        </span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-[#1E3A8A] overflow-hidden flex">
-                        <div
-                          className="h-full bg-gradient-to-r from-[#EC4899] to-[#F4D06F] transition-[width] duration-150"
-                          style={{ width: `${pkChallengerPct}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
 
               {audioPlaybackBlocked && (
                 <div className="mx-3 mt-1 rounded-xl bg-[#271806]/95 border border-[#F4D06F]/60 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
@@ -11290,13 +11173,13 @@ export const LiveRoomsSection = memo(function LiveRoomsSection({
                 role="status"
                 aria-live="assertive"
                 aria-label={`Starting live in ${goLiveCountdown}`}
-                className="pointer-events-none absolute inset-0 z-[95] flex flex-col items-center justify-center bg-black/35 backdrop-blur-[2px]"
+                className="pointer-events-none absolute inset-0 z-[95] flex flex-col items-center justify-center bg-black/30"
               >
                 <div
                   key={goLiveCountdown}
                   className="hiraya-countdown-pop flex flex-col items-center justify-center text-center select-none"
                 >
-                  <span className="font-display text-[136px] sm:text-[180px] leading-none font-black tabular-nums text-white drop-shadow-[0_12px_42px_rgba(124,58,237,0.92)]">
+                  <span className="font-display text-[136px] sm:text-[180px] leading-none font-black tabular-nums text-white drop-shadow-[0_6px_14px_rgba(124,58,237,0.65)]">
                     {goLiveCountdown}
                   </span>
                   <span className="mt-2 px-4 py-1 rounded-full bg-black/55 text-xs sm:text-sm font-bold tracking-wider uppercase text-[#FDE68A]">

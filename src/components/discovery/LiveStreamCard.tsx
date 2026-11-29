@@ -1,7 +1,6 @@
 import { memo } from 'react';
-import { Eye, Flame, Gem, Heart, Sparkles, Swords, Trophy } from 'lucide-react';
+import { Gamepad2, Music2, Swords, User } from 'lucide-react';
 import type {
-  DiscoveryBadgeType,
   DiscoveryRoomCardItem,
   LiveRoom,
 } from '../../types/community';
@@ -9,71 +8,38 @@ import type {
 interface LiveStreamCardProps {
   room: LiveRoom;
   discoveryItem?: DiscoveryRoomCardItem;
-  isMe: boolean;
-  isFollowing: boolean;
-  isBusy: boolean;
-  compactCountText: string;
+  isMe?: boolean;
+  isFollowing?: boolean;
+  isBusy?: boolean;
+  compactCountText?: string;
   viewerCountText?: string;
   gridMode?: boolean;
   onOpenRoom: (roomId: string) => void;
-  onToggleFollow: (hostUid: string) => void;
-}
-
-function getBadgeStyle(badge: DiscoveryBadgeType): {
-  cls: string;
-  Icon: typeof Trophy;
-} {
-  switch (badge) {
-    case 'Hour Top 1':
-      return {
-        cls: 'bg-gradient-to-r from-[#F59E0B] to-[#FBBF24] text-[#1A0836]',
-        Icon: Trophy,
-      };
-    case 'Room PK':
-      return {
-        cls: 'bg-gradient-to-r from-[#E11D48] to-[#9333EA] text-white',
-        Icon: Swords,
-      };
-    case 'Trending':
-      return {
-        cls: 'bg-gradient-to-r from-[#EA580C] to-[#EC4899] text-white',
-        Icon: Flame,
-      };
-    case 'New':
-    default:
-      return {
-        cls: 'bg-gradient-to-r from-[#10B981] to-[#06B6D4] text-[#042F2E]',
-        Icon: Sparkles,
-      };
-  }
+  onToggleFollow?: (hostUid: string) => void;
 }
 
 export const LiveStreamCard = memo(function LiveStreamCard({
   room,
   discoveryItem,
-  isMe,
-  isFollowing,
-  isBusy,
-  compactCountText,
   viewerCountText,
   gridMode = false,
   onOpenRoom,
-  onToggleFollow,
 }: LiveStreamCardProps) {
   const roomTypeLabel =
     discoveryItem?.roomTypeLabel ??
-    (room.roomType === 'game_live'
-      ? 'Game Live'
-      : room.roomType === 'multi_guest'
-        ? 'Multi-Guest'
-        : room.roomType === 'voice'
-          ? 'Voice Room'
+    (room.roomType === 'voice'
+      ? 'Audio Room'
+      : room.roomType === 'game_live'
+        ? 'Game Live'
+        : room.roomType === 'multi_guest'
+          ? 'Multi-Guest'
           : room.pkBattleId
             ? 'Room PK'
             : 'Video Room');
 
-  const badges: DiscoveryBadgeType[] = discoveryItem?.badges ?? [];
-  const primaryBadges = badges.slice(0, 2);
+  const displayRoomLabel =
+    roomTypeLabel === 'Voice Room' ? 'Audio Room' : roomTypeLabel;
+
   const displayViewers =
     viewerCountText ??
     String(
@@ -86,6 +52,21 @@ export const LiveStreamCard = memo(function LiveStreamCard({
       )
     );
 
+  const rawCategory = (discoveryItem?.category || room.category || '').trim();
+  const normalizedCategory = rawCategory.toLowerCase();
+  const showCategoryPill =
+    Boolean(rawCategory) &&
+    normalizedCategory !== 'all' &&
+    normalizedCategory !== 'chat' &&
+    normalizedCategory !== 'talk';
+
+  const CategoryIcon =
+    normalizedCategory === 'gaming'
+      ? Gamepad2
+      : normalizedCategory === 'pk'
+        ? Swords
+        : Music2;
+
   return (
     <div
       role="button"
@@ -97,10 +78,10 @@ export const LiveStreamCard = memo(function LiveStreamCard({
           onOpenRoom(room.id);
         }
       }}
-      className={`group relative snap-start rounded-2xl overflow-hidden border-0 bg-[#12042B] shadow-[0_8px_20px_rgba(20,8,45,0.18)] active:scale-[0.98] transition-transform duration-75 cursor-pointer font-sans [contain:layout_paint] ${
+      className={`group relative snap-start rounded-xl overflow-hidden bg-[#221F30] shadow-[0_6px_18px_rgba(0,0,0,0.35)] active:scale-[0.98] transition-transform duration-100 cursor-pointer font-sans [contain:layout_paint] ${
         gridMode
-          ? 'w-full aspect-[4/4.7]'
-          : 'min-w-[132px] w-[132px] sm:w-auto sm:min-w-0 aspect-[10/11.5] shrink-0'
+          ? 'w-full aspect-[1/1.06]'
+          : 'min-w-[144px] w-[144px] sm:w-auto sm:min-w-0 aspect-[1/1.06] shrink-0'
       }`}
     >
       <img
@@ -111,98 +92,50 @@ export const LiveStreamCard = memo(function LiveStreamCard({
           room.hostAvatar ||
           '/hiraya-emblem.svg'
         }
-        alt={discoveryItem?.title || room.title}
+        alt={discoveryItem?.title || room.title || room.hostName}
         loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
       />
-      <div className="absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-black/65 via-black/25 to-transparent pointer-events-none" />
-      <div className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-[#090218] via-[#0B031C]/80 to-transparent pointer-events-none" />
 
-      {/* Top row: Dynamic status badges left, Live Viewer Count pill right */}
-      <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1">
-        <div className="flex flex-wrap items-center gap-1 min-w-0">
-          {primaryBadges.length > 0 ? (
-            primaryBadges.map((badge) => {
-              const { cls, Icon } = getBadgeStyle(badge);
-              return (
-                <span
-                  key={badge}
-                  className={`inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded-[5px] text-[8.5px] font-black uppercase tracking-wide shadow whitespace-nowrap ${cls}`}
-                >
-                  <Icon size={8.5} aria-hidden="true" />
-                  <span>{badge}</span>
-                </span>
-              );
-            })
-          ) : (
-            <span className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded-[5px] bg-gradient-to-r from-[#FF2E63] to-[#EF4444] text-[8.5px] font-black text-white uppercase tracking-wide shadow whitespace-nowrap">
-              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-              LIVE
-            </span>
-          )}
+      {/* Top & Bottom Scrims for High-Contrast Readability */}
+      <div className="absolute inset-x-0 top-0 h-11 bg-gradient-to-b from-black/60 via-black/20 to-transparent pointer-events-none" />
+      <div className="absolute inset-x-0 bottom-0 h-[44%] bg-gradient-to-t from-black/82 via-black/35 to-transparent pointer-events-none" />
+
+      {/* Top Row: Equalizer Icon + Room Type (Left) | User Icon + Viewer Count (Right) */}
+      <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1.5">
+        <div className="inline-flex items-center gap-1.5 min-w-0">
+          <span
+            aria-hidden="true"
+            className="w-[18px] h-[18px] rounded-full bg-black/35 backdrop-blur-[2px] flex items-end justify-center gap-[2px] pb-[4px] shrink-0"
+          >
+            <span className="w-[2px] h-[6px] rounded-full bg-[#38BDF8]" />
+            <span className="w-[2px] h-[10px] rounded-full bg-[#2DD4BF]" />
+            <span className="w-[2px] h-[5px] rounded-full bg-[#38BDF8]" />
+          </span>
+          <span className="text-[11px] sm:text-xs font-medium text-white truncate drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+            {displayRoomLabel}
+          </span>
         </div>
 
-        <span className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full bg-black/72 text-[9px] font-bold text-white tabular-nums shrink-0 whitespace-nowrap">
-          <Eye size={9} className="text-[#34D399]" aria-hidden="true" />
-          {displayViewers}
+        <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-white tabular-nums shrink-0 whitespace-nowrap drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+          <User size={12} className="text-white/95 shrink-0" aria-hidden="true" />
+          <span>{displayViewers}</span>
         </span>
       </div>
 
-      {/* Bottom room type, title, host info & Follow button */}
-      <div className="absolute inset-x-0 bottom-0 p-2 space-y-1">
-        <div className="flex items-center justify-between gap-1">
-          <span className="inline-flex items-center px-1.5 py-[1px] rounded-[5px] bg-white/14 backdrop-blur-[2px] text-[8.5px] font-bold text-[#F3E8FF] whitespace-nowrap">
-            {roomTypeLabel}
+      {/* Bottom Left: Optional Category Tag + Crisp 1-Line Room Title */}
+      <div className="absolute inset-x-0 bottom-0 px-2.5 pb-2 pt-4 space-y-1">
+        {showCategoryPill && (
+          <span className="inline-flex items-center gap-1 px-2 py-[2px] rounded-full bg-gradient-to-r from-[#EC4899] to-[#E11D48] text-[10px] font-bold text-white shadow-sm">
+            <CategoryIcon size={10} aria-hidden="true" />
+            <span>{rawCategory === 'Music' ? 'Singing' : rawCategory}</span>
           </span>
-          <span className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full bg-black/55 text-[8.5px] font-bold text-[#BAE6FD] tabular-nums shrink-0 whitespace-nowrap">
-            <Gem size={8.5} className="text-[#60A5FA]" aria-hidden="true" />
-            {compactCountText}
-          </span>
-        </div>
-
-        <p className="text-[11.5px] font-bold text-white truncate leading-tight drop-shadow">
-          {discoveryItem?.title || room.title || `${room.hostName}'s Live`}
+        )}
+        <p className="text-[12.5px] sm:text-[13px] font-semibold text-white truncate leading-snug drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+          {discoveryItem?.title || room.title || `${room.hostName}'s Room`}
         </p>
-
-        <div className="flex items-center justify-between gap-1.5 pt-0.5">
-          <div className="flex items-center gap-1 min-w-0 flex-1">
-            <img
-              src={discoveryItem?.hostAvatar || room.hostAvatar || '/hiraya-emblem.svg'}
-              alt={room.hostName}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              className="w-4 h-4 rounded-full object-cover border border-white/50 shrink-0"
-            />
-            <span className="text-[10px] font-semibold text-[#E9D5FF] truncate">
-              {discoveryItem?.hostName || room.hostName}
-            </span>
-            <Heart
-              size={8.5}
-              className="text-[#C084FC] fill-[#C084FC] shrink-0"
-              aria-hidden="true"
-            />
-          </div>
-
-          {!isMe && (
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleFollow(room.hostUid);
-              }}
-              className={`px-2 py-[2px] min-h-[20px] rounded-[6px] text-[8.5px] font-bold shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-transform duration-75 ${
-                isFollowing
-                  ? 'bg-white/20 text-white'
-                  : 'bg-gradient-to-r from-[#9333EA] to-[#6D28D9] text-white hover:brightness-110 shadow-[0_2px_8px_rgba(147,51,234,0.5)]'
-              }`}
-            >
-              {isFollowing ? 'Following' : 'Follow'}
-            </button>
-          )}
-        </div>
       </div>
     </div>
   );

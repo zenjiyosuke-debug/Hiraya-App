@@ -196,6 +196,7 @@ export function createDiscoveryAndPkEngine() {
   const pkBattlesById = new Map<string, PkBattleRecord>();
   const followsByFollower = new Map<string, Set<string>>();
   const memberCache = new Map<string, MemberLite>();
+  const endedAtByRoomId = new Map<string, number>();
 
   let hydratedAtMs = 0;
   let hydrationInFlight: Promise<void> | null = null;
@@ -260,6 +261,15 @@ export function createDiscoveryAndPkEngine() {
           const existing = roomsById.get(id);
           const isActive = Boolean(d.isActive);
           const docUpdatedMs = parseTimestampMs(d.updatedAt ?? d.updatedAtIso, 0);
+          const endedAtMs = endedAtByRoomId.get(id) ?? 0;
+          if (endedAtMs > 0) {
+            if (now - endedAtMs < 90_000 && isActive && docUpdatedMs <= endedAtMs) {
+              continue;
+            }
+            if (now - endedAtMs >= 90_000 || !isActive) {
+              endedAtByRoomId.delete(id);
+            }
+          }
           // Do not overwrite fresher in-memory updates or revive locally ended rooms,
           // unless Firestore explicitly reports the room has ended after initial hydration.
           if (
@@ -680,6 +690,7 @@ export function createDiscoveryAndPkEngine() {
       country,
       updatedAtMs: now,
     };
+    endedAtByRoomId.delete(requestedId);
     roomsById.set(requestedId, rec);
 
     // Seed host as active viewer so room starts with live count >= 1
@@ -779,6 +790,10 @@ export function createDiscoveryAndPkEngine() {
 
   function endRoom(roomId: string): void {
     const now = Date.now();
+    endedAtByRoomId.set(roomId, now);
+    for (const [id, ts] of endedAtByRoomId.entries()) {
+      if (now - ts > 120_000) endedAtByRoomId.delete(id);
+    }
     const rec = roomsById.get(roomId);
     if (rec) {
       rec.isActive = false;

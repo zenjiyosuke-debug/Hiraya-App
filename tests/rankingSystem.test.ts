@@ -442,10 +442,14 @@ async function runTests() {
       /Failed.*transactions/i
     );
 
-    for (const cat of ['region_room', 'popularity', 'rich'] as const) {
+    for (const [cat, period] of [
+      ['region_room', 'hourly'],
+      ['popularity', 'hourly'],
+      ['rich', 'daily'],
+    ] as const) {
       const lb = await engine.getLeaderboard(idFor('u1'), {
         category: cat,
-        period: 'hourly',
+        period,
         roomId: 'roomA',
         regionId: 'room',
       });
@@ -500,14 +504,24 @@ async function runTests() {
     const finalizedCount = await engine.finalizeExpiredPeriods();
     assert.ok(finalizedCount >= 1);
 
-    const newLb = await engine.getLeaderboard(idFor('u1'), { category: 'rich', period: 'hourly' });
+    const newLb = await engine.getLeaderboard(idFor('u1'), {
+      category: 'region_room',
+      period: 'hourly',
+      roomId: 'roomA',
+      regionId: 'ph_all',
+    });
     assert.equal(newLb.entries.length, 0);
     assert.equal(newLb.window.periodKey, getAuthoritativeManilaWindow('hourly', env.nowMs).periodKey);
 
-    const hist = await engine.getHistory(idFor('u1'), { category: 'rich', period: 'hourly' });
+    const hist = await engine.getHistory(idFor('u1'), {
+      category: 'region_room',
+      period: 'hourly',
+      roomId: 'roomA',
+      regionId: 'ph_all',
+    });
     assert.equal(hist.snapshots.length, 1);
-    assert.equal(hist.snapshots[0].winners[0].uid, 'u1');
-    assert.equal(hist.snapshots[0].winners[0].score, 300);
+    assert.equal(hist.snapshots[0].winners[0].uid, 'roomA');
+    assert.equal(hist.snapshots[0].winners[0].score, 210);
   });
 
   // 10. Offline rollover catch-up across skipped hours
@@ -547,11 +561,11 @@ async function runTests() {
     await engine.recordVerifiedGift(idFor('u3'), { txId: 'tx_imm_late' });
     await engine.finalizeExpiredPeriods();
 
-    const hist = await engine.getHistory(idFor('u1'), { category: 'rich', period: 'hourly' });
+    const hist = await engine.getHistory(idFor('u1'), { category: 'popularity', period: 'hourly' });
     assert.equal(hist.snapshots.length, 1);
     assert.equal(hist.snapshots[0].winners.length, 1);
-    assert.equal(hist.snapshots[0].winners[0].uid, 'u1');
-    assert.equal(hist.snapshots[0].winners[0].score, 250);
+    assert.equal(hist.snapshots[0].winners[0].uid, 'hostA');
+    assert.equal(hist.snapshots[0].winners[0].score, 175);
   });
 
   // 12. Top 3 podium sorting & ranking movement indicators
@@ -568,7 +582,7 @@ async function runTests() {
     seedGiftTx({ id: 'tx_m4', senderUid: 'u1', receiverUid: 'hostA', roomId: 'roomA', diamondCost: 500 });
     await engine.recordVerifiedGift(idFor('u1'), { txId: 'tx_m4' });
 
-    const lb = await engine.getLeaderboard(idFor('u1'), { category: 'rich', period: 'hourly' });
+    const lb = await engine.getLeaderboard(idFor('u1'), { category: 'rich', period: 'daily' });
     assert.equal(lb.entries[0].uid, 'u1');
     assert.equal(lb.entries[0].rank, 1);
     assert.equal(lb.entries[0].movement, 'up');
@@ -587,14 +601,14 @@ async function runTests() {
     seedGiftTx({ id: 'tx_b1', senderUid: 'u1', receiverUid: 'hostA', roomId: 'roomA', diamondCost: 1000 });
     await engine.recordVerifiedGift(idFor('u1'), { txId: 'tx_b1' });
 
-    const activeBadges = await engine.getBadgesForUsers(idFor('u1'), ['u1']);
-    assert.ok(activeBadges.badgesByUid['u1']?.some((b) => b.label === 'Rank 1 Champion'));
-    assert.ok(activeBadges.badgesByUid['u1']?.some((b) => b.label === 'Hourly Champion'));
+    const activeBadges = await engine.getBadgesForUsers(idFor('hostA'), ['hostA']);
+    assert.ok(activeBadges.badgesByUid['hostA']?.some((b) => b.label === 'Rank 1 Champion'));
+    assert.ok(activeBadges.badgesByUid['hostA']?.some((b) => b.label === 'Hourly Champion'));
 
     // Finalize hour -> Rank 1 historical badge remains permanent, live transient badges expire
     env.nowMs = t0 + 3_600_000;
-    const afterBadges = await engine.getBadgesForUsers(idFor('u1'), ['u1']);
-    assert.ok(afterBadges.badgesByUid['u1']?.some((b) => b.isPermanent === true));
+    const afterBadges = await engine.getBadgesForUsers(idFor('hostA'), ['hostA']);
+    assert.ok(afterBadges.badgesByUid['hostA']?.some((b) => b.isPermanent === true));
   });
 
   // 14. Current user ranked vs unranked state & accurate score gaps
@@ -605,14 +619,14 @@ async function runTests() {
     await engine.recordVerifiedGift(idFor('u1'), { txId: 'tx_g1' });
     await engine.recordVerifiedGift(idFor('u2'), { txId: 'tx_g2' });
 
-    const rankedLb = await engine.getLeaderboard(idFor('u2'), { category: 'rich', period: 'hourly' });
+    const rankedLb = await engine.getLeaderboard(idFor('u2'), { category: 'rich', period: 'daily' });
     assert.equal(rankedLb.currentUser.rank, 2);
     assert.equal(rankedLb.currentUser.score, 400);
     assert.equal(rankedLb.currentUser.pointsToNextRank, 601);
     assert.equal(rankedLb.currentUser.pointsToTopOne, 601);
     assert.equal(rankedLb.currentUser.qualified, true);
 
-    const unrankedLb = await engine.getLeaderboard(idFor('u5'), { category: 'rich', period: 'hourly' });
+    const unrankedLb = await engine.getLeaderboard(idFor('u5'), { category: 'rich', period: 'daily' });
     assert.equal(unrankedLb.currentUser.rank, null);
     assert.equal(unrankedLb.currentUser.score, 0);
     assert.equal(unrankedLb.currentUser.qualified, false);
@@ -630,7 +644,7 @@ async function runTests() {
     assert.equal(first.alreadyProcessed, false);
     assert.equal(second.alreadyProcessed, true);
 
-    const lb = await engine.getLeaderboard(idFor('u1'), { category: 'rich', period: 'hourly' });
+    const lb = await engine.getLeaderboard(idFor('u1'), { category: 'rich', period: 'daily' });
     assert.equal(lb.entries[0].score, 500);
     assert.equal(lb.entries[0].giftCount, 1);
   });
@@ -646,7 +660,7 @@ async function runTests() {
     }
     await Promise.all(txPromises);
 
-    const lb = await engine.getLeaderboard(idFor('u1'), { category: 'rich', period: 'hourly' });
+    const lb = await engine.getLeaderboard(idFor('u1'), { category: 'rich', period: 'daily' });
     assert.equal(lb.entries[0].score, 500);
     assert.equal(lb.entries[0].giftCount, 10);
   });
@@ -680,7 +694,7 @@ async function runTests() {
     const received: Array<{ event: string; topScore: number; sequence: number }> = [];
     const unsubscribe = engine.registerSseSubscriber(
       'u2',
-      { category: 'rich', period: 'hourly' },
+      { category: 'rich', period: 'daily' },
       (eventName, data) => {
         const lb = data as { entries: Array<{ score: number }>; sequence?: number };
         received.push({
@@ -778,8 +792,8 @@ async function runTests() {
     assert.equal(richDaily.entries.length, 0);
 
     // Historical hourly snapshot updated cleanly
-    const richHist = await engine.getHistory(idFor('u1'), { category: 'rich', period: 'hourly' });
-    assert.equal(richHist.snapshots[0].winners.length, 0);
+    const popHist = await engine.getHistory(idFor('u1'), { category: 'popularity', period: 'hourly' });
+    assert.equal(popHist.snapshots[0].winners.length, 0);
 
     // Audit log recorded
     const logs = await engine.getAuditLogs(idFor('admin1'), 10);
@@ -1129,9 +1143,9 @@ async function runTests() {
       await engine.recordVerifiedGift(idFor(uid), { txId: id });
     }
 
-    env.nowMs = Date.UTC(2026, 10, 28, 11, 5, 0);
+    env.nowMs = startTs + 86_400_000;
     await engine.finalizeExpiredPeriods();
-    const hist = await engine.getHistory(idFor('u1'), { category: 'rich', period: 'hourly' });
+    const hist = await engine.getHistory(idFor('u1'), { category: 'rich', period: 'daily' });
     assert.equal(hist.snapshots.length, 1);
     assert.equal(hist.snapshots[0].winners.length, 3);
     assert.deepEqual(
@@ -1162,7 +1176,79 @@ async function runTests() {
     assert.equal(phAll.currentUser.pointsToTopHundred, 0);
   });
 
-  console.log(`\nALL ${passed}/28 RANKING, DAILY TASK & HEAT SCORE TESTS PASSED`);
+  // 29. Region Room Rank does NOT spawn fake Beans from viewer count and does NOT reset mid-period before timer ends
+  await run('Region Room Rank generates zero fake Beans from viewers and stays stable mid-period until timer expires', async () => {
+    const t0 = Date.UTC(2026, 10, 28, 10, 15, 0);
+    const { env, engine, idFor, seedGiftTx } = createHarness(t0);
+    const roomSummary = {
+      id: 'roomA',
+      title: 'Manila Music Lounge',
+      hostUid: 'hostA',
+      hostName: 'Host Alpha',
+      hostAvatar: '/h1.png',
+      category: 'Music',
+      regionId: 'ncr',
+      isActive: true,
+      activeEventTitle: '',
+    };
+
+    // Room with 6 active viewers and 0 gifts must NOT spawn free Beans
+    engine.upsertLiveRoomSummary(roomSummary, 6, 0);
+    engine.recordNewFollower({ followerUid: 'u1', targetHostUid: 'hostA' });
+    const zeroGiftRoomLb = await engine.getLeaderboard(idFor('u1'), {
+      category: 'region_room',
+      period: 'hourly',
+      roomId: 'roomA',
+      regionId: 'ph_all',
+    });
+    assert.equal(zeroGiftRoomLb.entries.length, 0);
+
+    const zeroGiftPopLb = await engine.getLeaderboard(idFor('u1'), {
+      category: 'popularity',
+      period: 'daily',
+    });
+    assert.equal(zeroGiftPopLb.entries.length, 0);
+
+    // Gift of 100 diamonds (70 creatorShare) -> strictly 70 Beans
+    seedGiftTx({ id: 'tx_stable1', senderUid: 'u1', receiverUid: 'hostA', roomId: 'roomA', diamondCost: 100, creatorShare: 70 });
+    await engine.recordVerifiedGift(idFor('u1'), { txId: 'tx_stable1' });
+
+    const beforeDrop = await engine.getLeaderboard(idFor('u1'), {
+      category: 'region_room',
+      period: 'hourly',
+      roomId: 'roomA',
+      regionId: 'ph_all',
+    });
+    assert.equal(beforeDrop.entries.length, 1);
+    assert.equal(beforeDrop.entries[0].score, 70);
+
+    // Advance 25 minutes (still inside same hourly window) and simulate viewer TTL drop to 0
+    env.nowMs = t0 + 25 * 60_000;
+    engine.upsertLiveRoomSummary(roomSummary, 0, 0);
+
+    const midPeriod = await engine.getLeaderboard(idFor('u1'), {
+      category: 'region_room',
+      period: 'hourly',
+      roomId: 'roomA',
+      regionId: 'ph_all',
+    });
+    assert.equal(midPeriod.entries.length, 1);
+    assert.equal(midPeriod.entries[0].score, 70);
+    assert.equal(midPeriod.currentUser.rank, 1);
+
+    // Advance past top of hour -> ONLY now should hourly bucket finalize & reset
+    env.nowMs = t0 + 60 * 60_000;
+    await engine.finalizeExpiredPeriods();
+    const afterExpiry = await engine.getLeaderboard(idFor('u1'), {
+      category: 'region_room',
+      period: 'hourly',
+      roomId: 'roomA',
+      regionId: 'ph_all',
+    });
+    assert.equal(afterExpiry.entries.length, 0);
+  });
+
+  console.log(`\nALL ${passed}/29 RANKING, DAILY TASK & HEAT SCORE TESTS PASSED`);
 }
 
 runTests().catch((err) => {

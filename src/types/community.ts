@@ -629,6 +629,8 @@ export interface PlatformSettings {
   strictMediaModeration: boolean;
   broadcastBannerText: string;
   creatorSharePercent: number;
+  liveBannerEnabled?: boolean;
+  liveBannerUrls?: string[];
   updatedAtIso: string;
 }
 

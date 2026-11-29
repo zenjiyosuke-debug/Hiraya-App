@@ -559,7 +559,7 @@ export function AuthFormContent({
               <p className="text-[10.5px] text-[#FB7185] px-1">3–32 chars: a-z, 0-9, _ or .</p>
             )}
             <p className="text-[10px] text-[#C4B5FD]/85 px-1">
-              Your unique Hiraya ID will be generated automatically.
+              Your unique User ID will be generated automatically (numbers only).
             </p>
           </div>
 

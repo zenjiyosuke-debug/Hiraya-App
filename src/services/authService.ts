@@ -166,12 +166,11 @@ export function validateUsernameFormat(raw: string): string | null {
 
 export function validateBigoIdFormat(raw: string): string | null {
   const trimmed = raw.trim();
-  const key = trimmed.toLowerCase();
-  if (key.length < 2 || key.length > 64) {
-    return 'Bigo ID must be between 2 and 64 characters.';
+  if (!/^\d+$/.test(trimmed)) {
+    return 'User ID must contain numbers only.';
   }
-  if (!/^[a-z0-9_.-]+$/.test(key)) {
-    return 'Bigo ID may only contain letters, numbers, dots (.), underscores (_), and hyphens (-).';
+  if (trimmed.length < 6 || trimmed.length > 16) {
+    return 'User ID must be between 6 and 16 digits.';
   }
   return null;
 }
@@ -419,7 +418,7 @@ export async function registerMemberAccount(
   }
   if (!isBigoFree) {
     throw new Error(
-      `The HIRAYA ID "${bigoId}" is already registered to another HIRAYA account.`
+      `The User ID "${bigoId}" is already registered to another account.`
     );
   }
 
@@ -505,7 +504,7 @@ export async function completeMissingMemberProfile(payload: {
   }
   if (!isBigoFree) {
     throw new Error(
-      `The HIRAYA ID "${bigoId}" is already registered to another HIRAYA account.`
+      `The User ID "${bigoId}" is already registered to another account.`
     );
   }
 

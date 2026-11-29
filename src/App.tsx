@@ -995,7 +995,7 @@ export default function App() {
       {
         id: 'jump-section-profile',
         label: 'My Profile & Settings',
-        sublabel: 'Hiraya ID · Wallet · Edit Profile · Account Settings',
+        sublabel: 'User ID · Wallet · Edit Profile · Account Settings',
         section: 'profile' as PageSection,
         targetElementId: 'my-profile',
       },
@@ -1029,7 +1029,7 @@ export default function App() {
       match: {
         id: `jump-creator-${m.uid}`,
         label: `${m.displayName} (@${m.username})`,
-        sublabel: `Hiraya ID: ${m.bigoId} · ${m.familyRole}`,
+        sublabel: `User ID: ${m.bigoId} · ${m.familyRole}`,
         section: 'members' as PageSection,
         memberProfile: m,
       },
@@ -1042,7 +1042,7 @@ export default function App() {
         match: {
           id: `jump-room-${r.id}`,
           label: `${r.title} · LIVE`,
-          sublabel: `@${r.hostName}${r.hostBigoId ? ` · Hiraya ID: ${r.hostBigoId}` : ''} · ${r.activeViewers ?? 1} watching`,
+          sublabel: `@${r.hostName}${r.hostBigoId ? ` · User ID: ${r.hostBigoId}` : ''} · ${r.activeViewers ?? 1} watching`,
           section: (r.roomType === 'voice'
             ? 'voice'
             : r.roomType === 'video'
@@ -1164,7 +1164,6 @@ export default function App() {
 
   const handleOpenRoomFromAny = useCallback(
     (roomId: string, preferredMode: 'live' | 'voice' | 'video' = 'live') => {
-      void enterFullscreenSafe();
       void import('./components/LiveRoomsSection');
       setPendingJoinRoomId(roomId);
       setIsLiveMinimized(false);
@@ -1175,7 +1174,6 @@ export default function App() {
 
   const handleOpenGoLiveFromAny = useCallback(
     (preferredMode: LiveRoomType = 'standard_live') => {
-      void enterFullscreenSafe();
       void import('./components/LiveRoomsSection');
       setLiveSetupTrigger({ nonce: Date.now(), mode: preferredMode });
       const targetTab: PageSection =
@@ -1203,7 +1201,6 @@ export default function App() {
   }, [syncSectionUrl]);
 
   const handleMaximizeLiveRoom = useCallback(() => {
-    void enterFullscreenSafe();
     setIsLiveMinimized(false);
     setActiveSection('live');
     setIsHeaderSearchOpen(false);
@@ -1576,27 +1573,67 @@ export default function App() {
       ? 'live'
       : 'all';
 
+  const isLiveDiscoveryTheme = activeSection === 'home';
+
   return (
     <div
       className={`min-h-screen flex flex-col relative overflow-x-clip ${
-        activeSection === 'media' || activeSection === 'community'
-          ? 'bg-[#160F26] text-[#F3EEFD]'
-          : 'bg-[#EAE7F0] text-[#1E1038]'
+        isLiveDiscoveryTheme
+          ? 'bg-[#161423] text-white'
+          : activeSection === 'media' || activeSection === 'community'
+            ? 'bg-[#160F26] text-[#F3EEFD]'
+            : 'bg-[#EAE7F0] text-[#1E1038]'
       }`}
     >
       <OfflineIndicator isOnline={isOnline} />
 
-      {/* Top Bar — Softened Off-White Header with "Hiraya" text on left and Search + Notification on right */}
+      {/* Top Bar */}
       {!isChromeHidden && (
       <header
         ref={headerSearchRef}
-        className={`fixed top-0 inset-x-0 z-40 bg-[#F1EEF6]/95 backdrop-blur-md border-0 transition-shadow duration-150 ${
+        className={`fixed top-0 inset-x-0 z-40 border-0 transition-shadow duration-150 ${
+          isLiveDiscoveryTheme
+            ? 'bg-[#221D35] overflow-visible'
+            : 'bg-[#F1EEF6]/95 backdrop-blur-md'
+        } ${
           isHeaderScrolled
-            ? 'shadow-[0_4px_20px_rgba(30,16,56,0.08)]'
+            ? isLiveDiscoveryTheme
+              ? 'shadow-[0_6px_24px_rgba(0,0,0,0.4)]'
+              : 'shadow-[0_4px_20px_rgba(30,16,56,0.08)]'
             : ''
         }`}
       >
-        <div className="max-w-[1320px] mx-auto px-3 sm:px-5 h-12 sm:h-14 flex items-center justify-between gap-2">
+        {isLiveDiscoveryTheme && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <div className="absolute inset-0 bg-gradient-to-br from-[#6B6680]/65 via-[#433A5C]/80 to-[#1E1932]" />
+            <svg
+              viewBox="0 0 420 64"
+              preserveAspectRatio="none"
+              className="absolute inset-0 w-full h-full"
+            >
+              <defs>
+                <linearGradient id="headerSilkWave" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.45" />
+                  <stop offset="48%" stopColor="#E9D5FF" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#A855F7" stopOpacity="0.16" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M0 0 H420 V44 Q285 68 175 40 Q85 18 0 48 Z"
+                fill="url(#headerSilkWave)"
+              />
+              <path
+                d="M0 54 Q130 22 250 48 T420 34 L420 64 L0 64 Z"
+                fill="#161423"
+                opacity="0.92"
+              />
+            </svg>
+          </div>
+        )}
+        <div className="relative z-10 max-w-[1320px] mx-auto px-3 sm:px-5 h-11 sm:h-13 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => switchSection('home')}
@@ -1607,7 +1644,7 @@ export default function App() {
               showCrown={false}
               compact
               showTagline={false}
-              variant="light"
+              variant={isLiveDiscoveryTheme ? 'vibrant' : 'light'}
             />
           </button>
 
@@ -1630,7 +1667,9 @@ export default function App() {
                   className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-semibold rounded-full active:scale-95 transition-colors duration-75 whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
                       ? 'tno-nav-active text-white'
-                      : 'text-[#5B4B7A] hover:text-[#4C1D95] hover:bg-[#F5F3FF]'
+                      : isLiveDiscoveryTheme
+                        ? 'text-white/80 hover:text-white hover:bg-white/12'
+                        : 'text-[#5B4B7A] hover:text-[#4C1D95] hover:bg-[#F5F3FF]'
                   }`}
                 >
                   {renderTabIcon(tabId, 13)}
@@ -1652,7 +1691,9 @@ export default function App() {
                 className={`inline-flex items-center gap-1 px-3 py-1.5 text-[11.5px] font-semibold rounded-full whitespace-nowrap shrink-0 cursor-pointer ${
                   FAMILY_MORE_TABS.includes(activeSection)
                     ? 'tno-nav-active text-white'
-                    : 'text-[#5B4B7A] hover:text-[#4C1D95] hover:bg-[#F5F3FF]'
+                    : isLiveDiscoveryTheme
+                      ? 'text-white/80 hover:text-white hover:bg-white/12'
+                      : 'text-[#5B4B7A] hover:text-[#4C1D95] hover:bg-[#F5F3FF]'
                 }`}
               >
                 <Users size={13} />
@@ -1684,21 +1725,25 @@ export default function App() {
             </div>
           </nav>
 
-          {/* Top-Right: ONLY Search Icon & Notification Icon */}
+          {/* Top-Right: Search Icon & Notification Icon */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleHeaderSearch}
-              className={`inline-flex items-center justify-center w-9 h-9 rounded-full text-xs font-medium active:scale-95 transition-colors duration-75 cursor-pointer shrink-0 ${
-                isHeaderSearchOpen
-                  ? 'bg-[#7C3AED] text-white shadow-[0_4px_12px_rgba(124,58,237,0.3)]'
-                  : 'bg-[#E4E0ED] hover:bg-[#DAD4E7] text-[#4C1D95]'
+              className={`inline-flex items-center justify-center w-8 h-8 text-xs font-medium active:scale-95 transition-opacity duration-75 cursor-pointer shrink-0 ${
+                isLiveDiscoveryTheme
+                  ? isHeaderSearchOpen
+                    ? 'text-[#EC4899]'
+                    : 'text-white hover:opacity-80'
+                  : isHeaderSearchOpen
+                    ? 'text-[#7C3AED]'
+                    : 'text-[#4C1D95] hover:opacity-75'
               }`}
               aria-expanded={isHeaderSearchOpen}
-              aria-label="Search username or Hiraya ID"
-              title="Search username or Hiraya ID"
+              aria-label="Search username or User ID"
+              title="Search username or User ID"
             >
-              <Search size={16} aria-hidden="true" />
+              <Search size={20} strokeWidth={2} aria-hidden="true" />
             </button>
 
             {authUser && (
@@ -1706,12 +1751,13 @@ export default function App() {
                 notifications={notifications}
                 members={communityMembers}
                 onNavigate={handleNotificationNavigate}
+                variant={isLiveDiscoveryTheme ? 'glass' : 'light'}
               />
             )}
           </div>
         </div>
 
-        {/* Expandable Search Overlay (Username & Hiraya ID + Live Rooms + Pages) */}
+        {/* Expandable Search Overlay (Username & User ID + Live Rooms + Pages) */}
         {isHeaderSearchOpen && (
           <div className="bg-[#F1EEF6] px-3 sm:px-5 py-3 shadow-[0_18px_40px_rgba(30,16,60,0.12)]">
             <div className="max-w-[1140px] mx-auto relative">
@@ -1729,8 +1775,8 @@ export default function App() {
                 {...NO_AUTOFILL_INPUT_PROPS}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search username, Hiraya ID, or live rooms..."
-                aria-label="Search username or Hiraya ID"
+                placeholder="Search username, User ID, or live rooms..."
+                aria-label="Search username or User ID"
                 className="w-full pl-10 pr-10 py-2.5 text-xs sm:text-sm bg-[#E4E0ED] rounded-xl text-[#1E1038] placeholder-[#7C6F99] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/40"
               />
               <button
@@ -1826,10 +1872,10 @@ export default function App() {
         className={`flex-1 relative ${
           isChromeHidden
             ? 'p-0'
-            : `pb-20 lg:pb-6 ${
+            : `${isLiveDiscoveryTheme ? 'pb-14 lg:pb-4' : 'pb-20 lg:pb-6'} ${
                 platformSettings?.broadcastBannerText || verificationFeedback
                   ? 'pt-0'
-                  : 'pt-12 sm:pt-14'
+                  : 'pt-11 sm:pt-13'
               }`
         }`}
       >
@@ -1839,6 +1885,8 @@ export default function App() {
             liveRooms={liveRooms}
             members={communityMembers}
             follows={follows}
+            liveBannerEnabled={platformSettings?.liveBannerEnabled !== false}
+            liveBannerUrls={platformSettings?.liveBannerUrls ?? []}
             onNavigate={switchSection}
             onOpenSearch={toggleHeaderSearch}
             onOpenRoom={handleOpenRoomFromAny}

@@ -1,5 +1,4 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Crown, Play, Radio } from 'lucide-react';
 
 export interface HeroSlideItem {
   id: string;
@@ -7,6 +6,7 @@ export interface HeroSlideItem {
   headlinePrimary: string;
   headlineSecondary: string;
   cta: string;
+  theme?: 'events' | 'party' | 'gifts' | 'recharge';
   artworkWebp?: string;
   artworkFallback?: string;
   artworkAlt?: string;
@@ -18,21 +18,205 @@ export interface HeroSlideItem {
 
 interface DiscoverHeroBannerProps {
   slides: HeroSlideItem[];
-  spotlightImageUrl: string;
-  hasLiveStream: boolean;
-  onOpenGoLive: () => void;
+  spotlightImageUrl?: string;
+  hasLiveStream?: boolean;
+  onOpenGoLive?: () => void;
+}
+
+function BannerLeftGraphic({ theme }: { theme: HeroSlideItem['theme'] }) {
+  if (theme === 'party') {
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 96 96"
+        className="w-[62px] h-[62px] sm:w-[82px] sm:h-[82px] shrink-0 drop-shadow-[0_6px_14px_rgba(244,208,111,0.45)]"
+      >
+        <defs>
+          <linearGradient id="partyCrownG" x1="10" y1="10" x2="86" y2="86" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFF7D6" />
+            <stop offset="45%" stopColor="#FBBF24" />
+            <stop offset="100%" stopColor="#B45309" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M14 34L30 48L48 20L66 48L82 34L73 72C60 69 36 69 23 72L14 34Z"
+          fill="url(#partyCrownG)"
+          stroke="#FFFBEB"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <circle cx="14" cy="30" r="4.5" fill="#FDE68A" />
+        <circle cx="48" cy="16" r="5.5" fill="#FDE68A" />
+        <circle cx="82" cy="30" r="4.5" fill="#FDE68A" />
+        <circle cx="48" cy="52" r="6" fill="#EC4899" stroke="#FBCFE8" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+
+  if (theme === 'gifts') {
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 96 96"
+        className="w-[62px] h-[62px] sm:w-[82px] sm:h-[82px] shrink-0 drop-shadow-[0_6px_14px_rgba(236,72,153,0.45)]"
+      >
+        <defs>
+          <linearGradient id="heartBannerG" x1="16" y1="16" x2="80" y2="84" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#F9A8D4" />
+            <stop offset="50%" stopColor="#EC4899" />
+            <stop offset="100%" stopColor="#9D174D" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M48 80C48 80 14 58 14 34C14 22 23 14 33 14C40 14 45 18 48 23C51 18 56 14 63 14C73 14 82 22 82 34C82 58 48 80 48 80Z"
+          fill="url(#heartBannerG)"
+          stroke="#FCE7F3"
+          strokeWidth="2"
+        />
+        <path d="M29 25C24 27 22 33 24 38" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" opacity="0.65" />
+      </svg>
+    );
+  }
+
+  if (theme === 'recharge') {
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 96 96"
+        className="w-[62px] h-[62px] sm:w-[82px] sm:h-[82px] shrink-0 drop-shadow-[0_6px_14px_rgba(56,189,248,0.45)]"
+      >
+        <defs>
+          <linearGradient id="gemBannerG" x1="12" y1="12" x2="84" y2="84" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#E0F2FE" />
+            <stop offset="45%" stopColor="#38BDF8" />
+            <stop offset="100%" stopColor="#6366F1" />
+          </linearGradient>
+        </defs>
+        <polygon points="28,18 68,18 84,38 48,80 12,38" fill="url(#gemBannerG)" stroke="#E0F2FE" strokeWidth="2" />
+        <polygon points="28,18 48,38 12,38" fill="#BAE6FD" opacity="0.55" />
+        <polygon points="68,18 84,38 48,38" fill="#818CF8" opacity="0.45" />
+        <polygon points="28,18 68,18 48,38" fill="#FFFFFF" opacity="0.4" />
+        <polygon points="48,38 84,38 48,80" fill="#4F46E5" opacity="0.35" />
+      </svg>
+    );
+  }
+
+  // Default: Golden Winged Trophy matching "HOST EVENTS" banner
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 112 96"
+      className="w-[74px] h-[64px] sm:w-[96px] sm:h-[82px] shrink-0 drop-shadow-[0_5px_14px_rgba(245,158,11,0.5)]"
+    >
+      <defs>
+        <linearGradient id="trophyGoldMain" x1="20" y1="8" x2="92" y2="88" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFBEB" />
+          <stop offset="35%" stopColor="#FDE047" />
+          <stop offset="72%" stopColor="#F59E0B" />
+          <stop offset="100%" stopColor="#92400E" />
+        </linearGradient>
+        <linearGradient id="trophyWingG" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FEF3C7" />
+          <stop offset="55%" stopColor="#FBBF24" />
+          <stop offset="100%" stopColor="#B45309" />
+        </linearGradient>
+      </defs>
+      {/* Left Wing */}
+      <path
+        d="M36 32C22 24 10 18 6 24C10 29 18 33 28 36C18 35 10 34 8 39C14 43 24 44 33 44C24 46 16 48 16 52C22 54 31 53 38 50Z"
+        fill="url(#trophyWingG)"
+        stroke="#FFFBEB"
+        strokeWidth="1"
+      />
+      {/* Right Wing */}
+      <path
+        d="M76 32C90 24 102 18 106 24C102 29 94 33 84 36C94 35 102 34 104 39C98 43 88 44 79 44C88 46 96 48 96 52C90 54 81 53 74 50Z"
+        fill="url(#trophyWingG)"
+        stroke="#FFFBEB"
+        strokeWidth="1"
+      />
+      {/* Crown on top of Cup */}
+      <path
+        d="M40 20L46 25L56 14L66 25L72 20L69 30H43L40 20Z"
+        fill="url(#trophyGoldMain)"
+        stroke="#FFFBEB"
+        strokeWidth="1"
+      />
+      {/* Cup Body */}
+      <path
+        d="M37 29H75L71 54C70 62 63 67 56 67C49 67 42 62 41 54L37 29Z"
+        fill="url(#trophyGoldMain)"
+        stroke="#FEF3C7"
+        strokeWidth="1.2"
+      />
+      {/* Highlight */}
+      <path d="M44 33L46 53" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" opacity="0.55" />
+      {/* Stem & Pedestal */}
+      <rect x="52" y="66" width="8" height="10" fill="url(#trophyGoldMain)" />
+      <path d="M41 76H71L74 84H38L41 76Z" fill="url(#trophyGoldMain)" stroke="#FEF3C7" strokeWidth="1" />
+      <rect x="35" y="84" width="42" height="6" rx="2" fill="#92400E" stroke="#FCD34D" strokeWidth="0.9" />
+    </svg>
+  );
+}
+
+function BannerRightGiftBox({ theme }: { theme: HeroSlideItem['theme'] }) {
+  const isWarm = theme === 'party';
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 112 96"
+      className="w-[70px] h-[62px] sm:w-[90px] sm:h-[80px] shrink-0 drop-shadow-[0_6px_16px_rgba(168,85,247,0.55)]"
+    >
+      <defs>
+        <linearGradient id={`boxFront-${theme || 'events'}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={isWarm ? '#F472B6' : '#A78BFA'} />
+          <stop offset="100%" stopColor={isWarm ? '#9D174D' : '#6D28D9'} />
+        </linearGradient>
+        <linearGradient id={`boxSide-${theme || 'events'}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={isWarm ? '#BE185D' : '#7C3AED'} />
+          <stop offset="100%" stopColor={isWarm ? '#500724' : '#4C1D95'} />
+        </linearGradient>
+        <linearGradient id={`ribGold-${theme || 'events'}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="55%" stopColor="#F59E0B" />
+          <stop offset="100%" stopColor="#D97706" />
+        </linearGradient>
+      </defs>
+      {/* Floating faceted gems */}
+      <polygon points="88,12 96,18 90,28 80,22" fill="#C4B5FD" opacity="0.9" />
+      <polygon points="22,48 28,53 24,61 17,56" fill="#DDD6FE" opacity="0.85" />
+      <polygon points="94,58 100,63 96,70 90,66" fill="#A78BFA" opacity="0.9" />
+      {/* Box body */}
+      <polygon points="26,38 56,50 56,86 26,74" fill={`url(#boxFront-${theme || 'events'})`} />
+      <polygon points="56,50 86,38 86,74 56,86" fill={`url(#boxSide-${theme || 'events'})`} />
+      {/* Lid */}
+      <polygon points="22,34 56,22 90,34 56,46" fill="#C4B5FD" opacity="0.95" />
+      <polygon points="22,34 56,46 56,52 22,40" fill={`url(#boxFront-${theme || 'events'})`} />
+      <polygon points="56,46 90,34 90,40 56,52" fill={`url(#boxSide-${theme || 'events'})`} />
+      {/* Ribbon */}
+      <polygon points="38,43 45,45.5 45,81.5 38,79" fill={`url(#ribGold-${theme || 'events'})`} />
+      <polygon points="67,45.5 74,43 74,79 67,81.5" fill={`url(#ribGold-${theme || 'events'})`} />
+      <path d="M56 32C42 16 27 24 41 34Z" fill={`url(#ribGold-${theme || 'events'})`} />
+      <path d="M56 32C70 16 85 24 71 34Z" fill={`url(#ribGold-${theme || 'events'})`} />
+      <circle cx="56" cy="33" r="4.5" fill="#FDE047" />
+    </svg>
+  );
 }
 
 export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
   slides,
-  spotlightImageUrl,
-  hasLiveStream,
-  onOpenGoLive,
 }: DiscoverHeroBannerProps) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const touchStartXRef = useRef<number | null>(null);
   const slideCount = slides.length;
+
+  useEffect(() => {
+    if (slideCount > 0 && activeSlide >= slideCount) {
+      setActiveSlide(0);
+    }
+  }, [activeSlide, slideCount]);
 
   useEffect(() => {
     if (isPaused || slideCount <= 1) return;
@@ -45,7 +229,7 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
       }
       timer = window.setInterval(() => {
         setActiveSlide((prev) => (prev + 1) % slideCount);
-      }, 5200);
+      }, 4800);
     };
     const onVisibility = () => {
       startTimer();
@@ -58,11 +242,13 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
     };
   }, [isPaused, slideCount]);
 
+  if (slideCount === 0) return null;
+
   const safeIndex = activeSlide % Math.max(1, slideCount);
 
   return (
     <div
-      className="relative -mx-2.5 sm:mx-0 w-[calc(100%+1.25rem)] sm:w-full overflow-hidden rounded-none sm:rounded-2xl border-0 bg-[#EAE7F0] select-none touch-pan-y [contain:layout_paint]"
+      className="relative -mx-2 sm:mx-0 w-[calc(100%+1rem)] sm:w-full overflow-hidden rounded-none sm:rounded-xl select-none touch-pan-y [contain:layout_paint] shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={(e) => {
@@ -74,7 +260,7 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
         const endX = e.changedTouches[0]?.clientX ?? null;
         if (startX !== null && endX !== null) {
           const delta = endX - startX;
-          if (Math.abs(delta) > 32) {
+          if (Math.abs(delta) > 30) {
             if (delta < 0) {
               setActiveSlide((prev) => (prev + 1) % slideCount);
             } else {
@@ -86,287 +272,138 @@ export const DiscoverHeroBanner = memo(function DiscoverHeroBanner({
         setIsPaused(false);
       }}
     >
-      {/* GPU-Accelerated Auto-Sliding Banner Track */}
+      {/* Compact Slim Auto-Sliding Ribbon Track */}
       <div
         className="flex will-change-transform transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{ transform: `translate3d(-${safeIndex * 100}%, 0, 0)` }}
       >
-        {slides.map((slide) => (
-          <div key={slide.id} className="relative w-full shrink-0 overflow-hidden">
-            {slide.artworkFallback || slide.artworkWebp ? (
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={slide.action}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    slide.action();
+        {slides.map((slide) => {
+          const theme = slide.theme ?? 'events';
+          const customImageSrc = slide.artworkFallback || slide.artworkWebp;
+          const showCustomImage = Boolean(customImageSrc && !failedSrcs[customImageSrc]);
+          const bgGradient =
+            theme === 'party'
+              ? 'bg-[radial-gradient(ellipse_75%_90%_at_50%_50%,rgba(236,72,153,0.42),transparent_68%),linear-gradient(100deg,#2B0B4E_0%,#6B1D7A_48%,#311058_100%)]'
+              : theme === 'gifts'
+                ? 'bg-[radial-gradient(ellipse_75%_90%_at_50%_50%,rgba(217,70,239,0.45),transparent_68%),linear-gradient(100deg,#250845_0%,#701A75_52%,#2A0B52_100%)]'
+                : theme === 'recharge'
+                  ? 'bg-[radial-gradient(ellipse_75%_90%_at_50%_50%,rgba(59,130,246,0.38),transparent_68%),linear-gradient(100deg,#1A0B46_0%,#4338CA_50%,#260A54_100%)]'
+                  : 'bg-[radial-gradient(ellipse_72%_95%_at_50%_48%,rgba(192,132,252,0.5),transparent_68%),linear-gradient(102deg,#2D0B5E_0%,#6D28D9_46%,#581C87_78%,#24094A_100%)]';
+
+          return (
+            <div
+              key={slide.id}
+              role="button"
+              tabIndex={0}
+              onClick={slide.action}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  slide.action();
+                }
+              }}
+              aria-label={
+                slide.artworkAlt || `${slide.headlinePrimary} — ${slide.headlineSecondary}`
+              }
+              className={`relative w-full shrink-0 h-[82px] min-[400px]:h-[88px] sm:h-[108px] lg:h-[118px] overflow-hidden cursor-pointer ${bgGradient}`}
+            >
+              {showCustomImage && customImageSrc ? (
+                <img
+                  src={customImageSrc}
+                  alt={slide.artworkAlt || slide.headlinePrimary}
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setFailedSrcs((prev) => ({ ...prev, [customImageSrc]: true }))
                   }
-                }}
-                aria-label={`${slide.eyebrow} — ${slide.cta}`}
-                className="relative w-full cursor-pointer overflow-hidden bg-gradient-to-b from-[#1D0543] via-[#260755] to-[#150436]"
-              >
-                <div className="relative w-full h-[156px] min-[400px]:h-[170px] sm:h-[212px] lg:h-[238px] overflow-hidden flex items-center justify-center">
-                  <div
-                    className={`relative w-full h-full overflow-hidden sm:[mask-image:linear-gradient(to_right,transparent,black_4%,black_96%,transparent)] ${
-                      slide.artworkMaxWidthClass || 'sm:max-w-[780px] lg:max-w-[880px]'
-                    }`}
-                  >
-                    <picture className="block w-full h-full">
-                      {slide.artworkWebp && (
-                        <source srcSet={slide.artworkWebp} type="image/webp" />
-                      )}
-                      <img
-                        src={slide.artworkFallback || slide.artworkWebp}
-                        alt={
-                          slide.artworkAlt ||
-                          `${slide.eyebrow} — ${slide.headlinePrimary}`
-                        }
-                        loading={slide.isPrimaryArtwork ? 'eager' : 'lazy'}
-                        decoding="async"
-                        fetchPriority={slide.isPrimaryArtwork ? 'high' : 'auto'}
-                        className={`w-full h-full object-cover pointer-events-none select-none ${
-                          slide.artworkObjPosClass || 'object-[50%_10%]'
-                        }`}
-                      />
-                    </picture>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="relative w-full overflow-hidden bg-[#18053B]">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_62%_80%_at_22%_58%,rgba(236,72,153,0.45),transparent_62%),radial-gradient(ellipse_55%_75%_at_76%_45%,rgba(168,85,247,0.42),transparent_60%),radial-gradient(ellipse_48%_60%_at_90%_85%,rgba(244,208,111,0.28),transparent_62%),linear-gradient(115deg,#18043C_0%,#3D0A75_46%,#180438_100%)]"
+                  className="w-full h-full object-cover object-center"
                 />
-                <div className="relative w-full h-[156px] min-[400px]:h-[170px] sm:h-[212px] lg:h-[238px] overflow-hidden pt-1.5 sm:pt-2">
-                  {/* Soft glowing neon hearts & starlight */}
+              ) : (
+                <>
+                  {/* Luminous Silk Ribbon Wave Overlays */}
                   <svg
                     aria-hidden="true"
-                    viewBox="0 0 400 180"
+                    viewBox="0 0 600 120"
                     preserveAspectRatio="none"
-                    className="pointer-events-none absolute inset-0 w-full h-full opacity-90"
+                    className="pointer-events-none absolute inset-0 w-full h-full opacity-65"
                   >
+                    <defs>
+                      <linearGradient id={`silkWave-${slide.id}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#F5D0FE" stopOpacity="0.1" />
+                        <stop offset="50%" stopColor="#E879F9" stopOpacity="0.45" />
+                        <stop offset="100%" stopColor="#A855F7" stopOpacity="0.08" />
+                      </linearGradient>
+                    </defs>
                     <path
-                      d="M22 46 C22 39 12 39 12 46 C12 53 22 58 22 58 C22 58 32 53 32 46 C32 39 22 39 22 46 Z"
+                      d="M0 95 Q160 35 330 78 T600 45 L600 120 L0 120 Z"
+                      fill={`url(#silkWave-${slide.id})`}
+                    />
+                    <path
+                      d="M0 78 Q210 112 390 54 T600 84"
                       fill="none"
-                      stroke="#FF5CC8"
+                      stroke="#F5D0FE"
+                      strokeOpacity="0.45"
                       strokeWidth="2"
                     />
-                    <path
-                      d="M164 34 C164 27 154 27 154 34 C154 41 164 46 164 46 C164 46 174 41 174 34 C174 27 164 27 164 34 Z"
-                      fill="none"
-                      stroke="#FF7AE0"
-                      strokeWidth="2"
-                    />
-                    <path
-                      d="M366 44 C366 38 358 38 358 44 C358 50 366 54 366 54 C366 54 374 50 374 44 C374 38 366 38 366 44 Z"
-                      fill="none"
-                      stroke="#EC4899"
-                      strokeWidth="1.8"
-                    />
-                    <path
-                      d="M132 76 L134 83 L141 85 L134 87 L132 94 L130 87 L123 85 L130 83 Z"
-                      fill="#FDE047"
-                    />
-                    <path
-                      d="M276 64 L278 70 L284 72 L278 74 L276 80 L274 74 L268 72 L274 70 Z"
-                      fill="#FFF7D6"
-                    />
+                    <circle cx="155" cy="24" r="1.5" fill="#FFFFFF" opacity="0.8" />
+                    <circle cx="430" cy="20" r="1.5" fill="#FDE047" opacity="0.85" />
+                    <circle cx="290" cy="18" r="1" fill="#F5D0FE" opacity="0.7" />
                   </svg>
 
-                  <div className="relative z-10 max-w-[1140px] mx-auto h-full px-3.5 sm:px-8 flex items-center justify-between gap-2.5 sm:gap-6 pb-3">
-                    {/* Left Radiant Stage Spotlight */}
-                    <div className="relative shrink-0 w-[74px] h-[84px] sm:w-32 sm:h-32 flex items-center justify-center">
-                      <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(236,72,153,0.58),rgba(139,92,246,0.22)_62%,transparent_76%)]" />
-                      <div className="relative p-[2px] rounded-full bg-gradient-to-tr from-[#EC4899] via-[#F4D06F] to-[#A855F7] shadow-[0_0_16px_rgba(236,72,153,0.45)]">
-                        <img
-                          src={spotlightImageUrl}
-                          alt="HIRAYA Stage Spotlight"
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          className="w-14 h-14 sm:w-24 sm:h-24 rounded-full object-cover border-2 border-[#1E083E] bg-[#160931]"
-                        />
-                      </div>
-                      <span className="absolute top-0 left-1/2 -translate-x-1/2 z-20 w-4 h-4 sm:w-6 sm:h-6 rounded-full bg-gradient-to-br from-[#FFF7D6] to-[#D97706] border border-[#FFF7D6] flex items-center justify-center">
-                        <Crown
-                          size={10}
-                          className="text-[#1A0836]"
-                          aria-hidden="true"
-                        />
-                      </span>
-                      <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 z-20 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#FF2E63] to-[#C026D3] border border-white/60 text-[7px] sm:text-[8.5px] font-black text-white uppercase tracking-wider">
-                        {hasLiveStream ? 'ON AIR' : 'STAGE'}
-                      </span>
-                    </div>
+                  {/* Content Row: Left Trophy/Icon + Center Headline/Subline + Right Gift Box */}
+                  <div className="relative z-10 max-w-[960px] mx-auto h-full px-2 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-4 pb-1">
+                    <BannerLeftGraphic theme={theme} />
 
-                    {/* Right Gold Headlines & Gold CTA Pill */}
-                    <div className="flex-1 min-w-0 pr-8 sm:pr-24 text-center sm:text-left space-y-0.5">
+                    <div className="flex-1 min-w-0 text-center px-1">
                       <p
-                        style={{ fontFamily: 'var(--font-hiraya-serif)' }}
-                        className="italic font-black text-[16px] sm:text-2xl tracking-[0.04em] tno-gold-shimmer leading-none truncate"
+                        className="font-sans font-black uppercase tracking-[0.04em] text-[18px] min-[400px]:text-[20px] sm:text-[26px] lg:text-[28px] leading-none truncate drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+                        style={{
+                          background:
+                            'linear-gradient(180deg, #FFFBEB 0%, #FDE047 45%, #F59E0B 82%, #B45309 100%)',
+                          WebkitBackgroundClip: 'text',
+                          WebkitTextFillColor: 'transparent',
+                        }}
                       >
-                        {slide.eyebrow}
+                        {slide.headlinePrimary}
                       </p>
-                      <div
-                        style={{ fontFamily: 'var(--font-hiraya-script)' }}
-                        className="leading-[0.94] text-[#FFF4CC]"
-                      >
-                        <p className="text-[18px] sm:text-3xl font-bold truncate">
-                          {slide.headlinePrimary}
-                        </p>
-                        {slide.headlineSecondary && (
-                          <p className="text-[16px] sm:text-2xl font-bold text-[#FDE68A] truncate">
-                            {slide.headlineSecondary}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="pt-0.5 flex items-center justify-center sm:justify-start gap-2">
-                        <button
-                          type="button"
-                          onClick={slide.action}
-                          className="hiraya-btn-gold inline-flex items-center gap-1 px-3 py-0.5 min-h-[26px] sm:min-h-[34px] rounded-full text-[10px] sm:text-xs font-extrabold whitespace-nowrap cursor-pointer active:scale-95 transition-transform duration-75 -rotate-1"
-                        >
-                          <span>{slide.cta}</span>
-                          <Play
-                            size={9}
-                            className="fill-current"
-                            aria-hidden="true"
-                          />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={onOpenGoLive}
-                          className="hidden sm:inline-flex items-center gap-1.5 px-4 py-1 min-h-[34px] rounded-full bg-black/35 border border-[#F4D06F]/55 text-xs font-bold text-[#FFF7D6] hover:border-[#F4D06F] whitespace-nowrap cursor-pointer"
-                        >
-                          <Radio
-                            size={13}
-                            className="text-[#F4D06F]"
-                            aria-hidden="true"
-                          />
-                          <span>Go LIVE</span>
-                        </button>
-                      </div>
+                      <p className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-[14px] font-bold italic text-white leading-tight truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
+                        <span>{slide.headlineSecondary} </span>
+                        <span className="bg-gradient-to-r from-[#F472B6] via-[#E879F9] to-[#FB7185] bg-clip-text text-transparent font-extrabold">
+                          {slide.cta}
+                        </span>
+                      </p>
                     </div>
 
-                    {/* Glossy 3D-shaded Luxury Gold Gift Box on Right */}
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 110 110"
-                      className="pointer-events-none absolute -bottom-2 right-1 sm:right-6 w-20 h-20 sm:w-28 sm:h-28 drop-shadow-[0_0_16px_rgba(236,72,153,0.45)]"
-                    >
-                      <defs>
-                        <linearGradient
-                          id={`giftSideA-${slide.id}`}
-                          x1="0"
-                          y1="0"
-                          x2="1"
-                          y2="1"
-                        >
-                          <stop offset="0%" stopColor="#FFF7CC" />
-                          <stop offset="50%" stopColor="#F4D06F" />
-                          <stop offset="100%" stopColor="#D97706" />
-                        </linearGradient>
-                        <linearGradient
-                          id={`giftSideB-${slide.id}`}
-                          x1="0"
-                          y1="0"
-                          x2="0"
-                          y2="1"
-                        >
-                          <stop offset="0%" stopColor="#F59E0B" />
-                          <stop offset="100%" stopColor="#92400E" />
-                        </linearGradient>
-                        <linearGradient
-                          id={`giftRib-${slide.id}`}
-                          x1="0"
-                          y1="0"
-                          x2="1"
-                          y2="1"
-                        >
-                          <stop offset="0%" stopColor="#F472B6" />
-                          <stop offset="55%" stopColor="#C026D3" />
-                          <stop offset="100%" stopColor="#6B21A8" />
-                        </linearGradient>
-                      </defs>
-                      <polygon
-                        points="18,46 56,34 94,46 56,58"
-                        fill={`url(#giftSideA-${slide.id})`}
-                      />
-                      <polygon
-                        points="18,46 56,58 56,96 18,84"
-                        fill={`url(#giftSideA-${slide.id})`}
-                      />
-                      <polygon
-                        points="56,58 94,46 94,84 56,96"
-                        fill={`url(#giftSideB-${slide.id})`}
-                      />
-                      <polygon
-                        points="33,51 41,53.5 41,91.5 33,89"
-                        fill={`url(#giftRib-${slide.id})`}
-                      />
-                      <polygon
-                        points="71,53.5 79,51 79,89 71,91.5"
-                        fill={`url(#giftRib-${slide.id})`}
-                      />
-                      <path
-                        d="M56 38 C40 16 20 28 38 40 Z"
-                        fill={`url(#giftRib-${slide.id})`}
-                        stroke="#FBCFE8"
-                        strokeWidth="1"
-                      />
-                      <path
-                        d="M56 38 C72 16 92 28 74 40 Z"
-                        fill={`url(#giftRib-${slide.id})`}
-                        stroke="#FBCFE8"
-                        strokeWidth="1"
-                      />
-                      <circle
-                        cx="56"
-                        cy="39"
-                        r="5.5"
-                        fill="#F472B6"
-                        stroke="#FDF2F8"
-                        strokeWidth="1"
-                      />
-                    </svg>
+                    <BannerRightGiftBox theme={theme} />
                   </div>
-
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-[#090218]/85 to-transparent"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        ))}
+                </>
+              )}
+            </div>
+          );
+        })}
       </div>
 
-      {/* Bottom Center Small Circular Dots */}
-      <div className="absolute bottom-1.5 sm:bottom-2 inset-x-0 z-20 flex items-center justify-center gap-1.5">
-        {slides.map((slide, idx) => (
-          <button
-            key={slide.id}
-            type="button"
-            aria-label={`Banner slide ${idx + 1}`}
-            aria-current={safeIndex === idx ? 'true' : undefined}
-            onClick={(e) => {
-              e.stopPropagation();
-              setActiveSlide(idx);
-            }}
-            className={`w-2 h-2 rounded-full transition-transform duration-150 cursor-pointer ${
-              safeIndex === idx
-                ? 'bg-white scale-110 shadow-sm'
-                : 'bg-white/45 hover:bg-white/75'
-            }`}
-          />
-        ))}
-      </div>
+      {/* Tiny Center Bottom Slide Indicator Dots */}
+      {slideCount > 1 && (
+        <div className="absolute bottom-1 inset-x-0 z-20 flex items-center justify-center gap-1.5">
+          {slides.map((slide, idx) => (
+            <button
+              key={slide.id}
+              type="button"
+              aria-label={`Banner slide ${idx + 1}`}
+              aria-current={safeIndex === idx ? 'true' : undefined}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveSlide(idx);
+              }}
+              className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
+                safeIndex === idx
+                  ? 'w-3.5 bg-white shadow-sm'
+                  : 'w-1.5 bg-white/45 hover:bg-white/75'
+              }`}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 });

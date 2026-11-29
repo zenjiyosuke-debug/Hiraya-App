@@ -409,7 +409,7 @@ export const MembersSection = memo(function MembersSection({
                 onChange={(e) => setMembersFilter(e.target.value)}
                 placeholder={
                   directoryTab === 'community'
-                    ? 'Search name, @username, HIRAYA ID, or role...'
+                    ? 'Search name, @username, User ID, or role...'
                     : t.membersPage.filterPlaceholder
                 }
                 aria-label={t.membersPage.filterPlaceholder}
@@ -558,7 +558,7 @@ export const MembersSection = memo(function MembersSection({
                               onEnlargeImage({
                                 src: avatar,
                                 title: m.displayName,
-                                subtitle: `@${m.username} · HIRAYA ID: ${m.bigoId}`,
+                                subtitle: `@${m.username} · User ID: ${m.bigoId}`,
                               })
                             }
                             className="relative shrink-0 w-14 h-14 rounded-full p-[1.5px] bg-gradient-to-b from-[#FCD34D]/80 to-[#991B1B]/80 cursor-zoom-in"
@@ -599,7 +599,7 @@ export const MembersSection = memo(function MembersSection({
                             </p>
                             <div className="flex items-center gap-1.5">
                               <span className="text-[11px] text-[#B8A9A3]">
-                                HIRAYA ID:
+                                User ID:
                               </span>
                               <button
                                 type="button"

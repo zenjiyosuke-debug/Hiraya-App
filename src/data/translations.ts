@@ -167,7 +167,7 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
     },
     search: {
       placeholder:
-        'Search creators, live hosts, members, Bigo / HIRAYA ID, rooms, rules, or guides...',
+        'Search creators, live hosts, members, User ID, rooms, rules, or guides...',
       noMatches: 'No matching member, role, policy, rule, or room found.',
       openAction: 'Open',
       clearLabel: 'Clear search',
@@ -184,13 +184,13 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
       leadershipEyebrow: 'Leadership & Creators',
       rolesHeading: 'Official Community Roles',
       rolesSubheading:
-        'Click any photo to view it enlarged, copy a HIRAYA ID, or open a card for full details.',
+        'Click any photo to view it enlarged, copy a User ID, or open a card for full details.',
       viewDetails: 'View Details',
       noRoleHolders: 'No matching role holders found',
       showAllRoles: 'Show All Roles',
-      bigoIdLabel: 'HIRAYA ID:',
+      bigoIdLabel: 'User ID:',
       copiedLabel: 'Copied!',
-      copyTitle: 'Click to copy HIRAYA ID',
+      copyTitle: 'Click to copy User ID',
     },
     rulesPreview: {
       heading: 'Community Rules',
@@ -369,7 +369,7 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
       roleOverview: 'Role Overview',
       roleLabel: 'Role',
       specialtyLabel: 'Specialty',
-      bigoIdLabel: 'HIRAYA ID',
+      bigoIdLabel: 'User ID',
       copied: 'Copied!',
       clickToEnlarge: 'Click photo to enlarge',
       developerHeader: 'Website Developer',
@@ -470,7 +470,7 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
     },
     search: {
       placeholder:
-        'Maghanap ng creators, live hosts, members, Bigo / HIRAYA ID, rooms, o batas...',
+        'Maghanap ng creators, live hosts, members, User ID, rooms, o batas...',
       noMatches: 'Walang nahanap na member, role, policy, batas, o room.',
       openAction: 'Buksan',
       clearLabel: 'I-clear ang search',
@@ -487,13 +487,13 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
       leadershipEyebrow: 'Mga Lider at Creators',
       rolesHeading: 'Mga Opisyal na Role sa HIRAYA',
       rolesSubheading:
-        'I-click ang larawan para palakihin, kopyahin ang HIRAYA ID, o buksan ang card para sa buong detalye.',
+        'I-click ang larawan para palakihin, kopyahin ang User ID, o buksan ang card para sa buong detalye.',
       viewDetails: 'Tingnan ang Detalye',
       noRoleHolders: 'Walang nahanap na may hawak ng role',
       showAllRoles: 'Ipakita Lahat ng Roles',
-      bigoIdLabel: 'HIRAYA ID:',
+      bigoIdLabel: 'User ID:',
       copiedLabel: 'Nakopya!',
-      copyTitle: 'I-click para kopyahin ang HIRAYA ID',
+      copyTitle: 'I-click para kopyahin ang User ID',
     },
     rulesPreview: {
       heading: 'Mga Batas ng Komunidad',
@@ -680,7 +680,7 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
       roleOverview: 'Tungkol sa Role',
       roleLabel: 'Role',
       specialtyLabel: 'Espesyalisasyon',
-      bigoIdLabel: 'HIRAYA ID',
+      bigoIdLabel: 'User ID',
       copied: 'Nakopya!',
       clickToEnlarge: 'I-click ang larawan para palakihin',
       developerHeader: 'Developer ng Website',

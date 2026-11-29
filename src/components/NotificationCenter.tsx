@@ -22,6 +22,7 @@ interface NotificationCenterProps {
   notifications: NotificationItem[];
   members?: MemberDirectoryProfile[];
   onNavigate: (section: string, targetId?: string) => void;
+  variant?: 'light' | 'glass';
 }
 
 interface GroupedNotification {
@@ -44,6 +45,7 @@ export const NotificationCenter = memo(function NotificationCenter({
   notifications,
   members = [],
   onNavigate,
+  variant = 'light',
 }: NotificationCenterProps) {
   const [open, setOpen] = useState(false);
   const [optimisticSeenIds, setOptimisticSeenIds] = useState<Set<string>>(
@@ -185,17 +187,28 @@ export const NotificationCenter = memo(function NotificationCenter({
         onClick={handleToggleOpen}
         aria-label="Notifications"
         aria-expanded={open}
-        className={`relative inline-flex items-center justify-center w-10 h-10 rounded-full border transition-colors active:scale-95 cursor-pointer shrink-0 ${
-          open
-            ? 'bg-[#F5F3FF] border-[#7C3AED] text-[#6D28D9]'
-            : 'bg-white border-[#EDE9FE] text-[#4C1D95] hover:bg-[#F5F3FF] hover:border-[#C4B5FD]'
+        className={`relative inline-flex items-center justify-center w-8 h-8 transition-opacity active:scale-95 cursor-pointer shrink-0 ${
+          variant === 'glass'
+            ? open
+              ? 'text-[#EC4899]'
+              : 'text-white hover:opacity-80'
+            : open
+              ? 'text-[#7C3AED]'
+              : 'text-[#4C1D95] hover:opacity-75'
         }`}
       >
-        <Bell size={18} aria-hidden="true" />
+        <Bell size={20} strokeWidth={2} aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-gradient-to-r from-[#EC4899] to-[#EF4444] border-2 border-white text-[9px] font-extrabold text-white flex items-center justify-center tabular-nums shadow">
-            {unreadCount > 99 ? '99+' : unreadCount}
-          </span>
+          variant === 'glass' ? (
+            <span
+              aria-label={`${unreadCount} unread notifications`}
+              className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#EC4899] ring-[1.5px] ring-[#2B2440]"
+            />
+          ) : (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-gradient-to-r from-[#EC4899] to-[#EF4444] border-2 border-white text-[9px] font-extrabold text-white flex items-center justify-center tabular-nums shadow">
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
+          )
         )}
       </button>
 

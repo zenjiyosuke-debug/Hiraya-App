@@ -1075,8 +1075,50 @@ export async function fetchLiveRoomOccupiedSeats(
   return occupied;
 }
 
+const RECENTLY_ENDED_ROOM_TTL_MS = 90_000;
+const recentlyEndedRoomAtMs = new Map<string, number>();
+
+export function recordLocalRoomEnded(roomId: string): void {
+  const cleanId = roomId.trim();
+  if (!cleanId) return;
+  const now = Date.now();
+  recentlyEndedRoomAtMs.set(cleanId, now);
+  for (const [id, ts] of recentlyEndedRoomAtMs.entries()) {
+    if (now - ts > RECENTLY_ENDED_ROOM_TTL_MS) {
+      recentlyEndedRoomAtMs.delete(id);
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent<{ roomId: string }>('hiraya:room-ended', {
+        detail: { roomId: cleanId },
+      })
+    );
+  }
+}
+
+export function getRecentlyEndedRoomIds(): Set<string> {
+  const now = Date.now();
+  const ids = new Set<string>();
+  for (const [id, ts] of recentlyEndedRoomAtMs.entries()) {
+    if (now - ts <= RECENTLY_ENDED_ROOM_TTL_MS) {
+      ids.add(id);
+    } else {
+      recentlyEndedRoomAtMs.delete(id);
+    }
+  }
+  return ids;
+}
+
 export async function endLiveRoom(roomId: string): Promise<void> {
   const path = `liveRooms/${roomId}`;
+  recordLocalRoomEnded(roomId);
+  void auth.currentUser
+    ?.getIdToken()
+    .then((token) => {
+      if (token) sendKeepaliveEndRoom(roomId, token);
+    })
+    .catch(() => {});
   try {
     await updateDoc(doc(db, 'liveRooms', roomId), {
       isActive: false,

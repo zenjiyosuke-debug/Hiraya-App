@@ -277,7 +277,7 @@ export function subscribeAllUsersForAdmin(
 }
 
 // -----------------------------------------------------------------------------
-// Own Profile Update (Never modifies role, status, mute, or Bigo ID)
+// Own Profile Update (Never modifies role, status, mute, or User ID)
 // -----------------------------------------------------------------------------
 export interface OwnProfileUpdateInput {
   displayName: string;
@@ -1410,7 +1410,7 @@ export async function adminUpdateMemberAccount(
       const existingBigo = await getDoc(doc(db, 'bigoIds', newBigoLower));
       if (existingBigo.exists()) {
         throw new Error(
-          `Bigo ID "${cleanBigoId}" is already assigned to another account.`
+          `User ID "${cleanBigoId}" is already assigned to another account.`
         );
       }
       if (oldBigoLower) {
@@ -1863,6 +1863,11 @@ export async function adminSaveLeadershipMember(
 
   await ensureLeadershipSeededIfEmpty();
 
+  const cleanLeaderBigoId = input.bigoId.trim().slice(0, 64);
+  if (cleanLeaderBigoId && !/^\d+$/.test(cleanLeaderBigoId)) {
+    throw new Error('User ID must contain numbers only.');
+  }
+
   const path = `leadershipRoster/${entryId}`;
   try {
     await writeBatch(db)
@@ -1875,7 +1880,7 @@ export async function adminSaveLeadershipMember(
         avatarUrl: (
           input.avatarUrl || '/hiraya-emblem.svg'
         ).slice(0, 131072),
-        bigoId: input.bigoId.trim().slice(0, 64),
+        bigoId: cleanLeaderBigoId,
         sortOrder,
         updatedAt: serverTimestamp(),
       })

@@ -460,7 +460,7 @@ export function CompleteProfileGateScreen({
               </p>
             )}
             <p className="text-[10.5px] text-[#C4B5FD]">
-              Your unique Hiraya ID will be generated automatically.
+              Your unique User ID will be generated automatically (numbers only).
             </p>
           </div>
 

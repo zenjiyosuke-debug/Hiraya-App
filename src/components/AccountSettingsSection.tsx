@@ -666,7 +666,7 @@ export function AccountSettingsSection({
               <div className="space-y-1">
                 <label className="flex items-center gap-1 text-[11px] font-semibold text-[#B8A7D9]">
                   <Lock size={11} />
-                  <span>Official HIRAYA / Bigo ID (Admin-Managed)</span>
+                  <span>Unique User ID (Numeric · Admin-Managed)</span>
                 </label>
                 <input
                   {...NO_AUTOFILL_TEXT_INPUT_PROPS}

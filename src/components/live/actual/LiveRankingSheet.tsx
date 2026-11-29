@@ -399,14 +399,6 @@ const VirtualRankList = memo(function VirtualRankList({
                     ) : (
                       <div className="flex items-center gap-1.5 text-[10.5px] text-[#6B7280] truncate">
                         <DiamondLevelPill level={item.userLevel} vipLevel={item.vipLevel} />
-                        {category === 'popularity' && (item.followersGained ?? 0) > 0 && (
-                          <span className="truncate">+{item.followersGained} fol</span>
-                        )}
-                        {category === 'popularity' && (item.pkPoints ?? 0) > 0 && (
-                          <span className="text-[#D97706] font-semibold truncate">
-                            +{item.pkPoints} PK
-                          </span>
-                        )}
                       </div>
                     )}
                   </div>
@@ -546,6 +538,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
 
   // Stale-guard refs + realtime Top 3 promotion tracking
   const latestSeqRef = useRef<number>(-1);
+  const lastServerScopeRef = useRef<string>('');
   const prevTopThreeIdsRef = useRef<string[]>([]);
   const prevTopThreeScopeRef = useRef<string>('');
   const [enteringTopThreeIds, setEnteringTopThreeIds] = useState<string[]>([]);
@@ -642,10 +635,19 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
     setFetchError(null);
     latestSeqRef.current = -1;
 
+    const currentLiveScope = `${category}__${period}__${activeRegionParam}`;
+    const expectedRegion =
+      category === 'region_room'
+        ? activeRegionParam === 'room' && !activeRoom.id
+          ? 'ph_all'
+          : activeRegionParam
+        : 'global';
+
     const applySafeLeaderboard = (incoming: RankingLeaderboardResponse) => {
       if (
         incoming.window?.category !== category ||
-        incoming.window?.period !== period
+        incoming.window?.period !== period ||
+        (incoming.window?.regionId && incoming.window.regionId !== expectedRegion)
       ) {
         return;
       }
@@ -653,6 +655,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
         if (incoming.sequence < latestSeqRef.current) return;
         latestSeqRef.current = incoming.sequence;
       }
+      lastServerScopeRef.current = currentLiveScope;
       setLeaderboard(incoming);
     };
 
@@ -676,18 +679,20 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
         setFetchError(
           err instanceof Error ? err.message : 'Unable to sync server rankings.'
         );
-        setLeaderboard(
-          buildClientFallbackLeaderboard({
-            category,
-            period,
-            activeRoom,
-            rooms,
-            members,
-            giftTransactions,
-            viewerUid: myAccount.uid,
-            regionId: activeRegionParam,
-          })
-        );
+        if (lastServerScopeRef.current !== currentLiveScope) {
+          setLeaderboard(
+            buildClientFallbackLeaderboard({
+              category,
+              period,
+              activeRoom,
+              rooms,
+              members,
+              giftTransactions,
+              viewerUid: myAccount.uid,
+              regionId: activeRegionParam,
+            })
+          );
+        }
       });
 
     const unsubSse = subscribeRankingStream({
@@ -772,7 +777,8 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
 
   // Refresh if local giftTransactions change while server fallback is displayed
   useEffect(() => {
-    if (!streamConnected && fetchError) {
+    const currentLiveScope = `${category}__${period}__${activeRegionParam}`;
+    if (!streamConnected && fetchError && lastServerScopeRef.current !== currentLiveScope) {
       setLeaderboard(
         buildClientFallbackLeaderboard({
           category,
@@ -826,6 +832,7 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
   }, [leaderboard.topThree, leaderboard.entries, category, period, activeRegionParam]);
 
   const handlePeriodExpired = useCallback(() => {
+    lastServerScopeRef.current = '';
     setRefreshNonce((n) => n + 1);
   }, []);
 
@@ -1091,13 +1098,13 @@ const LiveRankingSheetContent = memo(function LiveRankingSheetContent({
                 {regionId === 'room'
                   ? 'this view'
                   : `the ${regions.find((r) => r.id === regionId)?.label || regionId} region`}{' '}
-                by <strong>gift diamonds/beans earned</strong>, active viewer count, and PK wins.
+                strictly by <strong>verified Beans earned</strong> from virtual gifts.
               </p>
             )}
             {category === 'popularity' && (
               <p>
-                Ranks broadcasters (Daily &amp; Weekly) by total{' '}
-                <strong>gift diamonds/beans earned</strong>, new followers gained, and PK points.
+                Ranks broadcasters (Daily &amp; Weekly) strictly by total{' '}
+                <strong>verified Beans earned</strong> from virtual gifts received.
               </p>
             )}
             {category === 'rich' && (

@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, type FormEvent, type ChangeEvent } from 'react';
+import { useEffect, useState, useMemo, useRef, type FormEvent, type ChangeEvent } from 'react';
 import {
   NO_AUTOFILL_INPUT_PROPS,
   NO_AUTOFILL_TEXT_INPUT_PROPS,
@@ -76,6 +76,7 @@ import {
   adminResolveAppeal,
   adminResolveModerationItem,
   adminSaveEvent,
+  adminSaveLiveSlidingBanner,
   adminSavePlatformSettings,
   DEFAULT_EVENTS,
   logAdminAction,
@@ -223,6 +224,28 @@ export function AdminDashboardSection({
   const [cfgSharePercent, setCfgSharePercent] = useState(
     platformSettings?.creatorSharePercent ?? 70
   );
+
+  // Live Page Sliding Banner controls (admin ON/OFF + custom pic slides)
+  const [liveBannerEnabled, setLiveBannerEnabled] = useState(
+    platformSettings?.liveBannerEnabled !== false
+  );
+  const [liveBannerUrls, setLiveBannerUrls] = useState<string[]>(
+    platformSettings?.liveBannerUrls ?? []
+  );
+  const [liveBannerUrlInput, setLiveBannerUrlInput] = useState('');
+  const [uploadingLiveBanner, setUploadingLiveBanner] = useState(false);
+  const liveBannerFileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!platformSettings) return;
+    setCfgMaintenance(platformSettings.maintenanceMode);
+    setCfgRegistrations(platformSettings.allowNewRegistrations);
+    setCfgStrictMod(platformSettings.strictMediaModeration);
+    setCfgBanner(platformSettings.broadcastBannerText);
+    setCfgSharePercent(platformSettings.creatorSharePercent);
+    setLiveBannerEnabled(platformSettings.liveBannerEnabled !== false);
+    setLiveBannerUrls(platformSettings.liveBannerUrls ?? []);
+  }, [platformSettings]);
 
   const [reportNotes, setReportNotes] = useState<Record<string, string>>({});
   const [appealResponses, setAppealResponses] = useState<Record<string, string>>({});
@@ -702,7 +725,7 @@ export function AdminDashboardSection({
                   {...NO_AUTOFILL_INPUT_PROPS}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search name, @username, email, or HIRAYA/Bigo ID..."
+                  placeholder="Search name, @username, email, or User ID..."
                   className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-full bg-[#100626] border border-[#F4D06F]/35 text-[#F7F2FF] placeholder-[#9E8EC4] focus:outline-none focus:border-[#F4D06F]"
                 />
               </div>
@@ -784,15 +807,18 @@ export function AdminDashboardSection({
                           </p>
 
                           <div className="flex items-center gap-2 flex-wrap text-xs">
-                            <span className="text-[#B8A7D9]">ID:</span>
+                            <span className="text-[#B8A7D9]">User ID:</span>
                             {isEditingBigo ? (
                               <div className="inline-flex items-center gap-1">
                                 <input
                                   {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                                  inputMode="numeric"
+                                  pattern="[0-9]*"
+                                  maxLength={16}
                                   name="hiraya_admin_edit_bigo"
                                   value={editingBigoValue}
                                   onChange={(e) =>
-                                    setEditingBigoValue(e.target.value)
+                                    setEditingBigoValue(e.target.value.replace(/\D/g, ''))
                                   }
                                   className="px-2 py-0.5 text-xs rounded bg-[#090318] border border-[#F4D06F] text-[#F4D06F] font-mono w-36"
                                 />
@@ -1464,10 +1490,244 @@ export function AdminDashboardSection({
           </div>
         )}
 
-        {/* TAB 5: EVENTS MANAGER */}
+        {/* TAB 5: EVENTS MANAGER & LIVE SLIDING BANNER */}
         {tab === 'events' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <form
+          <div className="space-y-4">
+            {/* Live Page Sliding Banner Control Panel */}
+            <div className="tno-card-owner-glow p-4 sm:p-5 space-y-3">
+              <NeonCorners tone="gold" />
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <h2 className="text-sm font-bold uppercase tracking-wider text-[#F4D06F] flex items-center gap-1.5">
+                    <ImageIcon size={14} />
+                    Live Page Sliding Banner ({liveBannerUrls.length}/8)
+                  </h2>
+                  <p className="text-[11px] text-[#C4B5FD]">
+                    Mag-upload ng sariling pics para sa Live page sliding banner o i-OFF para magkadikit ang navigation at live cards.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busyId === 'toggle_live_banner'}
+                  onClick={() => {
+                    const nextEnabled = !liveBannerEnabled;
+                    setLiveBannerEnabled(nextEnabled);
+                    void runAction(
+                      'toggle_live_banner',
+                      () =>
+                        adminSaveLiveSlidingBanner({
+                          enabled: nextEnabled,
+                          bannerUrls: liveBannerUrls,
+                        }),
+                      nextEnabled
+                        ? 'Turned ON Live Page Sliding Banner.'
+                        : 'Turned OFF Live Page Sliding Banner (Navigation & Live Cards are now adjacent).',
+                      'toggle_live_sliding_banner'
+                    );
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold border cursor-pointer disabled:opacity-50 transition-colors ${
+                    liveBannerEnabled
+                      ? 'bg-[#064E3B]/75 border-[#34D399]/60 text-[#6EE7B7]'
+                      : 'bg-[#1F1235] border-[#6D28D9]/55 text-[#C4B5FD]'
+                  }`}
+                >
+                  {liveBannerEnabled ? 'Banner ON · Live' : 'Banner OFF · Hidden'}
+                </button>
+              </div>
+
+              <div className="relative z-10 rounded-xl bg-[#0D0520]/85 border border-[#4C1D95]/75 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <input
+                    ref={liveBannerFileRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={async (e) => {
+                      const files = Array.from(e.target.files ?? []);
+                      e.target.value = '';
+                      if (files.length === 0) return;
+                      setUploadingLiveBanner(true);
+                      setErrorMsg(null);
+                      try {
+                        const uploaded: string[] = [];
+                        for (const file of files.slice(0, 8 - liveBannerUrls.length)) {
+                          const url = await uploadEventBannerPhoto(file);
+                          uploaded.push(url);
+                        }
+                        if (uploaded.length > 0) {
+                          setLiveBannerUrls((prev) =>
+                            Array.from(new Set([...prev, ...uploaded])).slice(0, 8)
+                          );
+                        }
+                      } catch (err) {
+                        setErrorMsg(
+                          err instanceof Error
+                            ? err.message
+                            : 'Failed to upload Live sliding banner image.'
+                        );
+                      } finally {
+                        setUploadingLiveBanner(false);
+                      }
+                    }}
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={uploadingLiveBanner || liveBannerUrls.length >= 8}
+                      onClick={() => liveBannerFileRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#3A1772] hover:bg-[#4C1D95] text-[10.5px] font-bold text-[#FFF7D6] cursor-pointer disabled:opacity-50"
+                    >
+                      {uploadingLiveBanner ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <Camera size={12} />
+                      )}
+                      Upload Banner Pics
+                    </button>
+                    {liveBannerUrls.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setLiveBannerUrls([])}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#240B29] border border-[#EF4444]/40 text-[10.5px] font-semibold text-[#FCA5A5] hover:bg-[#3B0F2E] cursor-pointer"
+                      >
+                        <RotateCcw size={11} />
+                        Reset to Default
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={busyId === 'save_live_banner' || uploadingLiveBanner}
+                    onClick={() =>
+                      runAction(
+                        'save_live_banner',
+                        () =>
+                          adminSaveLiveSlidingBanner({
+                            enabled: liveBannerEnabled,
+                            bannerUrls: liveBannerUrls,
+                          }),
+                        'Saved Live Page Sliding Banner settings.',
+                        'save_live_sliding_banner'
+                      )
+                    }
+                    className="hiraya-btn-gold px-4 py-1.5 rounded-full text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    Save Live Banner
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="url"
+                    {...NO_AUTOFILL_INPUT_PROPS}
+                    name="hiraya_live_banner_url"
+                    value={liveBannerUrlInput}
+                    onChange={(e) => setLiveBannerUrlInput(e.target.value)}
+                    placeholder="Or paste banner image URL for Live Page..."
+                    className="flex-1 min-w-0 px-2.5 py-1.5 text-[11px] rounded-lg bg-[#150833] border border-[#4C1D95]/75 text-[#F7F2FF]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!liveBannerUrlInput.trim() || liveBannerUrls.length >= 8}
+                    onClick={() => {
+                      const next = liveBannerUrlInput.trim();
+                      if (!next) return;
+                      setLiveBannerUrls((prev) =>
+                        Array.from(new Set([...prev, next])).slice(0, 8)
+                      );
+                      setLiveBannerUrlInput('');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#4C1D95] text-[10.5px] font-bold text-white hover:bg-[#5B21B6] cursor-pointer disabled:opacity-40"
+                  >
+                    Add
+                  </button>
+                </div>
+
+                {/* Quick sample HIRAYA banners */}
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[9.5px] text-[#A78BFA] mr-1">Sample:</span>
+                  {[
+                    { label: 'Gala', url: '/assets/optimized/hiraya-hero-banner-v2.webp' },
+                    { label: 'PK Arena', url: '/assets/optimized/hiraya-hero-banner-slide2.webp' },
+                    { label: 'Crown', url: '/assets/optimized/hiraya-hero-banner-slide3.webp' },
+                    { label: 'Rising', url: '/assets/optimized/hiraya-hero-banner-slide4.webp' },
+                  ].map((sample) => {
+                    const alreadyAdded = liveBannerUrls.includes(sample.url);
+                    return (
+                      <button
+                        key={sample.url}
+                        type="button"
+                        disabled={alreadyAdded || liveBannerUrls.length >= 8}
+                        onClick={() =>
+                          setLiveBannerUrls((prev) =>
+                            Array.from(new Set([...prev, sample.url])).slice(0, 8)
+                          )
+                        }
+                        className="px-2 py-0.5 rounded-full bg-[#1C0A3D] border border-[#6D28D9]/50 text-[9.5px] font-semibold text-[#E9D5FF] hover:border-[#F4D06F] cursor-pointer disabled:opacity-40"
+                      >
+                        + {sample.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {liveBannerUrls.length > 0 ? (
+                  <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 pt-1">
+                    {liveBannerUrls.map((url, idx) => (
+                      <div
+                        key={`live-banner-${url}-${idx}`}
+                        className="relative group rounded-lg overflow-hidden aspect-[16/9] bg-[#160634] border border-[#6D28D9]/60"
+                      >
+                        <button
+                          type="button"
+                          title="Set as Slide 1"
+                          onClick={() => {
+                            if (idx === 0) return;
+                            setLiveBannerUrls((prev) => [
+                              prev[idx],
+                              ...prev.filter((_, i) => i !== idx),
+                            ]);
+                          }}
+                          className="w-full h-full block cursor-pointer"
+                        >
+                          <img
+                            src={url}
+                            alt={`Live Banner ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                        {idx === 0 && (
+                          <span className="pointer-events-none absolute bottom-0.5 left-0.5 px-1 rounded bg-black/75 text-[8px] font-bold text-[#F4D06F]">
+                            Slide 1
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          aria-label="Remove live banner"
+                          onClick={() =>
+                            setLiveBannerUrls((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/80 text-white flex items-center justify-center cursor-pointer hover:bg-[#EF4444]"
+                        >
+                          <X size={9} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-[#A78BFA] leading-snug">
+                    No custom pics uploaded yet — default HIRAYA sliding ribbons are shown when Banner is ON.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <form
               autoComplete="off"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1874,6 +2134,7 @@ export function AdminDashboardSection({
                 );
               })}
             </div>
+            </div>
           </div>
         )}
 
@@ -2078,14 +2339,18 @@ export function AdminDashboardSection({
                     <div className="grid grid-cols-3 gap-2">
                       <div className="col-span-2">
                         <label className="block text-[10px] font-bold uppercase text-[#DDD4F0] mb-1">
-                          ID
+                          User ID (Numeric)
                         </label>
                         <input
                           {...NO_AUTOFILL_TEXT_INPUT_PROPS}
+                          inputMode="numeric"
+                          pattern="[0-9]*"
                           name="hiraya_leader_bigo"
-                          maxLength={64}
+                          maxLength={16}
                           value={leaderBigoId}
-                          onChange={(e) => setLeaderBigoId(e.target.value)}
+                          onChange={(e) =>
+                            setLeaderBigoId(e.target.value.replace(/\D/g, ''))
+                          }
                           className="w-full px-3 py-2 text-xs rounded-xl bg-[#0D0520] border border-[#F4D06F]/40 text-[#F4D06F] font-mono"
                         />
                       </div>
@@ -2412,7 +2677,15 @@ export function AdminDashboardSection({
             <h2 className="relative z-10 text-sm font-bold uppercase tracking-wider text-[#F4D06F]">
               Global HIRAYA Platform Configuration
             </h2>
-            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <label className="flex items-center gap-2 p-3 rounded-xl bg-[#100626] border border-[#3B1768] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={liveBannerEnabled}
+                  onChange={(e) => setLiveBannerEnabled(e.target.checked)}
+                />
+                <span>Show Live Sliding Banner</span>
+              </label>
               <label className="flex items-center gap-2 p-3 rounded-xl bg-[#100626] border border-[#3B1768] cursor-pointer">
                 <input
                   type="checkbox"
@@ -2482,6 +2755,8 @@ export function AdminDashboardSection({
                         strictMediaModeration: cfgStrictMod,
                         broadcastBannerText: cfgBanner.trim(),
                         creatorSharePercent: cfgSharePercent,
+                        liveBannerEnabled,
+                        liveBannerUrls,
                       }),
                     'Saved HIRAYA platform settings.',
                     'save_platform_settings'

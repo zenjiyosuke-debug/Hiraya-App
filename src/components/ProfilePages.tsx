@@ -412,7 +412,7 @@ export const MyProfileSection = memo(function MyProfileSection({
             <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] space-y-1">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#5B4B7A]">
-                  Hiraya ID
+                  User ID
                 </p>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-sm font-bold text-[#6D28D9] truncate">
@@ -431,7 +431,7 @@ export const MyProfileSection = memo(function MyProfileSection({
 
               <div className="p-3.5 rounded-xl bg-[#FAF8FF] border border-[#EDE9FE] space-y-1">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#5B4B7A]">
-                  Unique User UID
+                  Account UID
                 </p>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs font-semibold text-[#1E1038] truncate">
@@ -1047,7 +1047,7 @@ export const MemberProfileModal = memo(function MemberProfileModal({
               <div className="p-3 rounded-xl bg-[#100626] border border-[#3B1768] flex items-center justify-between gap-2">
                 <div>
                   <p className="text-[10px] uppercase tracking-wider text-[#B8A7D9] font-bold">
-                    HIRAYA / Bigo ID
+                    User ID
                   </p>
                   <p className="font-mono text-sm font-bold text-[#F4D06F]">
                     {member.bigoId}

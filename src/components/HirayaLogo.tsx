@@ -6,7 +6,7 @@ interface HirayaLogoProps {
   showCrown?: boolean;
   compact?: boolean;
   showTagline?: boolean;
-  variant?: 'dark' | 'light';
+  variant?: 'dark' | 'light' | 'vibrant';
 }
 
 export const HirayaLogo = memo(function HirayaLogo({
@@ -18,6 +18,7 @@ export const HirayaLogo = memo(function HirayaLogo({
   variant = 'dark',
 }: HirayaLogoProps) {
   const isLight = variant === 'light';
+  const isVibrant = variant === 'vibrant';
   return (
     <span className="inline-flex items-center gap-1.5 sm:gap-2 select-none">
       {showCrown && (
@@ -73,19 +74,35 @@ export const HirayaLogo = memo(function HirayaLogo({
       {showText && (
         <span className="flex flex-col items-start leading-none">
           <span
-            style={{ fontFamily: 'var(--font-hiraya-serif)' }}
-            className={`italic font-black tracking-[0.03em] ${
-              isLight
-                ? 'hiraya-brand-gradient-text'
-                : 'tno-gold-shimmer drop-shadow-[0_0_12px_rgba(244,208,111,0.45)]'
-            } ${compact ? 'text-[22px] sm:text-[25px]' : 'text-2xl sm:text-3xl'}`}
+            style={{
+              fontFamily: isVibrant
+                ? 'var(--font-hiraya-serif)'
+                : 'var(--font-hiraya-serif)',
+            }}
+            className={`italic font-black tracking-[0.01em] ${
+              isVibrant
+                ? 'bg-gradient-to-r from-[#A855F7] via-[#EC4899] to-[#FB7185] bg-clip-text text-transparent drop-shadow-[0_2px_10px_rgba(236,72,153,0.38)]'
+                : isLight
+                  ? 'hiraya-brand-gradient-text'
+                  : 'tno-gold-shimmer drop-shadow-[0_0_12px_rgba(244,208,111,0.45)]'
+            } ${
+              compact
+                ? isVibrant
+                  ? 'text-[26px] sm:text-[29px] pr-1'
+                  : 'text-[22px] sm:text-[25px]'
+                : 'text-2xl sm:text-3xl'
+            }`}
           >
-            {isLight ? 'Hiraya' : 'HIRAYA'}
+            {isLight || isVibrant ? 'Hiraya' : 'HIRAYA'}
           </span>
           {(!compact || showTagline) && (
             <span
               className={`mt-0.5 text-[6.5px] sm:text-[8.5px] font-bold tracking-[0.12em] uppercase whitespace-nowrap ${
-                isLight ? 'text-[#6D28D9]/80' : 'text-[#FFF3C4]/95'
+                isVibrant
+                  ? 'text-white/80'
+                  : isLight
+                    ? 'text-[#6D28D9]/80'
+                    : 'text-[#FFF3C4]/95'
               }`}
             >
               LIVE · CONNECT · SHINE

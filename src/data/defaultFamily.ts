@@ -148,7 +148,7 @@ export const OWNER_MEMBER: FamilyMember = {
   fullAvatarUrl: '/assets/aistudio/full/sakura.webp',
   bio: 'Platform Owner and Official Creator Host of HIRAYA.',
   specialty: 'Platform Owner & Official Host',
-  bigoId: 'TRUSTNOONE25_26',
+  bigoId: '100250026',
 };
 
 export const ROLE_HOLDERS: FamilyMember[] = [
@@ -161,7 +161,7 @@ export const ROLE_HOLDERS: FamilyMember[] = [
     fullAvatarUrl: '/assets/aistudio/full/yuri.webp',
     bio: 'Head Founder and Official Creator Host of HIRAYA.',
     specialty: 'Head Founder & Official Host',
-    bigoId: 'milky14White',
+    bigoId: '100140882',
   },
   {
     id: 'member-founder-ken',
@@ -171,7 +171,7 @@ export const ROLE_HOLDERS: FamilyMember[] = [
     fullAvatarUrl: '/assets/aistudio/full/ken.webp',
     bio: 'Founder of HIRAYA Community.',
     specialty: 'HIRAYA Community Founder',
-    bigoId: 'Ninja.assasin',
+    bigoId: '100391405',
   },
   {
     id: 'member-manager-master',
@@ -192,7 +192,7 @@ export const ROLE_HOLDERS: FamilyMember[] = [
     fullAvatarUrl: '/assets/aistudio/full/gaizer.webp',
     bio: 'Head Admin and Official Creator Host of HIRAYA.',
     specialty: 'Head Admin & Official Host',
-    bigoId: 'leslymain',
+    bigoId: '100482719',
   },
   {
     id: 'member-admin-zai',
@@ -202,7 +202,7 @@ export const ROLE_HOLDERS: FamilyMember[] = [
     fullAvatarUrl: '/assets/aistudio/full/zai.webp',
     bio: 'Official Community Admin of HIRAYA.',
     specialty: 'HIRAYA Community Admin',
-    bigoId: 'Queen...Sanchez',
+    bigoId: '100573624',
   },
   {
     id: 'member-editor-kazuto',
@@ -212,7 +212,7 @@ export const ROLE_HOLDERS: FamilyMember[] = [
     fullAvatarUrl: '/assets/aistudio/full/kazuto.webp',
     bio: 'Official Creative Editor crafting custom overlays, banners, and avatars for HIRAYA.',
     specialty: 'Creative & Visual Designer',
-    bigoId: 'zoren.H020101',
+    bigoId: '100201018',
   },
   {
     id: 'member-host-mac',
@@ -222,7 +222,7 @@ export const ROLE_HOLDERS: FamilyMember[] = [
     fullAvatarUrl: '/assets/aistudio/full/mac.webp',
     bio: 'Official Live Creator & Host of HIRAYA.',
     specialty: 'Official HIRAYA Host',
-    bigoId: 'Only_Father',
+    bigoId: '100649203',
   },
   {
     id: 'member-host-henyo',
@@ -232,6 +232,6 @@ export const ROLE_HOLDERS: FamilyMember[] = [
     fullAvatarUrl: '/assets/aistudio/full/henyo.webp',
     bio: 'Official Live Creator & Host of HIRAYA.',
     specialty: 'Official HIRAYA Host',
-    bigoId: 'kaiser2004',
+    bigoId: '100720041',
   },
 ];

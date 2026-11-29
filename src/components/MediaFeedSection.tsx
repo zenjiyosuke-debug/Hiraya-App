@@ -1290,11 +1290,13 @@ const MediaFeedPostComposerModal = memo(function MediaFeedPostComposerModal({
   initialMode,
   onClose,
   onStartUpload,
+  onEnsureFullscreen,
 }: {
   myAccount: UserAccount;
   initialMode?: 'default' | 'video';
   onClose: () => void;
   onStartUpload: (draft: PendingUploadDraft) => void;
+  onEnsureFullscreen: () => void;
 }) {
   const [caption, setCaption] = useState('');
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -1339,6 +1341,7 @@ const MediaFeedPostComposerModal = memo(function MediaFeedPostComposerModal({
   };
 
   const handleImagePick = (e: ChangeEvent<HTMLInputElement>) => {
+    onEnsureFullscreen();
     const file = e.target.files?.[0];
     if (!file) return;
     clearVideo();
@@ -1349,6 +1352,7 @@ const MediaFeedPostComposerModal = memo(function MediaFeedPostComposerModal({
   };
 
   const handleVideoPick = (e: ChangeEvent<HTMLInputElement>) => {
+    onEnsureFullscreen();
     const file = e.target.files?.[0];
     if (!file) return;
     const validationError = validateVideoFile(file);
@@ -1366,6 +1370,7 @@ const MediaFeedPostComposerModal = memo(function MediaFeedPostComposerModal({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    onEnsureFullscreen();
     if (!caption.trim() && !imageFile && !videoFile) return;
     onStartUpload({
       caption,
@@ -1378,7 +1383,10 @@ const MediaFeedPostComposerModal = memo(function MediaFeedPostComposerModal({
   return (
     <div
       className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
+      onClick={() => {
+        onEnsureFullscreen();
+        onClose();
+      }}
     >
       <form
         onSubmit={handleSubmit}
@@ -1390,7 +1398,10 @@ const MediaFeedPostComposerModal = memo(function MediaFeedPostComposerModal({
           <h2 className="text-sm font-bold text-[#F4F0FD]">Create Post</h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              onEnsureFullscreen();
+              onClose();
+            }}
             aria-label="Close post composer"
             className="w-8 h-8 rounded-full bg-[#2B1F47] hover:bg-[#3A2B60] text-[#D8CCF4] flex items-center justify-center cursor-pointer"
           >
@@ -1465,7 +1476,10 @@ const MediaFeedPostComposerModal = memo(function MediaFeedPostComposerModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => galleryRef.current?.click()}
+              onClick={() => {
+                onEnsureFullscreen();
+                galleryRef.current?.click();
+              }}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[#2B1F47] hover:bg-[#38295B] text-xs font-bold text-[#C4B5FD] cursor-pointer active:scale-95 transition-transform"
             >
               <ImagePlus size={17} className="hiraya-media-icon-gallery text-[#A855F7]" />
@@ -1481,7 +1495,10 @@ const MediaFeedPostComposerModal = memo(function MediaFeedPostComposerModal({
 
             <button
               type="button"
-              onClick={() => videoRef.current?.click()}
+              onClick={() => {
+                onEnsureFullscreen();
+                videoRef.current?.click();
+              }}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[#2B1F47] hover:bg-[#38295B] text-xs font-bold text-[#F472B6] cursor-pointer active:scale-95 transition-transform"
             >
               <Video size={17} className="hiraya-media-icon-video text-[#EC4899]" />
@@ -1532,11 +1549,33 @@ export const MediaFeedSection = memo(function MediaFeedSection({
   });
   const [giftTargetPost, setGiftTargetPost] = useState<MediaPost | null>(null);
   const [feedToast, setFeedToast] = useState<string | null>(null);
+  const isLeavingRef = useRef(false);
 
-  // Enter fullscreen upon arriving in Media; stay fullscreen until Leave is pressed
-  useEffect(() => {
-    void enterFullscreenSafe();
+  const ensureFullscreen = useCallback(() => {
+    if (!isLeavingRef.current) {
+      void enterFullscreenSafe();
+    }
   }, []);
+
+  // Enter fullscreen upon arriving in Media and restore it after native file picker / focus return
+  useEffect(() => {
+    isLeavingRef.current = false;
+    ensureFullscreen();
+    const handleRestore = () => {
+      ensureFullscreen();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        ensureFullscreen();
+      }
+    };
+    window.addEventListener('focus', handleRestore);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', handleRestore);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [ensureFullscreen]);
 
   const showToast = useCallback((msg: string) => {
     setFeedToast(msg);
@@ -1690,7 +1729,17 @@ export const MediaFeedSection = memo(function MediaFeedSection({
   return (
     <section
       id="media-feed"
-      className="fixed inset-0 z-30 bg-[#160F26] text-[#F4F0FD] flex flex-col overflow-hidden"
+      onPointerDownCapture={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('[data-leave-media="true"]')) return;
+        ensureFullscreen();
+      }}
+      onClickCapture={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('[data-leave-media="true"]')) return;
+        ensureFullscreen();
+      }}
+      className="fixed inset-0 w-screen h-[100dvh] z-30 bg-[#160F26] text-[#F4F0FD] flex flex-col overflow-hidden"
     >
       {/* Top Bar: Left Leave Icon | Center Two-Tab Nav (Post & Video) | Right Create Post Icon + Upload Ring */}
       <header
@@ -1703,7 +1752,11 @@ export const MediaFeedSection = memo(function MediaFeedSection({
         {/* Top-Left Small Leave Icon (only action that exits Media fullscreen) */}
         <button
           type="button"
-          onClick={onLeaveMedia}
+          data-leave-media="true"
+          onClick={() => {
+            isLeavingRef.current = true;
+            onLeaveMedia();
+          }}
           aria-label="Leave Media"
           title="Leave"
           className="w-8 h-8 rounded-full bg-[#24193E]/90 hover:bg-[#322354] text-[#E9D5FF] flex items-center justify-center cursor-pointer active:scale-90 transition-transform shrink-0"
@@ -1751,6 +1804,7 @@ export const MediaFeedSection = memo(function MediaFeedSection({
         <button
           type="button"
           onClick={() => {
+            ensureFullscreen();
             if (uploadState.active) {
               showToast(`Uploading post... ${uploadState.progress}%`);
               return;
@@ -1866,7 +1920,10 @@ export const MediaFeedSection = memo(function MediaFeedSection({
                 <p className="text-sm font-bold text-[#F4F0FD]">No posts yet</p>
                 <button
                   type="button"
-                  onClick={() => setComposeMode('default')}
+                  onClick={() => {
+                    ensureFullscreen();
+                    setComposeMode('default');
+                  }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white text-xs font-bold cursor-pointer"
                 >
                   <Plus size={14} />
@@ -1883,7 +1940,10 @@ export const MediaFeedSection = memo(function MediaFeedSection({
           isAdmin={isAdmin}
           onSelectMemberByUid={onSelectMemberByUid}
           onOpenGift={setGiftTargetPost}
-          onOpenCreateVideo={() => setComposeMode('video')}
+          onOpenCreateVideo={() => {
+            ensureFullscreen();
+            setComposeMode('video');
+          }}
         />
       )}
 
@@ -1892,8 +1952,12 @@ export const MediaFeedSection = memo(function MediaFeedSection({
         <MediaFeedPostComposerModal
           myAccount={myAccount}
           initialMode={composeMode === 'video' ? 'video' : 'default'}
-          onClose={() => setComposeMode('closed')}
+          onClose={() => {
+            ensureFullscreen();
+            setComposeMode('closed');
+          }}
           onStartUpload={(draft) => void handleStartBackgroundUpload(draft)}
+          onEnsureFullscreen={ensureFullscreen}
         />
       )}
 
@@ -1903,7 +1967,10 @@ export const MediaFeedSection = memo(function MediaFeedSection({
           post={giftTargetPost}
           myAccount={myAccount}
           wallet={wallet}
-          onClose={() => setGiftTargetPost(null)}
+          onClose={() => {
+            ensureFullscreen();
+            setGiftTargetPost(null);
+          }}
           onNavigateWallet={onNavigateWallet}
           onGiftSent={showToast}
         />

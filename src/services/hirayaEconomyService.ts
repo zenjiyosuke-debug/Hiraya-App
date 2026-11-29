@@ -1347,6 +1347,8 @@ const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   strictMediaModeration: true,
   broadcastBannerText: '',
   creatorSharePercent: 70,
+  liveBannerEnabled: true,
+  liveBannerUrls: [],
   updatedAtIso: '',
 };
 
@@ -1372,6 +1374,10 @@ export function subscribePlatformSettings(
         strictMediaModeration: d.strictMediaModeration !== false,
         broadcastBannerText: String(d.broadcastBannerText || ''),
         creatorSharePercent: Number(d.creatorSharePercent ?? 70),
+        liveBannerEnabled: d.liveBannerEnabled !== false,
+        liveBannerUrls: Array.isArray(d.liveBannerUrls)
+          ? d.liveBannerUrls.map(String).filter(Boolean).slice(0, 8)
+          : [],
         updatedAtIso: String(d.updatedAtIso || ''),
       });
     },
@@ -1382,9 +1388,32 @@ export function subscribePlatformSettings(
 export async function adminSavePlatformSettings(
   settings: Omit<PlatformSettings, 'id' | 'updatedAtIso'>
 ): Promise<void> {
-  await setDoc(doc(db, 'platformSettings', 'global'), {
-    id: 'global',
-    ...settings,
-    updatedAtIso: new Date().toISOString(),
-  });
+  await setDoc(
+    doc(db, 'platformSettings', 'global'),
+    {
+      id: 'global',
+      ...settings,
+      updatedAtIso: new Date().toISOString(),
+    },
+    { merge: true }
+  );
+}
+
+export async function adminSaveLiveSlidingBanner(params: {
+  enabled: boolean;
+  bannerUrls: string[];
+}): Promise<void> {
+  const cleanUrls = Array.from(
+    new Set(params.bannerUrls.map((u) => u.trim()).filter(Boolean))
+  ).slice(0, 8);
+  await setDoc(
+    doc(db, 'platformSettings', 'global'),
+    {
+      id: 'global',
+      liveBannerEnabled: params.enabled,
+      liveBannerUrls: cleanUrls,
+      updatedAtIso: new Date().toISOString(),
+    },
+    { merge: true }
+  );
 }

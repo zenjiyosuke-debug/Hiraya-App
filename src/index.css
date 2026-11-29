@@ -1597,24 +1597,25 @@ button,
 @keyframes hiraya-countdown-pop {
   0% {
     opacity: 0;
-    transform: translate3d(0, 0, 0) scale(1.45);
+    transform: translate3d(0, 0, 0) scale(1.32);
   }
-  20% {
+  22% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
   }
-  85% {
+  82% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(0.96);
+    transform: translate3d(0, 0, 0) scale(0.97);
   }
   100% {
-    opacity: 0.7;
-    transform: translate3d(0, 0, 0) scale(0.88);
+    opacity: 0.72;
+    transform: translate3d(0, 0, 0) scale(0.9);
   }
 }
 
 .hiraya-countdown-pop {
-  animation: hiraya-countdown-pop 0.96s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+  animation: hiraya-countdown-pop 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes hiraya-media-icon-bounce {

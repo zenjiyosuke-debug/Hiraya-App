@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   fetchFirestoreDocument,
   getFirestoreAuthToken,
@@ -298,12 +300,62 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
       ((verifiedTx, metadata) => rankingEngine.applyVerifiedGiftDirect(verifiedTx, metadata)),
   };
 
+  const enableDiskPersistence = !(customDeps && Object.keys(customDeps).length > 0);
+  const diskEconomyPath = path.resolve(process.cwd(), '.hiraya-data', 'economy-state.json');
+
+  const canRunAtomicTransactions = Boolean(
+    customDeps?.runAtomicTransaction || getServiceAccountCredentials()
+  );
   const chatShareCooldownMap = new Map<string, number>();
   const fallbackWalletsByUid = new Map<
     string,
     { diamondBalance: number; earningsDiamonds: number; totalSpent: number }
   >();
   const fallbackGuestDedup = new Set<string>();
+
+  if (enableDiskPersistence) {
+    try {
+      if (fs.existsSync(diskEconomyPath)) {
+        const parsed = JSON.parse(fs.readFileSync(diskEconomyPath, 'utf8')) as {
+          wallets?: Array<[string, { diamondBalance: number; earningsDiamonds: number; totalSpent: number }]>;
+          guestDedup?: string[];
+        };
+        if (Array.isArray(parsed.wallets)) {
+          for (const [uid, w] of parsed.wallets) {
+            if (uid && w) fallbackWalletsByUid.set(uid, w);
+          }
+        }
+        if (Array.isArray(parsed.guestDedup)) {
+          for (const k of parsed.guestDedup) {
+            if (typeof k === 'string') fallbackGuestDedup.add(k);
+          }
+        }
+      }
+    } catch {
+      // Non-fatal fallback if unreadable
+    }
+  }
+
+  function persistEconomyFallbackSync(): void {
+    if (!enableDiskPersistence) return;
+    try {
+      fs.mkdirSync(path.dirname(diskEconomyPath), { recursive: true });
+      const tmp = `${diskEconomyPath}.${process.pid}.tmp`;
+      fs.writeFileSync(
+        tmp,
+        JSON.stringify({
+          version: 1,
+          savedAtIso: new Date().toISOString(),
+          wallets: Array.from(fallbackWalletsByUid.entries()),
+          guestDedup: Array.from(fallbackGuestDedup).slice(-5000),
+        }),
+        'utf8'
+      );
+      fs.renameSync(tmp, diskEconomyPath);
+    } catch {
+      // Non-fatal
+    }
+  }
 
   function getNow(): number {
     return deps.nowFn ? deps.nowFn() : Date.now();
@@ -384,7 +436,7 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
       : null;
     const pkPath = pkBattleId ? `pkBattles/${pkBattleId}` : null;
 
-    if (!getServiceAccountCredentials()) {
+    if (!canRunAtomicTransactions) {
       const [senderWallet, receiverDir, senderDir, roomDoc] = await Promise.all([
         ensureFallbackWallet(identity.uid, identity.rawToken),
         deps.fetchDoc(receiverDirPath, identity.rawToken).catch(() => null),
@@ -488,6 +540,8 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
           roomSummary,
         })
         .catch(() => {});
+
+      persistEconomyFallbackSync();
 
       discoveryAndPkEngine.recordGiftEvent({
         roomId,
@@ -1208,7 +1262,7 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
       const deltaHeat =
         eventType === 'chat' ? HEAT_WEIGHTS.chatMessage : HEAT_WEIGHTS.roomShare;
 
-      if (getServiceAccountCredentials()) {
+      if (canRunAtomicTransactions) {
         await deps.runAtomicTransaction(async (ctx) => {
           const roomPath = `liveRooms/${cleanRoomId}`;
           const docsMap = await ctx.batchGet([roomPath]);
@@ -1258,7 +1312,7 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
         ? body.guestUid.trim()
         : '';
 
-    if (!getServiceAccountCredentials()) {
+    if (!canRunAtomicTransactions) {
       const guestKey = `${cleanRoomId}:${dateKey}:guest:${requestedGuestUid || identity.uid}`;
       const deduplicated = fallbackGuestDedup.has(guestKey);
       if (!deduplicated) {
@@ -1416,7 +1470,7 @@ export function createEconomyEngine(customDeps?: Partial<EconomyEngineDeps>) {
     const roomPath = `liveRooms/${cleanRoomId}`;
     const dailyTaskPath = `liveRooms/${cleanRoomId}/daily_tasks/${dateKey}`;
 
-    if (!getServiceAccountCredentials()) {
+    if (!canRunAtomicTransactions) {
       discoveryAndPkEngine.recordEngagementEvent({
         roomId: cleanRoomId,
         delta: count,
