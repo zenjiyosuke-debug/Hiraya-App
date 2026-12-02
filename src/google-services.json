@@ -1,0 +1,109 @@
+{
+  "project_info": {
+    "project_number": "705083451676",
+    "firebase_url": "https://gen-lang-client-0421411230-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "gen-lang-client-0421411230",
+    "storage_bucket": "gen-lang-client-0421411230.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:705083451676:android:06ae9b34539a8a77bb72d9",
+        "android_client_info": {
+          "package_name": "com.aistudio.hirayalive.kmxqzp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "705083451676-09agndb0449o12cde390mossh9e339ci.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.hirayalive.kmxqzp",
+            "certificate_hash": "638a4d39fb55dcedcd305f0bf0ef184e7fa23243"
+          }
+        },
+        {
+          "client_id": "705083451676-6kgt0paq1l1but1m3etl010v0c2dk802.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.hirayalive.kmxqzp",
+            "certificate_hash": "fff9a5ce5e851493b4455813e971026607fa008b"
+          }
+        },
+        {
+          "client_id": "705083451676-h0hgq355ob6qu7qd0ah2o7a87ee8jhjv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.hirayalive.kmxqzp",
+            "certificate_hash": "81769215e62641729b1c6026932dd72260b3409b"
+          }
+        },
+        {
+          "client_id": "705083451676-j89r4v8tbo7l7o7v1e19jmrrnpqbovja.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.hirayalive.kmxqzp",
+            "certificate_hash": "e422c7609592dfa6dbf662436ec00f69ffa6e230"
+          }
+        },
+        {
+          "client_id": "705083451676-sj7pm2ce5rie57lgmmo9s90nhrvvhuj9.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.hirayalive.kmxqzp",
+            "certificate_hash": "745f324cf527e194269f2f5adb4c2934946c8725"
+          }
+        },
+        {
+          "client_id": "705083451676-qcvqp19o9ca930r6eq5vni53sbkmics5.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAMg8bA198MBIwteT6Rl4cse72zQidWMBU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "705083451676-qcvqp19o9ca930r6eq5vni53sbkmics5.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:705083451676:android:a08aacd440257783bb72d9",
+        "android_client_info": {
+          "package_name": "hiraya.app.znj"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "705083451676-qcvqp19o9ca930r6eq5vni53sbkmics5.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAMg8bA198MBIwteT6Rl4cse72zQidWMBU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "705083451676-qcvqp19o9ca930r6eq5vni53sbkmics5.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
